@@ -1,0 +1,56 @@
+namespace engine
+
+// The Figma import on its own, for `compare_figma` (an example of `botgma-core`), which compares
+// it with the Rust engine's: `engine figma <machine folder> <folder of projects> <icon set>`
+// reads commands on the standard input, one JSON object a line, and answers each on a line.
+
+fn serve_figma(move s: Store, move st: Studio) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let done = try s.answer_figma(mut st)
+    s.close()
+    done?
+}
+
+fn Store.answer_figma(mut s: Store, mut st: Studio) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    loop {
+        let end = find(input, '\n')
+        if end == input.len() {
+            if std.sys.Stdio.read_in(mut input)? == 0 { return }
+            continue
+        }
+        let c = Call { d: Doc.new(), args: V.none() }
+        let out = V.none()
+        try {
+            c.args = c.d.parse_text(input.view_range(0, end))?
+            out = if c.text("do") == "tree" { c.d.fig_tree(c.text("file"))? } else { s.try_import(mut st, mut c)? }
+        } catch { Fail { why } => {
+            let text = c.d.new_str(why)
+            out = c.d.object_of([("error", text)])
+        } }
+        input.consume(end + 1)
+        let line = c.d.compact(out)
+        line.push_byte('\n')
+        std.sys.Stdio.write_out(line)?
+    }
+}
+
+/// All that is read of a .fig file.
+fn Doc.fig_tree(mut d: Doc, path: str) -> V needs { std.sys.Fs } fails { Fail } {
+    let file = read_fig(path, mut d)?
+    let (version, schema, message, meta) = (V.number(file.version.to_u64()), file.schema.describe(d), file.message, file.meta)
+    let images = Fields.new()
+    // Figma names images in ASCII: the Rust engine reads other names in an older encoding.
+    file.images.for_each { hash, bytes => if !std.bytes.of_str(hash).any({ b => b > 127 }) { d.put_text(mut images, hash, std.enc.base64_str(bytes, .Standard)) } }
+    let doc = FigDoc.new(move file, "trial", mut d)
+    let (schema, images) = (d.new_str(schema), d.built(move images))
+    d.object_of([("version", version), ("schema", schema), ("message", message), ("meta", meta), ("images", images), ("rest", doc.rest)])
+}
+
+fn Store.try_import(mut s: Store, mut st: Studio, mut c: Call) -> V needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let opts = FigmaOptions { name: c.maybe("name"), refresh: false, detach: c.d.flag(c.args, "detach"), from_file: c.maybe("file"), pages: c.texts("pages") }
+    let started = std.sys.Clock.now()
+    let r = s.import_figma(mut st, c.text("url"), opts)?
+    let took = ms(started)
+    let (project, text) = (c.d.new_str(r.project), c.d.new_str(r.text()))
+    c.d.object_of([("project", project), ("text", text), ("ms", V.float(took))])
+}

@@ -1,0 +1,342 @@
+namespace engine
+
+// Imports a Figma file, or one node of it: a local `.fig` ([[read_fig]]), a Figma JSON file, or
+// Figma's REST API. The Rust engine's `figma.rs`.
+
+struct FigmaOptions {
+    name: Option<str>
+    /// Download the file again instead of using the cache.
+    refresh: bool
+    /// Keep instances as plain frames.
+    detach: bool
+    /// A .fig file, or a saved answer of GET /v1/files/:key, instead of the API.
+    from_file: Option<str>
+    /// The pages to import, by name or id; all of them when empty.
+    pages: Vec<str>
+}
+
+/// Fonts one import downloads.
+const MAX_FONT_DOWNLOADS: u64 = 10
+
+/// What an import made.
+struct Report {
+    project: str
+    /// Name and count of layers.
+    pages: Vec<(str, u64)>
+    nodes: u64
+    images: u64
+    fonts_installed: Vec<str>
+    warnings: Vec<str>
+    components: u64
+    linked: u64
+    detached: u64
+    variables: u64
+    text_styles: u64
+    cached: bool
+    /// ".fig file", "Figma JSON file" or "Figma API".
+    source: str
+}
+
+/// A page to import.
+struct Root { name: str, background: V, layers: Vec<V> }
+
+/// A Figma file, wherever it comes from.
+struct Fetched { name: str, roots: Vec<Root>, components: V, styles: V, cached: bool }
+
+/// Whether a file is a .fig, by its first bytes.
+fn is_fig_file(path: str) -> bool needs { std.sys.Fs } {
+    let fd = std.sys.Fs.open(path, .Read) catch { std.sys.IoError => return false }
+    let head = read_part(fd, 0, 8)
+    std.sys.Fs.close_quiet(move fd)
+    head.len() == 8 && (starts(head, "PK") || is_canvas(head))
+}
+
+/// The file at `key`, or its node `node`.
+fn Store.fetch_file(s: Store, mut d: Doc, token: str, key: str, node: Option<str>, opts: FigmaOptions) -> Fetched needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let .Some(id) = node else {
+        let (v, cached) = s.cached_json(mut d, token, key, "$API/files/$key?geometry=paths", opts.refresh)?
+        return d.whole_file(v, opts.pages, cached)
+    }
+    let (v, cached) = s.cached_json(mut d, token, "$key-$id", "$API/files/$key/nodes?ids=$id&geometry=paths", opts.refresh)?
+    let entry = d.named(d.named(v, "nodes"), id)
+    let doc = d.named(entry, "document")
+    if !doc.is_some() { fail Fail { why: "node $id not found in the file" } }
+    let name = d.text_or(doc, "name", "Import")
+    let root = if d.says(doc, "type", "CANVAS") { d.root_of(doc, name) } else { Root { name, background: V.none(), layers: [d.at_origin(doc)] } }
+    Fetched { name: d.text_or(v, "name", "Figma import"), roots: [root], components: d.named(entry, "components"), styles: d.named(entry, "styles"), cached }
+}
+
+/// The page of a canvas.
+fn Doc.root_of(mut d: Doc, canvas: V, name: str) -> Root {
+    let color = d.named(canvas, "backgroundColor")
+    Root { name: name.clone(), background: if color.is_some() { d.new_str(hex(d, color, 1.0)) } else { color }, layers: d.items_in(canvas, "children") }
+}
+
+/// A node imported alone: at the origin of its page.
+fn Doc.at_origin(mut d: Doc, n: V) -> V {
+    let o = d.fields(n)
+    d.put(mut o, "relativeTransform", V.none())
+    let area = d.named(n, "absoluteBoundingBox")
+    if area.is_some() {
+        let moved = d.with(area, K_X, V.int(0))
+        d.put(mut o, "absoluteBoundingBox", d.with(moved, K_Y, V.int(0)))
+    }
+    if n.tag == OBJ { d.built(move o) } else { n }
+}
+
+/// An answer of GET /v1/files/:key, or a saved copy of it.
+fn Doc.whole_file(mut d: Doc, v: V, pages: Vec<str>, cached: bool) -> Fetched {
+    let roots: Vec<Root> = []
+    for page in d.items_in(d.named(v, "document"), "children") {
+        let (id, name) = (d.named(page, "id"), d.named(page, "name"))
+        let wanted = pages.any({ p => d.is(id, p) || (name.tag == STR && std.text.eq_ignore_ascii_case(d.text_of(name), p)) })
+        if pages.len() == 0 || wanted { roots.push(d.root_of(page, d.text_or(page, "name", "Page"))) }
+    }
+    Fetched { name: d.text_or(v, "name", "Figma import"), roots, components: d.named(v, "components"), styles: d.named(v, "styles"), cached }
+}
+
+// ---------------------------------------------------------------------------------------------
+// First pass
+
+/// The component sets by id and the main components, as a walk of the file finds them.
+struct FoundMains { sets: Map<str, V>, mains: Vec<V> }
+
+/// First pass: a maquette id for every node of Figma; the names, variants and props of its
+/// components.
+fn Conv.prepare(mut c: Conv, mut d: Doc, f: Fetched) {
+    let found = FoundMains { sets: Map.new(), mains: [] }
+    for r in f.roots { for v in r.layers { c.number(d, v, mut found) } }
+    // The owner of each name: a set gives its own to its variants; other components of the same
+    // name get their Figma id after it, so instances stay unambiguous.
+    let owners: Map<str, str> = Map.new()
+    let defs: Vec<(str, V)> = []
+    for m in found.mains {
+        let id = d.text_in(m, "id")
+        let set_id = d.text_in(d.named(f.components, id), "componentSetId")
+        let set = found.sets.lookup(set_id) ?? V.none()
+        let owner = if set.is_some() { set_id } else { id.clone() }
+        let source = if set.is_some() { set } else { m }
+        let name = d.text_or(source, "name", "Component")
+        if (owners.lookup(name) ?? owner.clone()) != owner { name = "$name ($owner)" }
+        owners.insert(name.clone(), owner)
+        let variant = if set.is_some() { d.parse_variant(d.text_or(m, "name", "Component")) } else { V.none() }
+        c.mains.insert(id.clone(), FigmaMain { name, variant, props: V.none() })
+        defs.push((id, d.named(source, "componentPropertyDefinitions")))
+    }
+    for def in defs {
+        let main = c.mains.lookup(def.0) ?? continue
+        main.props = c.default_props(mut d, def.1)
+        c.mains.insert(def.0.clone(), main)
+    }
+    for e in d.fields(f.styles).list {
+        let id = d.key_text(e.key).to_owned()
+        c.style_names.insert(id.clone(), d.text_or(e.v, "name", id))
+    }
+}
+
+fn Conv.number(mut c: Conv, d: Doc, n: V, mut found: FoundMains) {
+    if d.named(n, "id").tag == STR {
+        let id = d.text_in(n, "id")
+        c.ids.insert(id.clone(), c.new_id())
+        if d.says(n, "type", "COMPONENT_SET") { found.sets.insert(id, n) } else if d.says(n, "type", "COMPONENT") { found.mains.push(n) }
+    }
+    for k in d.items_in(n, "children") { c.number(d, k, mut found) }
+}
+
+/// The props of a component with their defaults, from its Figma definitions. The default of an
+/// instance swap is the id of a component: its name is used.
+fn Conv.default_props(c: Conv, mut d: Doc, defs: V) -> V {
+    let out = Fields.new()
+    for e in d.fields(defs).list {
+        if d.says(e.v, "type", "VARIANT") { continue }
+        let value = d.named(e.v, "defaultValue").or(V.null())
+        if d.says(e.v, "type", "INSTANCE_SWAP") { if c.mains.lookup(d.text_of(value)) is .Some(m) { value = d.new_str(m.name) } }
+        d.put(mut out, prop_name(d.key_text(e.key).to_owned()), value)
+    }
+    d.built(move out)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Import
+
+/// What to import: a Figma file, and where the rest of it (its images) can be asked for.
+struct FigmaSource {
+    file: Fetched
+    /// Set for a .fig file.
+    fig: Option<FigDoc>
+    key: str
+    token: str
+    kind: str
+}
+
+fn Store.figma_source(s: Store, mut d: Doc, url: str, opts: FigmaOptions) -> FigmaSource needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let .Some(path) = opts.from_file else {
+        let token = s.figma_token()?
+        let (key, node) = parse_figma_url(url)?
+        let file = s.fetch_file(mut d, token, key, node, opts)?
+        return FigmaSource { file, fig: .None, key, token, kind: "Figma API" }
+    }
+    if is_fig_file(path) {
+        let doc = d.open_fig(path)?
+        let file = d.whole_file(doc.rest, opts.pages, true)
+        return FigmaSource { file, fig: .Some(move doc), key: "local", token: "", kind: ".fig file" }
+    }
+    let v = d.read_json(path)?
+    // Images still need the API, and a token.
+    let link: (str, Option<str>) = parse_figma_url(url) catch { Fail => ("local", .None) }
+    let token = s.figma_token() catch { Fail => "" }
+    FigmaSource { file: d.whole_file(v, opts.pages, true), fig: .None, key: link.0.clone(), token, kind: "Figma JSON file" }
+}
+
+/// Imports the Figma file at `url`, or `opts.from_file`, as a new maquette, and shows it.
+fn Store.import_figma(mut s: Store, mut st: Studio, url: str, opts: FigmaOptions) -> Report needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    // The file and the layers made of it are in a store of their own: only the maquette is kept.
+    let d = Doc.new()
+    let source = s.figma_source(mut d, url, opts)?
+    if source.file.roots.len() == 0 { fail Fail { why: "no page matched" } }
+    let i = s.create(opts.name ?? source.file.name)?
+    let id = s.open[i].id.clone()
+    let c = Conv.new(s.assets_dir(id), source.key, source.token)
+    if source.fig is .Some(doc) {
+        c.is_fig = true
+        c.fig_images = doc.images.clone()
+        c.var_names = doc.var_names.clone()
+    }
+    c.prepare(mut d, source.file)
+    let whole = s.open[i].whole()
+    let made = d.import(s.open[i].d, whole)
+    let p = d.read_project(made)?
+    let pages = p.take_pages(mut d, mut c, source.file.roots)
+    // The structure of maquettes made in Botgma: roles for the pages it knows, standard pages.
+    let _ = p.ensure_standard_pages(mut d)
+    let (linked, detached) = if source.fig is .Some(doc) {
+        p.build_instances(mut d, mut c, doc)
+    } else if opts.detach {
+        (0u64, c.sites.len())
+    } else {
+        p.link_instances(mut d, mut c)
+    }
+    // After the instances: some variables and styles are only used by their overrides.
+    let variables = p.add_variables(mut d, c, source.fig)
+    let fonts_installed = s.install_fonts(mut st, mut c)
+    s.keep_import(mut st, mut d, p)?
+    Report {
+        project: id, pages, nodes: c.nodes, images: c.images.len(), fonts_installed, warnings: c.warnings.clone(), components: c.mains.len(), linked, detached
+        variables, text_styles: d.get(p.styles, K_TEXT).len(), cached: source.file.cached, source: source.kind.clone()
+    }
+}
+
+/// Puts an imported maquette in order, writes it, and shows its first page.
+fn Store.keep_import(mut s: Store, mut st: Studio, mut d: Doc, p: Project) needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let own = Doc.new()
+    let whole = own.import(d, d.project_record(p, true))
+    let read = own.read_project(whole)?
+    let m = Open.new(move own, move read, s.assets_dir(p.id))
+    // Every main component goes to the Components page, by media; the row titles of device pages
+    // become sections.
+    let _ = m.reorganize(mut st, false)
+    let Open { d: made, p: read, .. } = move m
+    let _ = s.write_new_project(move made, move read)?
+    s.set_active(p.id, .Some("p1"))
+    let state = Doc.new()
+    let show = state.object_of([("project", state.new_str(p.id)), ("page", state.new_str("p1")), ("t", V.number(now_ms()))])
+    s.set_state(state, [("show", show)])
+}
+
+/// Reads a .fig, named after its file when it does not say its name.
+fn Doc.open_fig(mut d: Doc, path: str) -> FigDoc needs { std.sys.Fs } fails { Fail } {
+    let file = read_fig(path, mut d)?
+    let name = d.text_or(file.meta, "file_name", file_stem(path))
+    FigDoc.new(move file, name, mut d)
+}
+
+/// "a/b.fig" -> "b".
+fn file_stem(path: str) -> str {
+    let name = last_part(path)
+    let dot = rfind(name, '.')
+    if dot == 0 { name } else { name[0..dot].clone() }
+}
+
+/// Converts the pages; their names and counts of layers.
+fn Project.take_pages(mut p: Project, mut d: Doc, mut c: Conv, roots: Vec<Root>) -> Vec<(str, u64)> needs { std.sys.Fs, std.sys.Process } {
+    p.pages.clear()
+    let counts: Vec<(str, u64)> = []
+    for r in roots {
+        let before = c.nodes
+        let layers: Vec<V> = []
+        for v in r.layers {
+            let layer = c.convert(mut d, v, Around.top(.Free))
+            if layer.is_some() { layers.push(layer) }
+        }
+        let children = d.list_of(layers)
+        p.pages.push(Sheet { id: "p${p.pages.len() + 1}", name: r.name.clone(), background: r.background, modes: d.empty_object(), kind: V.none(), device: V.none(), children })
+        counts.push((r.name.clone(), c.nodes - before))
+    }
+    p.next_id = std.num.max(c.next_id, roots.len()) + 1
+    counts
+}
+
+/// Adds the variables and text styles made from Figma's styles and bound variables, after the
+/// collections of a .fig; how many variables they are.
+fn Project.add_variables(mut p: Project, mut d: Doc, c: Conv, fig: Option<FigDoc>) -> u64 {
+    let count = c.style_vars.len() + c.bound_vars.len()
+    let sets: Vec<V> = []
+    if fig is .Some(doc) {
+        count += doc.variable_count
+        sets = doc.variables.clone()
+    }
+    for i in 0..d.count(p.variables) { sets.push(d.at(p.variables, i)) }
+    if c.style_vars.len() > 0 { sets.push(d.variable_set("Figma styles", c.style_vars)) }
+    if c.bound_vars.len() > 0 { sets.push(d.variable_set("Figma variables", c.bound_vars)) }
+    p.variables = d.list_of(sets)
+    p.styles = d.with(p.styles, K_TEXT, d.object_from(c.text_styles))
+    count
+}
+
+/// A collection of variables with one mode.
+fn Doc.variable_set(mut d: Doc, name: str, vars: Map<str, V>) -> V {
+    d.record([("name", d.new_str(name)), ("modes", d.text_list(["default"])), ("vars", d.object_from(vars))])
+}
+
+/// An object of these fields.
+fn Doc.object_from(mut d: Doc, of: Map<str, V>) -> V {
+    let out = Fields.new()
+    // The keys are unique: no search for one already there.
+    for i in 0..of.len() { out.list.push(Entry { key: d.key(of.keys_view()[i]), v: of.values_view()[i] }) }
+    d.built(move out)
+}
+
+/// Installs from Google Fonts the fonts that the file uses and this machine has not, so its texts
+/// measure as in Figma: those installed.
+fn Store.install_fonts(s: Store, mut st: Studio, mut c: Conv) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let have: Set<str> = Set.new()
+    for f in st.g.texts.fonts.families() { let _ = have.insert(lowercase(f)) }
+    let missing = c.fonts.items_view().to_vec()
+    missing.retain { f => !have.contains(lowercase(f)) }
+    missing.sort()
+    let installed: Vec<str> = []
+    for i in 0..missing.len() {
+        let f = missing[i].clone()
+        if i >= MAX_FONT_DOWNLOADS {
+            c.warn("font '$f' is not installed and not downloaded ($MAX_FONT_DOWNLOADS fonts per import): install it with fonts action=add")
+            continue
+        }
+        match try s.download_google_font(f) {
+            .Ok(_) => installed.push(f)
+            .Err(_) => c.warn("font '$f' is not installed and not on Google Fonts (fallback used)")
+        }
+    }
+    if installed.len() > 0 { st.g.texts = Texts.new(Fonts.load(s.font_dirs())) }
+    installed
+}
+
+/// The report as agents read it.
+fn Report.text(r: Report) -> str {
+    let pages: Vec<str> = []
+    for p in r.pages { pages.push("${p.0} (${p.1})") }
+    let origin = if r.source != "Figma API" { " (from a ${r.source})" } else if r.cached { " (from the local Figma cache)" } else { "" }
+    let out = "imported into project ${r.project} — ${r.nodes} layers, ${r.images} images, ${r.components} components (${r.linked} instances linked, ${r.detached} detached), ${r.variables} variables, ${r.text_styles} text styles$origin\npages: ${commas(pages)}"
+    if r.fonts_installed.len() > 0 { out.push("\nfonts installed: ${commas(r.fonts_installed)}") }
+    if r.warnings.len() > 0 { out.push("\nwarnings:\n- ${std.text.join(r.warnings, "\n- ")}") }
+    out
+}

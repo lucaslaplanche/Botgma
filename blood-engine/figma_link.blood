@@ -1,0 +1,333 @@
+namespace engine
+
+// Instances of an imported Figma file, linked to their main components: the second pass of the
+// Rust engine's `figma.rs`.
+
+/// Where each layer of a maquette is, by id: its page and its rank at each level. The second pass
+/// reaches each instance through it rather than searching every page; a layer no longer at its
+/// place (inside an instance already linked) is searched for.
+struct LayerPlaces { by_id: Map<str, (u64, Vec<u64>)> }
+
+fn Project.layer_places(p: Project, d: Doc) -> LayerPlaces {
+    let out = LayerPlaces { by_id: Map.new() }
+    let path: Vec<u64> = []
+    for i in 0..p.pages.len() { out.add(d, p.pages[i].children, i, mut path) }
+    out
+}
+
+fn LayerPlaces.add(mut places: LayerPlaces, d: Doc, list: V, page: u64, mut path: Vec<u64>) {
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        path.push(i)
+        // The first layer of an id, as a search finds it.
+        let id = d.get(v, K_ID)
+        if id.tag == STR && !places.by_id.contains(d.text_of(id)) { places.by_id.insert(d.text_of(id), (page, path.clone())) }
+        places.add(d, d.get(v, K_CHILDREN), page, mut path)
+        path.truncate(path.len() - 1)
+    }
+}
+
+/// The page of layer `id` and its rank at each level, none when there is no such layer.
+fn LayerPlaces.of(places: LayerPlaces, p: Project, d: Doc, id: str) -> Option<(u64, Vec<u64>)> {
+    if places.by_id.lookup(id) is .Some(place) { if d.is(d.get(p.layer_at(d, place), K_ID), id) { return .Some(place) } }
+    for i in 0..p.pages.len() {
+        let path = d.path_to(p.pages[i].children, id)
+        if path.len() > 0 { return .Some((i, path)) }
+    }
+    .None
+}
+
+fn Project.layer_at(p: Project, d: Doc, place: (u64, Vec<u64>)) -> V {
+    let list = p.pages[place.0].children
+    let v = V.none()
+    for i in place.1 {
+        if i >= d.count(list) { return V.none() }
+        v = d.at(list, i)
+        list = d.get(v, K_CHILDREN)
+    }
+    v
+}
+
+/// Puts `v` in the place of a layer: in its parent's own list, which an import just made and
+/// nothing else holds. A new list for every layer around each of thousands of instances would
+/// take gigabytes.
+fn Project.set_layer(p: Project, mut d: Doc, place: (u64, Vec<u64>), v: V) {
+    let list = p.pages[place.0].children
+    let last = place.1.len() - 1
+    for i in 0..last { list = d.get(d.at(list, place.1[i]), K_CHILDREN) }
+    d.items[list.a + place.1[last]] = v
+}
+
+/// A layer with every instance in it as plain layers.
+fn Library.expand_all(lib: Library, mut d: Doc, v: V, mut nesting: Nesting, mut warnings: Warnings) -> V {
+    if v.tag != OBJ { return v }
+    let of = d.get(v, K_OF)
+    if of.tag != STR { return lib.expand_children(mut d, v, mut nesting, mut warnings) }
+    let id = d.get(v, K_ID)
+    if id.tag != STR { id = d.new_str("?") }
+    if !nesting.enter(d, lib.component_of(d, of), id, mut warnings) { return v }
+    let plain = lib.expand(mut d, v, id, mut warnings)
+    let out = if plain.is_some() { lib.expand_children(mut d, plain, mut nesting, mut warnings) } else { v }
+    nesting.leave()
+    out
+}
+
+fn Library.expand_children(lib: Library, mut d: Doc, v: V, mut nesting: Nesting, mut warnings: Warnings) -> V {
+    let kids = d.get(v, K_CHILDREN)
+    if kids.tag != ARR { return v }
+    let out: Vec<V> = []
+    for i in 0..kids.len() { out.push(lib.expand_all(mut d, d.at(kids, i), mut nesting, mut warnings)) }
+    d.with(v, K_CHILDREN, d.list_of(out))
+}
+
+/// What does not change a drawing: names given by the import, and `visible` when it is true.
+fn is_unseen(e: Entry) -> bool { e.key == K_ID || e.key == K_NOTE || (e.key == K_VISIBLE && e.v.is_true()) }
+
+/// Whether two layers, their instances expanded, are drawn the same.
+fn Doc.same_drawing(d: Doc, a: V, b: V) -> bool {
+    if a.tag != b.tag { return false }
+    if a.tag == ARR {
+        if a.n != b.n { return false }
+        for i in 0..a.len() { if !d.same_drawing(d.at(a, i), d.at(b, i)) { return false } }
+        return true
+    }
+    if a.tag != OBJ { return d.equal(a, b) }
+    let (i, j) = (a.a, b.a)
+    loop {
+        while i < a.a + a.len() && is_unseen(d.entries[i]) { i += 1 }
+        while j < b.a + b.len() && is_unseen(d.entries[j]) { j += 1 }
+        if i == a.a + a.len() || j == b.a + b.len() { return i == a.a + a.len() && j == b.a + b.len() }
+        if d.entries[i].key != d.entries[j].key || !d.same_drawing(d.entries[i].v, d.entries[j].v) { return false }
+        i += 1
+        j += 1
+    }
+}
+
+/// Adds the overrides that turn the layers `plain` of an expanded main into those of a detached
+/// instance, `own`. False when overrides cannot say the difference.
+fn Doc.diff_into(mut d: Doc, plain: V, own: V, prefix: str, mut out: Fields) -> bool {
+    if d.count(plain) != d.count(own) { return false }
+    for i in 0..d.count(plain) {
+        let (e, o) = (d.at(plain, i), d.at(own, i))
+        let id = d.text_of(d.get(e, K_ID))
+        if e.tag != OBJ || o.tag != OBJ || !id.starts_with(prefix) || id.len() == prefix.len() { return false }
+        let linked = d.get(e, K_OF).is_some()
+        if linked && !d.get(o, K_OF).is_some() { return false }
+        let patch = d.changes(e, o, [K_ID, K_CHILDREN])
+        // A layer that says nothing is visible; a linked instance may say null, which is kept.
+        if d.get(e, K_VISIBLE).is_true() && !d.get(o, K_VISIBLE).is_some() { patch.put(K_VISIBLE, V.none()) }
+        if !patch.is_empty() { d.put(mut out, id[prefix.len()..id.len()].clone(), d.built(move patch)) }
+        if !linked && !d.diff_into(d.get(e, K_CHILDREN), d.get(o, K_CHILDREN), prefix, mut out) { return false }
+    }
+    true
+}
+
+fn is_among(key: u32, keys: [u32]) -> bool { keys.any({ k => k == key }) }
+
+/// What makes object `a` object `b`: the fields that differ, null for those it no longer has;
+/// without the keys `but`.
+fn Doc.changes(d: Doc, a: V, b: V, but: [u32]) -> Fields {
+    let out = Fields.new()
+    for e in d.fields(b).list {
+        if is_among(e.key, but) { continue }
+        let old = d.get(a, e.key)
+        if !old.is_some() || !d.equal(old, e.v) { out.put(e.key, e.v) }
+    }
+    for e in d.fields(a).list { if !is_among(e.key, but) && !d.get(b, e.key).is_some() { out.put(e.key, V.null()) } }
+    out
+}
+
+/// What an instance says of itself, whatever its main has.
+const INSTANCE_KEYS: [u32; 6] = [K_ID, K_OF, K_VARIANT, K_PROPS, K_OVERRIDES, K_NAME]
+/// What an instance does not take from the root of its main.
+const MAIN_KEYS: [u32; 8] = [K_CHILDREN, K_ID, K_COMPONENT, K_VARIANT, K_PROPS, K_NAME, K_TYPE, K_NOTE]
+
+/// The props of an instance, from the frame its conversion gave.
+fn Doc.linked_fields(d: Doc, layer: V, of: V, variant: V, props: V) -> Fields {
+    let out = d.fields(layer)
+    for k in [K_CHILDREN, K_TYPE, K_NOTE] { out.put(k, V.none()) }
+    out.put(K_OF, of)
+    if variant.n > 0 { out.put(K_VARIANT, variant) }
+    if props.n > 0 { out.put(K_PROPS, props) }
+    out
+}
+
+/// Root props that the main has and the instance does not (the x and y of a main on its page, for
+/// an instance in an auto-layout) are taken out by a null.
+fn Fields.drop_missing(mut f: Fields, d: Doc, main: V, layer: V) {
+    for e in d.fields(main).list { if !is_among(e.key, MAIN_KEYS) && !d.get(layer, e.key).is_some() { f.put(e.key, V.null()) } }
+}
+
+/// Takes out the root props that only repeat the main's.
+fn Fields.drop_repeated(mut f: Fields, d: Doc, main: V) {
+    if main.tag != OBJ { return }
+    f.list.retain { e =>
+        let same = d.get(main, e.key)
+        is_among(e.key, INSTANCE_KEYS) || !same.is_some() || !d.equal(same, e.v)
+    }
+}
+
+/// Turns detached instances into linked ones, inner ones first, where the result is drawn exactly
+/// the same: how many are linked, and how many stay detached.
+fn Project.link_instances(mut p: Project, mut d: Doc, mut c: Conv) -> (u64, u64) {
+    let (linked, detached) = (0u64, 0u64)
+    let lib = p.library(d)
+    let places = p.layer_places(d)
+    for site in std.mem.replace(mut c.sites, []) {
+        // The main may be in a library, or on a page left out.
+        let main = c.mains.lookup(site.main) ?? {
+            detached += 1
+            continue
+        }
+        let place = places.of(p, d, site.id) ?? continue
+        let layer = p.layer_at(d, place)
+        let linked_layer = d.linked_layer(lib, site, main, layer) ?? {
+            detached += 1
+            continue
+        }
+        if site.deep_in_main {
+            // The library keeps showing the main as it was, until an instance straight in one is linked.
+            let page = d.record([("children", p.pages[place.0].children)])
+            p.pages[place.0].children = d.get(d.replaced(page, place.1, 0, linked_layer), K_CHILDREN)
+        } else {
+            p.set_layer(mut d, place, linked_layer)
+        }
+        linked += 1
+        if site.in_main { lib = p.library(d) }
+    }
+    (linked, detached)
+}
+
+/// The linked instance that is drawn as the detached one, `layer`; none when there is none.
+fn Doc.linked_layer(mut d: Doc, lib: Library, site: Site, main: FigmaMain, layer: V) -> Option<V> {
+    let sink = Warnings.new()
+    let of = d.new_str(main.name)
+    let picked = lib.pick(mut d, of, site.variant)
+    let inst = d.linked_fields(layer, of, site.variant, site.props)
+    inst.drop_missing(d, picked, layer)
+    let first = inst.clone()
+    let (plain, id) = (d.built(move first), d.new_str(site.id))
+    let expected = lib.expand(mut d, plain, id, mut sink)
+    if !expected.is_some() { return .None }
+    // The expanded root takes the instance's own props: only the content can differ.
+    let overrides = Fields.new()
+    if !d.diff_into(d.get(expected, K_CHILDREN), d.get(layer, K_CHILDREN), "${site.id}/", mut overrides) { return .None }
+    if !overrides.is_empty() { inst.put(K_OVERRIDES, d.built(move overrides)) }
+    let whole = inst.clone()
+    let candidate = d.built(move whole)
+    let new = lib.expand_all(mut d, candidate, mut Nesting.new(), mut sink)
+    let old = lib.expand_all(mut d, layer, mut Nesting.new(), mut sink)
+    if !d.same_drawing(new, old) { return .None }
+    inst.drop_repeated(d, picked)
+    if site.swap is .Some(prop) { inst.put(K_OF, d.new_str("{$prop}")) }
+    .Some(d.built(move inst))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Instances of .fig files
+
+/// Instances of a .fig have no layers: they are built from their component, their own props, the
+/// values of their properties and their overrides. How many are built, and how many have no main.
+fn Project.build_instances(mut p: Project, mut d: Doc, mut c: Conv, doc: FigDoc) -> (u64, u64) needs { std.sys.Fs, std.sys.Process } {
+    let (built, missing) = (0u64, 0u64)
+    let lib = p.library(d)
+    let places = p.layer_places(d)
+    for site in std.mem.replace(mut c.sites, []) {
+        let place = places.of(p, d, site.id) ?? continue
+        let main = c.mains.lookup(site.main) ?? {
+            missing += 1
+            c.warn("${site.id}: component ${site.main} is not in this file (kept as an empty frame)")
+            continue
+        }
+        let variant = if site.variant.n > 0 { site.variant } else { main.variant }
+        let of = d.new_str(main.name)
+        let inst = d.linked_fields(p.layer_at(d, place), of, variant, site.props)
+        let overrides: Vec<(str, Fields)> = []
+        for i in 0..d.count(site.overrides) {
+            let (key, patch) = c.fig_override(mut d, doc, d.at(site.overrides, i)) ?? continue
+            if key == "" {
+                // They win over the instance's own fields, which can be stale.
+                inst.put_all(patch)
+            } else if overrides.find_index({ o => o.0 == key }) is .Some(at) {
+                overrides[at].1.put_all(patch)
+            } else {
+                overrides.push((key, patch))
+            }
+        }
+        if overrides.len() > 0 {
+            let all = Fields.new()
+            for o in move overrides {
+                let (key, patch) = move o
+                d.put(mut all, key, d.built(move patch))
+            }
+            inst.put(K_OVERRIDES, d.built(move all))
+        }
+        let picked = lib.pick(mut d, of, variant)
+        let own = inst.clone()
+        inst.drop_missing(d, picked, d.built(move own))
+        inst.drop_repeated(d, picked)
+        if site.swap is .Some(prop) { inst.put(K_OF, d.new_str("{$prop}")) }
+        let linked_layer = d.built(move inst)
+        p.set_layer(mut d, place, linked_layer)
+        built += 1
+    }
+    (built, missing)
+}
+
+/// Converts a node without a trace on the import: its instances, its count of layers.
+fn Conv.convert_quiet(mut c: Conv, mut d: Doc, n: V, parent: Around) -> V needs { std.sys.Fs, std.sys.Process } {
+    let (sites, nodes) = (c.sites.len(), c.nodes)
+    let v = c.convert(mut d, n, parent)
+    c.sites.truncate(sites)
+    c.nodes = nodes
+    v
+}
+
+/// What an override of a .fig instance says of itself, not of the layer it changes.
+const OVERRIDE_KEYS: [str; 5] = ["guidPath", "overrideLevel", "name", "componentPropAssignments", "overriddenSymbolID"]
+
+/// One override of a .fig instance: the layer it changes, "" for the instance itself, and the
+/// props it gives it. None when it changes nothing the maquette has.
+fn Conv.fig_override(mut c: Conv, mut d: Doc, doc: FigDoc, given: V) -> Option<(str, Fields)> needs { std.sys.Fs, std.sys.Process } {
+    let guids: Vec<str> = []
+    for g in d.items_in(d.named(given, "guidPath"), "guids") { if d.gid(g) is .Some(id) { guids.push(id) } }
+    if guids.len() == 0 { return .None }
+    let target = guids[guids.len() - 1].clone()
+    let raw = doc.nodes.lookup(target) ?? return .None
+    // A path that ends on the root of a component is of the instance itself, at that level.
+    let at_root = d.says(raw, "type", "SYMBOL")
+    let way: Vec<str> = []
+    for g in guids.view_of()[0..guids.len() - if at_root { 1 } else { 0 }] { way.push(c.ids.lookup(g) ?? return .None) }
+    let merged = d.fields(raw)
+    for e in d.fields(given).list { if !OVERRIDE_KEYS.any({ k => k == d.key_text(e.key) }) { merged.put(e.key, e.v) } }
+    let around = Around.top(flow_of(d.text_in(doc.node_of(doc.parent.lookup(target) ?? ""), "stackMode")))
+    let changed = d.built(move merged)
+    let old = doc.node_from(mut d, target, raw, false)
+    let before = c.convert_quiet(mut d, old, around)
+    if before.tag != OBJ { return .None }
+    let new = doc.node_from(mut d, target, changed, false)
+    let after = c.convert_quiet(mut d, new, around)
+    if after.tag != OBJ { return .None }
+    let patch = d.changes(before, after, [K_ID, K_CHILDREN, K_NAME, K_NOTE])
+    // The instance already carries its own place and size.
+    if at_root { for k in [K_W, K_H, K_X, K_Y, K_MIN_W, K_MAX_W, K_MIN_H, K_MAX_H, K_ABSOLUTE] { patch.put(k, V.none()) } }
+    c.put_swap(mut d, mut patch, doc, given)
+    if patch.is_empty() { .None } else { .Some((std.text.join(way, "/"), patch)) }
+}
+
+/// The other component and the property values that an override gives a nested instance.
+fn Conv.put_swap(c: Conv, mut d: Doc, mut patch: Fields, doc: FigDoc, given: V) {
+    if d.gid(d.named(given, "overriddenSymbolID")) is .Some(symbol) { if c.mains.lookup(symbol) is .Some(main) {
+        d.put_text(mut patch, "of", main.name)
+        if main.variant.n > 0 { patch.put(K_VARIANT, main.variant) }
+    } }
+    let assigned = d.fields(doc.assignments(mut d, given))
+    if assigned.is_empty() { return }
+    let props = Fields.new()
+    for e in assigned.list {
+        let value = d.named(e.v, "value").or(V.null())
+        if d.says(e.v, "type", "INSTANCE_SWAP") { if c.mains.lookup(d.text_of(value)) is .Some(main) { value = d.new_str(main.name) } }
+        d.put(mut props, prop_name(d.key_text(e.key).to_owned()), value)
+    }
+    patch.put(K_PROPS, d.built(move props))
+}

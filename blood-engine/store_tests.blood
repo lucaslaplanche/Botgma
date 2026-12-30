@@ -1,0 +1,216 @@
+namespace engine
+
+// `fixtures/store/*.jsonl` are scripts of commands ([[Store.answer]]), and the `.expected` beside
+// each is what the Rust store answered and the files it left (`mise run blood-compare store`
+// writes them again). `ROOT` is the folder of the store, `"as"` names an answer, `{"@": …}` is a
+// value of the answer so named; times are `T`.
+
+/// A store in a folder of its own, and the answers its script named.
+struct Replay { root: str, s: Store, named: Doc, answers: Map<str, V> }
+
+fn opened_in(root: str) -> Store needs { std.sys.Fs } { Store.open_at(std.path.join(root, "machine"), std.path.join(root, "ws"), "") }
+
+/// The value `v` of a command, with this store's folder and answers in it.
+fn Replay.filled(mut r: Replay, d: Doc, v: V) -> V {
+    if v.tag == STR { return r.named.new_str(std.text.replace(d.text_of(v), "ROOT", r.root)) }
+    if v.tag == ARR {
+        let list: Vec<V> = []
+        for i in 0..v.len() { list.push(r.filled(d, d.at(v, i))) }
+        return r.named.list_of(list)
+    }
+    if v.tag != OBJ { return v }
+    let at = d.named(v, "@")
+    if at.is_some() {
+        let parts = std.text.split(d.text_of(at), "/")
+        let out = r.answers.lookup(parts[0]) ?? V.null()
+        for i in 1..parts.len() {
+            out = if out.tag == ARR { r.named.at(out, std.num.parse_u64(parts[i]) catch { std.Malformed | std.Overflow => 0 }) } else { r.named.named(out, parts[i]) }
+        }
+        return out
+    }
+    let fields: Vec<(str, V)> = []
+    for i in 0..v.len() {
+        let e = d.entries[v.a + i]
+        fields.push((std.text.from_utf8_lossy(d.key_text(e.key)), r.filled(d, e.v)))
+    }
+    r.named.object_of(fields)
+}
+
+/// Does a command on the files; false when it is one of the store's.
+fn Replay.on_files(mut r: Replay, c: Call) -> bool needs { std.sys.Fs } fails { Fail, std.sys.IoError, std.Malformed } {
+    let path = c.text("path")
+    match c.text("do") {
+        "write_file" => {
+            let bytes = c.d.named(c.args, "bytes")
+            let data = std.bytes.Bytes.new()
+            for i in 0..c.d.count(bytes) { data.push_byte(c.d.at(bytes, i).a.to_u8()) }
+            data.push_str(c.text("text"))
+            std.sys.Fs.make_dir_all(folder_of(path))?
+            write_whole(path, data)?
+        }
+        "replace_in_file" => write_whole(path, std.text.replace(std.sys.Fs.read_text(path)?, c.text("find"), c.text("with_text")))?
+        "make_folder" => std.sys.Fs.make_dir_all(path)?
+        "link" => std.sys.Fs.symlink(c.text("to"), path)?
+        "remove" => std.sys.Fs.remove_tree(path)?
+        _ => return false
+    }
+    true
+}
+
+/// Runs a line of the script: the answer, ready to compare.
+fn Replay.line(mut r: Replay, line: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fail, std.sys.IoError, std.Malformed } {
+    let d = Doc.new()
+    let args = r.filled(d, d.parse_text(line)?)
+    let c = Call { d: r.named.clone(), args }
+    let answer = "{\"ok\":null}"
+    if c.text("do") == "restart" {
+        r.s.open.clear()
+    } else if c.text("do") == "open_older" {
+        let fresh = provide { std.sys.Env.Empty } { Store.open(std.path.join(r.root, "machine"), "") }
+        r.s.workspace = fresh.workspace.clone()
+        r.s.open = fresh.open.clone()
+        fresh.close()
+    } else if !r.on_files(c)? {
+        // Its fields sorted, as the Rust store's are.
+        let v = r.named.parse_text(r.s.answer(r.named.compact(args)))?
+        answer = std.text.from_utf8_lossy(r.named.compact(v))
+    }
+    if c.has("as") {
+        let v = r.named.parse_text(answer)?
+        r.answers.insert(c.text("as"), v)
+    }
+    r.plain(answer)
+}
+
+/// `s` without what may differ: the folder, the times, how a JSON error is worded.
+fn Replay.plain(r: Replay, s: str) -> str {
+    let out = without_times(std.text.replace(s, r.root, "ROOT"))
+    if out.contains("(os error") { return out }
+    for ends in [("corrupt ROOT", ".json: "), ("cannot read annotations", ".json ("), ("history step dropped", "corrupt: ")] {
+        let at = find_word(out, ends.0)
+        if at == out.len() { continue }
+        let end = at + find_word(out[at..out.len()], ends.1)
+        if end < out.len() { out = out[0..end + ends.1.len()].clone() }
+    }
+    out
+}
+
+/// `s` with each time in milliseconds (a whole number of 13 digits) as `T`.
+fn without_times(s: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < s.len() {
+        let start = i
+        while i < s.len() && is_digit(s[i]) { i += 1 }
+        if i - start == 13 && (start == 0 || s[start - 1] != '.') { out.push_byte('T') } else { out.push_bytes(s[start..i]) }
+        if i < s.len() {
+            out.push_byte(s[i])
+            i += 1
+        }
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+/// Every file but the locks: its path, its content.
+fn Replay.files(r: Replay, dir: str, mut out: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for e in std.sys.Fs.list(dir)? {
+        let path = std.path.join(dir, e.name)
+        let name = path[r.root.len() + 1..path.len()].clone()
+        if e.kind == .Symlink || name == "machine/locks" { continue }
+        if e.kind == .Dir {
+            out.push(r.plain("$name folder"))
+            r.files(path, mut out)?
+        } else {
+            let line = std.bytes.Bytes.new()
+            line.push_str("$name ")
+            std.json.push_str_bytes(mut line, std.text.from_utf8_lossy(std.sys.Fs.read(path)?))
+            out.push(r.plain(std.text.from_utf8_lossy(line)))
+        }
+    }
+}
+
+/// An empty folder of the test `name`, whose store is its own.
+fn fresh_folder(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let root = std.path.join(std.sys.Fs.resolve("/tmp")?, "botgma-store-test-$name")
+    std.sys.Fs.remove_tree(root)?
+    std.sys.Fs.make_dir_all(std.path.join(root, "home"))?
+    root
+}
+
+/// The first line of the script `name` that does not do what the Rust store did, "" for none.
+fn first_difference(name: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fail, std.sys.IoError, std.Malformed } {
+    let root = fresh_folder(name)?
+    let r = Replay { root: root.clone(), s: opened_in(root), named: Doc.new(), answers: Map.new() }
+    let found: Option<str> = try r.replay(name)
+    let Replay { s, .. } = move r
+    s.close()
+    std.sys.Fs.remove_tree(root)?
+    found ?? "the script stopped"
+}
+
+fn Replay.replay(mut r: Replay, name: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fail, std.sys.IoError, std.Malformed } {
+    let script = std.sys.Fs.read_text("fixtures/store/$name.jsonl")?
+    let expected = std.text.lines(std.sys.Fs.read_text("fixtures/store/$name.expected")?)
+    let at: u64 = 0
+    for line in std.text.lines(script) {
+        let answer = r.line(line.clone())?
+        if answer != expected[at] { return "$line\nis  $answer\nnot ${expected[at]}" }
+        at += 1
+        // Files changed in one millisecond would be told apart by their order.
+        std.sys.Clock.sleep(std.time.millis(2))
+    }
+    let files: Vec<str> = []
+    r.files(r.root, mut files)?
+    files.sort()
+    for i in 0..files.len() { if at + 1 + i >= expected.len() || files[i] != expected[at + 1 + i] { return "file ${files[i]}" } }
+    if at + 1 + files.len() == expected.len() { "" } else { "a file is missing" }
+}
+
+test "maquettes are found, made and moved in their folders as the Rust store does" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("folders")? == "" } }
+
+test "a git worktree stands for the main checkout" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("worktrees")? == "" } }
+
+test "what older versions wrote is brought up to date, and undone" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("older")? == "" } }
+
+test "maquettes of the first version move to folders of their own" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("first-layout")? == "" } }
+
+test "files that cannot be read are errors, never written over" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("unreadable")? == "" } }
+
+test "versions of a maquette" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("versions")? == "" } }
+
+test "notes and their replies" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("notes")? == "" } }
+
+test "documents of a maquette" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("documents")? == "" } }
+
+test "documents of an older maquette lose no word" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("older-documents")? == "" } }
+
+test "layers found, inspiration images and standard pages" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert first_difference("search")? == "" } }
+
+test "an id past any made here is not counted on from" {
+    let d = Doc.new()
+    let v = d.parse_text(b"{\"id\":\"a\",\"name\":\"A\",\"next_id\":18446744073709551615,\"pages\":[{\"id\":\"p3\",\"name\":\"P\",\"children\":[{\"id\":\"n9999999999999999999\"},{\"id\":\"n7\"}]}]}")?
+    let p = d.read_project(v)?
+    assert p.next_id == 0
+    assert p.highest_id(d) == 7
+    assert next_after('a', ["a2", "a18446744073709551615"]) == "a3"
+}
+
+/// The name of a maquette after a change that renames it and is refused.
+fn name_after_refusal() -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail, std.sys.IoError } {
+    let root = fresh_folder("refused")?
+    let s = opened_in(root)
+    let _ = s.create("Demo") catch { Fail { why } => {
+        s.close()
+        fail Fail { why }
+    } }
+    let _ = try s.edit("demo") { m => {
+        m.p.name = "Other"
+        fail Fail { why: "no" }
+    } }
+    let name = s.open[0].p.name.clone()
+    s.close()
+    std.sys.Fs.remove_tree(root)?
+    name
+}
+
+test "a refused change leaves the maquette as it was" { provide { std.sys.SystemFs, std.sys.Clock.Live, std.sys.Process.Test } { assert name_after_refusal()? == "Demo" } }

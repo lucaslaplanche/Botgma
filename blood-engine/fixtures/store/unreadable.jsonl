@@ -1,0 +1,51 @@
+{"do": "create", "name": "Demo"}
+{"do": "remove", "path": "ROOT/ws/demo/botgma/pages/p1.json"}
+{"do": "make_folder", "path": "ROOT/ws/demo/botgma/pages/p1.json"}
+{"do": "restart"}
+{"do": "load", "project": "demo"}
+{"do": "remove", "path": "ROOT/ws/demo/botgma/pages/p1.json"}
+{"do": "restart"}
+{"do": "load", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/pages/p1.json", "text": "{\"children\": 1}"}
+{"do": "load", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/pages/p1.json", "text": "{\"children\": [}"}
+{"do": "load", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/pages/p1.json", "text": "{\"children\": [{\"id\":\"n1\"}]}"}
+{"do": "load", "project": "demo"}
+{"do": "replace_in_file", "path": "ROOT/ws/demo/botgma/maquette.json", "find": "\"p1\"", "with_text": "\"../../x\""}
+{"do": "load", "project": "demo"}
+{"do": "replace_in_file", "path": "ROOT/ws/demo/botgma/maquette.json", "find": "\"../../x\"", "with_text": "\"p1\""}
+{"do": "load", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/maquette.json", "text": "{}"}
+{"do": "load", "project": "demo"}
+{"do": "ids"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/maquette.json", "text": "{\"id\": 1}"}
+{"do": "load", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/maquette.json", "text": "{\"id\": \"x\", \"name\": \"D\", \"pages\": [{\"id\": \"p1\", \"name\": \"A\", \"device\": [1, 2, 3]}]}"}
+{"do": "load", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/maquette.json", "text": "{\"id\": \"x\", \"name\": \"D\", \"pages\": [{\"id\": \"p1\", \"name\": \"A\", \"device\": null, \"modes\": {\"a\": \"b\"}, \"background\": null}], \"next_id\": 3}"}
+{"do": "load", "project": "demo"}
+{"do": "page_index", "project": "demo", "page": "a"}
+{"do": "page_index", "project": "demo", "page": "b"}
+{"do": "page_index", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/annotations.json", "text": "[{\"id\":\"a1\"}]"}
+{"do": "notes", "project": "demo"}
+{"do": "add_note", "project": "demo", "text": "x"}
+{"do": "resolve_notes", "project": "demo", "ids": ["a1"]}
+{"do": "create_version", "project": "demo", "from": 0, "description": "x"}
+{"do": "delete_version", "project": "demo", "version": 1}
+{"do": "set_default_version", "project": "demo", "version": 1}
+{"do": "versions", "project": "demo"}
+{"do": "remove", "path": "ROOT/ws/demo/botgma/annotations.json"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/annotations-done.json", "text": "{}"}
+{"do": "add_note", "project": "demo", "text": "x"}
+{"do": "resolve_notes", "project": "demo", "ids": ["a1"]}
+{"do": "set_default_version", "project": "demo", "version": 1}
+{"do": "notes", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/versions/index.json", "text": "{"}
+{"do": "versions", "project": "demo"}
+{"do": "add_note", "project": "demo", "text": "on every version"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/versions/index.json", "text": "{\"versions\": [{\"id\": 1, \"description\": \"Version of long words that go on and on past the limit of **twelve words**\"}]}"}
+{"do": "versions", "project": "demo"}
+{"do": "switch_version", "project": "demo", "version": 0}
+{"do": "load", "project": "demo"}

@@ -1,0 +1,235 @@
+namespace engine
+
+// A drawing ready to be painted: what `usvg` makes of an SVG for the Rust engine. Every style is
+// resolved, every shape is a path, every text is outlines; what is painted (`paint.blood`) and
+// what is written (`pdf.blood`, `svg_file.blood`) read nothing else.
+
+/// The transform that changes nothing.
+const SAME: Matrix = Matrix { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 }
+
+/// A path of [[Painting.verbs]] (one byte a segment) and [[Painting.points]] (x then y; a segment takes
+/// what [[verb_points]] says), from `verb` and `point` on.
+@derive(Copy)
+struct Contour { verb: u64, verbs: u64, point: u64, points: u64 }
+
+const MOVE: u8 = 0
+const LINE: u8 = 1
+const QUAD: u8 = 2
+const CUBIC: u8 = 3
+const CLOSE: u8 = 4
+
+@inline
+fn verb_points(verb: u8) -> u64 { if verb == CLOSE { 0 } else if verb == QUAD { 2 } else if verb == CUBIC { 3 } else { 1 } }
+
+@derive(Copy, Eq)
+enum BrushKind { Color, Linear, Radial, Pattern }
+
+@derive(Copy, Eq)
+enum Spread { Pad, Reflect, Repeat }
+
+/// What fills or strokes. A gradient or a pattern is in the space of the shape it paints, through
+/// `m`; an opacity is that of its use, never in `color` (nor in the stops, whose alpha is their own).
+@derive(Copy)
+struct Brush {
+    kind: BrushKind
+    color: Color
+    m: Matrix
+    spread: Spread
+    /// Linear: from (x1, y1) to (x2, y2). Radial: focal point (x1, y1), center (x2, y2), radius `r`.
+    x1: f32
+    y1: f32
+    x2: f32
+    y2: f32
+    r: f32
+    /// Its [[Painting.stops]].
+    stop: u64
+    stops: u64
+    /// Pattern: the tile, and the first item it holds.
+    tile: [f32; 4]
+    item: u32
+}
+
+@derive(Copy)
+struct GradStop { pos: f32, color: Color }
+
+@derive(Copy)
+struct Fill { brush: u32, opacity: f32, evenodd: bool }
+
+@derive(Copy, Eq)
+enum Cap { Butt, Round, Square }
+
+@derive(Copy, Eq)
+enum Join { Miter, MiterClip, Round, Bevel }
+
+@derive(Copy)
+struct Pen { brush: u32, opacity: f32, width: f32, miter: f32, cap: Cap, join: Join, dash: u64, dashes: u64, offset: f32 }
+
+@derive(Copy, Eq)
+enum BlendMode {
+    Normal, Multiply, Screen, Overlay, Darken, Lighten, ColorDodge, ColorBurn, HardLight, SoftLight,
+    Difference, Exclusion, Hue, Saturation, Color, Luminosity,
+}
+
+@derive(Copy, Eq)
+enum ItemKind { Group, Path, Picture, Text }
+
+/// An item of the drawing. Its siblings are `next`, what a group (or a text) holds starts at
+/// `first`: items are drawn in that order.
+@derive(Copy)
+struct Item {
+    kind: ItemKind
+    next: u32
+    first: u32
+    /// Group, text: from what it holds to its parent.
+    m: Matrix
+    opacity: f32
+    blend: BlendMode
+    /// Whether the group is drawn apart, then laid on what is below.
+    isolated: bool
+    /// Its clip and its mask ([[NOWHERE]]: none), and its effects: `effects` of them from `effect` on.
+    clip: u32
+    mask: u32
+    effect: u64
+    effects: u64
+    /// Path.
+    path: Contour
+    fill: Option<Fill>
+    pen: Option<Pen>
+    /// The stroke is painted before the fill.
+    pen_first: bool
+    /// Edges are smooth (not `shape-rendering="crispEdges"`…).
+    smooth: bool
+    /// Picture: one of [[Painting.pictures]], drawn from (0, 0) at its size in pixels.
+    picture: u32
+    /// How a picture is scaled: smooth, or its pixels kept (`image-rendering="optimizeSpeed"`…).
+    sharp: bool
+    /// Text: its [[Painting.spans]], for what keeps texts as texts; what it holds draws the same.
+    span: u64
+    spans: u64
+}
+
+/// A clip: what is inside the shapes it holds.
+@derive(Copy)
+struct ClipShape { m: Matrix, first: u32, clip: u32 }
+
+/// A mask over `box`; what it holds shows by its alpha, or by its brightness.
+@derive(Copy)
+struct Veil { box: [f32; 4], alpha: bool, first: u32, mask: u32 }
+
+/// A picture. `pixels`: its size; `data`: the file it was read from (PNG, JPEG, GIF, WebP).
+struct Picture { width: u32, height: u32, data: Vec<u8> }
+
+/// Glyphs in one font, fill and stroke: a part of a text.
+@derive(Copy)
+struct Span { font: u32, size: f32, fill: Option<Fill>, pen: Option<Pen>, pen_first: bool, glyph: u64, glyphs: u64 }
+
+/// A glyph of a font, from its units (y up) to its text; `at..end`: the characters it draws, in
+/// [[Painting.chars]].
+@derive(Copy)
+struct Glyph { id: u32, m: Matrix, at: u64, end: u64 }
+
+/// A filter over `box` (in the space of what it filters): its [[Painting.steps]], the last one the result.
+@derive(Copy)
+struct Effect { box: [f32; 4], step: u64, steps: u64 }
+
+@derive(Copy, Eq)
+enum StepKind {
+    Blur, Offset, Flood, Composite, Merge, Blend, Matrix, Transfer, Morph, Tile, Picture, DropShadow,
+    Turbulence, Displace, Convolve, Light,
+}
+
+/// The source of a step: what is drawn, its alpha, or an earlier step (its place in the filter).
+@derive(Copy, Eq)
+enum Source { Graphic, Alpha, Step(u64) }
+
+/// How a composite joins its sources.
+@derive(Copy, Eq)
+enum Joined { Over, In, Out, Atop, Xor, Arithmetic }
+
+/// What an edge repeats past a picture's side.
+@derive(Copy, Eq)
+enum EdgeMode { None, Duplicate, Wrap }
+
+/// A step of a filter over `box`, its lengths in the space of what is filtered. `n` by kind:
+/// Blur: deviation x, y. Offset: dx, dy. Composite, Arithmetic: k1 to k4. Morph: radius x, y.
+/// DropShadow: dx, dy, deviation x, y. Turbulence: base frequency x, y, octaves, seed.
+/// Displace: scale. Convolve: columns, rows, target x, target y, divisor, bias.
+/// Light: surface scale, constant, exponent (negative: diffuse), then the light: kind (0 distant,
+/// 1 point, 2 spot), azimuth, elevation, or x, y, z, and for a spot points at x, y, z, its
+/// exponent, its cone angle (negative: none).
+@derive(Copy)
+struct EffectStep {
+    kind: StepKind
+    box: [f32; 4]
+    /// Colors are mixed in linear RGB, not in sRGB.
+    linear: bool
+    a: Source
+    b: Source
+    n: [f32; 14]
+    /// Flood, DropShadow, Light.
+    color: Color
+    blend: BlendMode
+    joined: Joined
+    edge: EdgeMode
+    /// Morph: dilate, not erode. Turbulence: a fractal noise. Convolve: the alpha is preserved.
+    /// Turbulence, stitched tiles: `both`.
+    on: bool
+    both: bool
+    /// Displace: the channel (0 to 3: RGBA) that moves x, y.
+    channels: [u8; 2]
+    /// Its [[Painting.numbers]]. Matrix: 20 of them. Convolve: its kernel. Transfer: for R, G, B then
+    /// A, a kind (0 identity, 1 table, 2 discrete, 3 linear, 4 gamma), a count, and as many numbers.
+    number: u64
+    numbers: u64
+    /// Merge: its [[Painting.sources]].
+    source: u64
+    sources: u64
+    /// Picture: the first item to draw.
+    item: u32
+}
+
+struct Painting {
+    width: f32
+    height: f32
+    /// The first item.
+    root: u32
+    items: Vec<Item>
+    verbs: Vec<u8>
+    points: Vec<f32>
+    brushes: Vec<Brush>
+    stops: Vec<GradStop>
+    dashes: Vec<f32>
+    clips: Vec<ClipShape>
+    masks: Vec<Veil>
+    effects: Vec<Effect>
+    steps: Vec<EffectStep>
+    numbers: Vec<f32>
+    sources: Vec<Source>
+    pictures: Vec<Picture>
+    spans: Vec<Span>
+    glyphs: Vec<Glyph>
+    chars: std.bytes.Bytes
+}
+
+fn Painting.new() -> Painting {
+    Painting {
+        width: 0.0, height: 0.0, root: NOWHERE, items: [], verbs: [], points: [], brushes: [], stops: [], dashes: [], clips: [],
+        masks: [], effects: [], steps: [], numbers: [], sources: [], pictures: [], spans: [], glyphs: [], chars: std.bytes.Bytes.new(),
+    }
+}
+
+@inline
+fn Matrix.x(m: Matrix, x: f32, y: f32) -> f32 { m.a * x + m.c * y + m.e }
+
+@inline
+fn Matrix.y(m: Matrix, x: f32, y: f32) -> f32 { m.b * x + m.d * y + m.f }
+
+/// The way back; none when `m` flattens everything.
+fn Matrix.back(m: Matrix) -> Option<Matrix> {
+    let det = m.a * m.d - m.b * m.c
+    if det == 0.0 || !det.is_finite() { return .None }
+    .Some(Matrix {
+        a: m.d / det, b: 0.0 - m.b / det, c: 0.0 - m.c / det, d: m.a / det
+        e: (m.c * m.f - m.d * m.e) / det, f: (m.b * m.e - m.a * m.f) / det
+    })
+}

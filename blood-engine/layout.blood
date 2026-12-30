@@ -1,0 +1,666 @@
+namespace engine
+
+// Where every layer of a page is: auto-layout (row, column, grid) and fixed positions. The
+// second half of the Rust engine's `layout.rs`.
+
+/// A placed node: its box in its parent, its children ([[Layout.kids]]) and, for a text, its
+/// lines ([[Texts.laid]]).
+@derive(Copy)
+struct Laid { node: u32, x: f32, y: f32, w: f32, h: f32, first: u32, count: u32, text: u32 }
+
+/// A box already computed for a node at the size imposed on it, and the next one of that node.
+@derive(Copy)
+struct Known { w: Option<f32>, h: Option<f32>, laid: Laid, next: u32 }
+
+struct Layout {
+    tree: Tree
+    texts: Texts
+    files: Files
+    kids: Vec<Laid>
+    /// Boxes of the containers being laid out, one inside the other.
+    open: Vec<Laid>
+    /// A box depends only on its node and the size imposed on it, and parents lay a child out
+    /// more than once: without reuse, nested groups and grids cost 2^depth.
+    known: Vec<Known>
+    known_of: Vec<u32>
+    /// The [[Block]] of each text node, once read.
+    block_of: Vec<u32>
+    /// What is wrong in the page being drawn.
+    warnings: Warnings
+}
+
+@derive(Copy, Eq)
+enum Align { Start, Center, End, Stretch }
+
+@derive(Copy, Eq)
+enum Justify { Start, Center, End, Between, Around, Evenly }
+
+/// How a layer sits across the auto-layout around it, none for a word that is no `align`.
+fn align_of(s: [u8]) -> Option<Align> {
+    if eq(s, "start") || eq(s, "top") || eq(s, "left") || eq(s, "flex-start") { return .Some(.Start) }
+    if eq(s, "center") || eq(s, "middle") { return .Some(.Center) }
+    if eq(s, "end") || eq(s, "bottom") || eq(s, "right") || eq(s, "flex-end") { return .Some(.End) }
+    if eq(s, "stretch") || eq(s, "fill") { return .Some(.Stretch) }
+    .None
+}
+
+fn parse_align_items(s: [u8]) -> Align { align_of(s) ?? .Start }
+
+/// How layers share the length of their auto-layout, none for a word that is no `justify`.
+fn justify_of(s: [u8]) -> Option<Justify> {
+    if eq(s, "start") || eq(s, "left") || eq(s, "top") || eq(s, "flex-start") { return .Some(.Start) }
+    if eq(s, "center") || eq(s, "middle") { return .Some(.Center) }
+    if eq(s, "end") || eq(s, "right") || eq(s, "bottom") || eq(s, "flex-end") { return .Some(.End) }
+    if eq(s, "between") || eq(s, "space-between") { return .Some(.Between) }
+    if eq(s, "around") || eq(s, "space-around") { return .Some(.Around) }
+    if eq(s, "evenly") || eq(s, "space-evenly") { return .Some(.Evenly) }
+    .None
+}
+
+fn parse_justify(s: [u8]) -> Justify { justify_of(s) ?? .Start }
+
+/// The pixels of a side that does not depend on the content.
+@inline
+fn fixed(side: Dim, parent: Option<f32>) -> Option<f32> {
+    if side.kind == .Fixed { return .Some(side.n) }
+    if side.kind == .Pct { if parent is .Some(p) { return .Some(p * side.n) } }
+    .None
+}
+
+@inline
+fn within(v: f32, low: Option<f32>, high: Option<f32>) -> f32 {
+    let x = max(v, 0.0)
+    if high is .Some(m) { x = min(x, m) }
+    if low is .Some(m) { x = max(x, m) }
+    x
+}
+
+fn same_side(a: Option<f32>, b: Option<f32>) -> bool {
+    if a is .Some(x) { if b is .Some(y) { return x == y } else { return false } }
+    b is .None
+}
+
+/// Lays a node out at the size imposed on it, its own where none is.
+fn Layout.compute(mut g: Layout, d: Doc, node: u32, w: Option<f32>, h: Option<f32>) -> Laid needs { std.sys.Fs } {
+    let k = g.known_of[node.to_u64()]
+    while k != NOWHERE {
+        let known = g.known[k.to_u64()]
+        if same_side(known.w, w) && same_side(known.h, h) { return known.laid }
+        k = known.next
+    }
+    let laid = g.compute_new(d, node, w, h)
+    let next = g.known_of[node.to_u64()]
+    g.known_of[node.to_u64()] = g.known.len().to_u32()
+    g.known.push(Known { w, h, laid, next })
+    laid
+}
+
+fn Layout.compute_new(mut g: Layout, d: Doc, node: u32, w: Option<f32>, h: Option<f32>) -> Laid needs { std.sys.Fs } {
+    let n = g.tree.nodes[node.to_u64()]
+    let w0 = w
+    if w0 is .None { w0 = fixed(n.w, .None) }
+    if w0 is .Some(v) { w0 = .Some(within(v, n.min_w, n.max_w)) }
+    let h0 = h
+    if h0 is .None { h0 = fixed(n.h, .None) }
+    if h0 is .Some(v) { h0 = .Some(within(v, n.min_h, n.max_h)) }
+    let out = Laid { node, x: 0.0, y: 0.0, w: 0.0, h: 0.0, first: 0, count: 0, text: NOWHERE }
+
+    if n.ty == .Text {
+        let block = g.block_of[node.to_u64()]
+        if block == NOWHERE {
+            block = g.texts.block(d, n.p, n.id, mut g.warnings)
+            g.block_of[node.to_u64()] = block
+        }
+        out.text = g.texts.break_lines(block, w0)
+        let text = g.texts.laid[out.text.to_u64()]
+        out.w = w0 ?? text.width
+        out.h = h0 ?? text.height
+        return out
+    }
+
+    if n.ty == .Frame && n.flow != .Free {
+        let base = g.open.len()
+        let (cw, ch) = g.flow(d, node, w0, h0)
+        out.w = w0 ?? within(cw, n.min_w, n.max_w)
+        // A hug frame narrowed by maxW lays its content out again at that width: its texts wrap
+        // there and its height follows their lines.
+        if w0 is .None && out.w < cw - 0.01 {
+            g.open.truncate(base)
+            let again = g.flow(d, node, .Some(out.w), h0)
+            cw = again.0
+            ch = again.1
+        }
+        out.h = h0 ?? within(ch, n.min_h, n.max_h)
+        // A hug frame grown by minW or minH lays its content out again in the larger box, so
+        // that what justifies, aligns or fills uses that space.
+        if (w0 is .None && out.w > cw + 0.01) || (h0 is .None && out.h > ch + 0.01) {
+            g.open.truncate(base)
+            let _ = g.flow(d, node, .Some(out.w), .Some(out.h))
+        }
+        g.add_absolute(d, n, base, out.w, out.h)
+        g.close(base, mut out)
+        return out
+    }
+
+    if n.ty == .Frame || n.ty == .Group || n.ty == .Boolean || n.ty == .Page {
+        let base = g.open.len()
+        let (cw, ch) = g.place_all(d, n, w0, h0)
+        g.close(base, mut out)
+        if out.count == 0 {
+            // An empty frame shows as a square.
+            cw = if n.count == 0 && n.ty == .Frame { 100.0 } else { 0.0 }
+            ch = cw
+        }
+        out.w = w0 ?? cw
+        out.h = h0 ?? ch
+        return out
+    }
+
+    // The natural size only when a side is not set: it can open an image file.
+    if w0 is .Some(x) { if h0 is .Some(y) {
+        out.w = x
+        out.h = y
+        return out
+    } }
+    let (nw, nh) = g.natural_size(d, n)
+    let keeps_ratio = n.ty == .Image || n.ty == .Svg || n.ty == .Icon || n.ty == .Path
+    out.w = w0 ?? nw
+    out.h = h0 ?? nh
+    if keeps_ratio {
+        if w0 is .Some(x) { if nw > 0.0 { out.h = x * nh / nw } }
+        if h0 is .Some(y) { if nh > 0.0 { out.w = y * nw / nh } }
+    }
+    out
+}
+
+/// Gives the boxes left open since `base` to their container.
+fn Layout.close(mut g: Layout, base: u64, mut out: Laid) {
+    out.first = g.kids.len().to_u32()
+    out.count = (g.open.len() - base).to_u32()
+    for i in base..g.open.len() {
+        let k = g.open[i]
+        g.kids.push(k)
+    }
+    g.open.truncate(base)
+}
+
+/// The ends of a line, in its box of w×h.
+fn line_points(d: Doc, n: Node, w: f32, h: f32) -> (f32, f32, f32, f32) {
+    let ex = as_num(d, d.get(n.p, K_X2))
+    let ey = as_num(d, d.get(n.p, K_Y2))
+    if ex is .None && ey is .None { return (0.0, h / 2.0, w, h / 2.0) }
+    let x1 = d.num_or(n.p, K_X, 0.0)
+    let y1 = d.num_or(n.p, K_Y, 0.0)
+    let x2 = ex ?? x1
+    let y2 = ey ?? y1
+    let (mx, my) = (min(x1, x2), min(y1, y2))
+    (x1 - mx, y1 - my, x2 - mx, y2 - my)
+}
+
+/// The size of a layer that is not a container, from what it draws.
+fn Layout.natural_size(mut g: Layout, d: Doc, n: Node) -> (f32, f32) needs { std.sys.Fs } {
+    match n.ty {
+        .Image => g.files.image_size(d.str(d.get(n.p, K_SRC))) ?? (200.0, 150.0)
+        .Svg => svg_size(d.str(d.get(n.p, K_SVG))) ?? (24.0, 24.0)
+        .Path => {
+            if parse_viewbox(d, d.get(n.p, K_VIEW_BOX)) is .Some(b) { return (b[2], b[3]) }
+            let path = d.get(n.p, K_D)
+            if path.tag != STR { return (24.0, 24.0) }
+            let b = path_bounds(d.str(path))
+            (max(b.2, 1.0), max(b.3, 1.0))
+        }
+        .Line => {
+            let (x1, y1, x2, y2) = line_points(d, n, 100.0, 0.0)
+            ((x2 - x1).abs(), (y2 - y1).abs())
+        }
+        .Icon => {
+            let s = d.num_or(n.p, K_SIZE, 24.0)
+            (s, s)
+        }
+        _ => (100.0, 100.0)
+    }
+}
+
+fn parse_viewbox(d: Doc, v: V) -> Option<[f32; 4]> {
+    let out: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let n: u64 = 0
+    if v.tag == ARR {
+        for i in 0..v.len() {
+            if as_num(d, d.at(v, i)) is .Some(x) {
+                if n < 4 { out[n] = x }
+                n += 1
+            }
+        }
+    } else if v.tag == STR {
+        return viewbox_of(d.str(v))
+    }
+    if n == 4 { .Some(out) } else { .None }
+}
+
+fn viewbox_of(s: [u8]) -> Option<[f32; 4]> {
+    let out: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let n: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let at = i
+        while i < s.len() && s[i] != ',' && !is_space(char_at(s, i)) { i += char_len(s[i]) }
+        if finite(s[at..i]) is .Some(x) {
+            if n < 4 { out[n] = x }
+            n += 1
+        }
+        if i < s.len() { i += char_len(s[i]) }
+    }
+    if n == 4 { .Some(out) } else { .None }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fixed positions
+
+/// Opens every visible child at its place; answers the size of the content.
+fn Layout.place_all(mut g: Layout, d: Doc, n: Node, w0: Option<f32>, h0: Option<f32>) -> (f32, f32) needs { std.sys.Fs } {
+    let (cw, ch) = (0.0f32, 0.0f32)
+    if w0 is .None || h0 is .None {
+        // The size to hug comes from children that are not anchored to the far sides.
+        for i in n.first..n.first + n.count {
+            let k = g.tree.kids[i.to_u64()]
+            let c = g.tree.nodes[k.to_u64()]
+            if !c.visible { continue }
+            let l = g.place(d, k, w0 ?? 0.0, h0 ?? 0.0)
+            let x = d.get(c.p, K_X)
+            let y = d.get(c.p, K_Y)
+            if if x.is_some() { x.is_num() } else { !d.get(c.p, K_RIGHT).is_some() } { cw = max(cw, l.x + l.w) }
+            if if y.is_some() { y.is_num() } else { !d.get(c.p, K_BOTTOM).is_some() } { ch = max(ch, l.y + l.h) }
+        }
+    }
+    for i in n.first..n.first + n.count {
+        let k = g.tree.kids[i.to_u64()]
+        if !g.tree.nodes[k.to_u64()].visible { continue }
+        let l = g.place(d, k, w0 ?? cw, h0 ?? ch)
+        g.open.push(l)
+    }
+    (cw, ch)
+}
+
+/// Lays a child out at its own position in a box of w×h.
+fn Layout.place(mut g: Layout, d: Doc, node: u32, w: f32, h: f32) -> Laid needs { std.sys.Fs } {
+    let c = g.tree.nodes[node.to_u64()]
+    let x = d.get(c.p, K_X)
+    let y = d.get(c.p, K_Y)
+    let left = if x.is_num() { as_num(d, x) ?? 0.0 } else { 0.0 }
+    let top = if y.is_num() { as_num(d, y) ?? 0.0 } else { 0.0 }
+    let right = as_num(d, d.get(c.p, K_RIGHT))
+    let bottom = as_num(d, d.get(c.p, K_BOTTOM))
+    let iw = if c.w.kind == .Fill { Option.Some(max(w - left - (right ?? 0.0), 0.0)) } else { fixed(c.w, .Some(w)) }
+    let ih = if c.h.kind == .Fill { Option.Some(max(h - top - (bottom ?? 0.0), 0.0)) } else { fixed(c.h, .Some(h)) }
+    let l = g.compute(d, node, iw, ih)
+    l.x = anchor(d, x, right, w, l.w)
+    l.y = anchor(d, y, bottom, h, l.h)
+    if c.ty == .Line {
+        let x2 = d.get(c.p, K_X2)
+        let y2 = d.get(c.p, K_Y2)
+        if x2.is_some() || y2.is_some() {
+            let x1 = as_num(d, x) ?? 0.0
+            let y1 = as_num(d, y) ?? 0.0
+            l.x = min(x1, as_num(d, x2) ?? x1)
+            l.y = min(y1, as_num(d, y2) ?? y1)
+        }
+    }
+    l
+}
+
+/// Where a box of `size` starts in `parent`: `v` pixels, a word, or `far` from the end.
+fn anchor(d: Doc, v: V, far: Option<f32>, parent: f32, size: f32) -> f32 {
+    if v.is_num() { return as_num(d, v) ?? 0.0 }
+    if v.tag == STR {
+        let s = d.str(v)
+        if eq(s, "center") { return (parent - size) / 2.0 }
+        if eq(s, "right") || eq(s, "bottom") || eq(s, "end") { return parent - size }
+        if ends(s, "%") { return (finite(trim_matches(s, "%")) ?? 0.0) / 100.0 * parent }
+        return as_num_str(s) ?? 0.0
+    }
+    if far is .Some(r) { parent - size - r } else { 0.0 }
+}
+
+/// Adds the absolute children of an auto-layout frame to the boxes open since `base`, each at
+/// its place in the authored order.
+fn Layout.add_absolute(mut g: Layout, d: Doc, n: Node, base: u64, w: f32, h: f32) needs { std.sys.Fs } {
+    for i in n.first..n.first + n.count {
+        let k = g.tree.kids[i.to_u64()]
+        let c = g.tree.nodes[k.to_u64()]
+        if !c.visible || !c.absolute { continue }
+        let l = g.place(d, k, w, h)
+        let at = g.open.len()
+        g.open.push(l)
+        // Nodes are numbered in the authored order.
+        while at > base && g.open[at - 1].node > k {
+            let before = g.open[at - 1]
+            g.open[at] = before
+            at -= 1
+        }
+        g.open[at] = l
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rows and columns
+
+/// Opens the children of an auto-layout frame; answers the size of its content.
+fn Layout.flow(mut g: Layout, d: Doc, node: u32, w0: Option<f32>, h0: Option<f32>) -> (f32, f32) needs { std.sys.Fs } {
+    let n = g.tree.nodes[node.to_u64()]
+    if n.flow == .Grid { g.grid(d, n, w0) } else { g.line_up(d, n, w0, h0) }
+}
+
+/// How a row or a column places its children.
+@derive(Copy)
+struct Axis { row: bool, wrap: bool, align: Align, main: Option<f32>, cross: Option<f32> }
+
+/// The size imposed on a child across the axis.
+fn Axis.cross_of(a: Axis, c: Node, own: Align) -> Option<f32> {
+    let side = if a.row { c.h } else { c.w }
+    match side.kind {
+        .Fixed => .Some(side.n)
+        .Pct => if a.cross is .Some(x) { .Some(x * side.n) } else { .None }
+        .Fill => a.cross
+        _ => if own == .Stretch && !a.wrap { a.cross } else { .None }
+    }
+}
+
+fn Layout.compute_on(mut g: Layout, d: Doc, a: Axis, k: u32, main: Option<f32>, cross: Option<f32>) -> Laid needs { std.sys.Fs } {
+    if a.row { g.compute(d, k, main, cross) } else { g.compute(d, k, cross, main) }
+}
+
+fn own_align(d: Doc, c: Node, other: Align) -> Align {
+    let own = d.get(c.p, K_ALIGN_SELF)
+    if own.tag == STR { parse_align_items(d.str(own)) } else { other }
+}
+
+fn Layout.line_up(mut g: Layout, d: Doc, n: Node, w0: Option<f32>, h0: Option<f32>) -> (f32, f32) needs { std.sys.Fs } {
+    let row = n.flow == .Row
+    let pad = parse_box(d, d.get(n.p, K_PADDING))
+    let (ps, pe) = if row { (pad[3], pad[1]) } else { (pad[0], pad[2]) }
+    let (cs, ce) = if row { (pad[0], pad[2]) } else { (pad[3], pad[1]) }
+    let main = if row { w0 } else { h0 }
+    let cross = if row { h0 } else { w0 }
+    if main is .Some(m) { main = .Some(max(m - ps - pe, 0.0)) }
+    if cross is .Some(c) { cross = .Some(max(c - cs - ce, 0.0)) }
+    let gap_v = d.get(n.p, K_GAP)
+    let both = as_num(d, gap_v) ?? 0.0
+    let gap = d.num_or(n.p, if row { K_COL_GAP } else { K_ROW_GAP }, both)
+    let cross_gap = d.num_or(n.p, if row { K_ROW_GAP } else { K_COL_GAP }, both)
+    let wrap = d.get(n.p, K_WRAP).is_true() && main is .Some(_)
+    let a = Axis { row, wrap, align: parse_align_items(d.str(d.get(n.p, K_ALIGN))), main, cross }
+    let justify = if d.is(gap_v, "auto") { Justify.Between } else { parse_justify(d.str(d.get(n.p, K_JUSTIFY))) }
+
+    // First the children of a known size, or the size of their content; those that fill wait.
+    let base = g.open.len()
+    let used: f32 = 0.0
+    let grow: f32 = 0.0
+    let fills = false
+    for i in n.first..n.first + n.count {
+        let k = g.tree.kids[i.to_u64()]
+        let c = g.tree.nodes[k.to_u64()]
+        if !c.visible || c.absolute { continue }
+        let side = if row { c.w } else { c.h }
+        if side.kind == .Fill && main is .Some(_) && !wrap {
+            grow += max(side.n, 0.0)
+            fills = true
+            g.open.push(Laid { node: k, x: 0.0, y: 0.0, w: -1.0, h: -1.0, first: 0, count: 0, text: NOWHERE })
+            continue
+        }
+        let l = g.compute_on(d, a, k, fixed(side, main), a.cross_of(c, own_align(d, c, a.align)))
+        used += if row { l.w } else { l.h }
+        g.open.push(l)
+    }
+    let count = g.open.len() - base
+    if fills {
+        used += gap * (std.num.max(count, 1) - 1).to_f32()
+        let left = max((main ?? 0.0) - used, 0.0)
+        for i in base..base + count {
+            if g.open[i].w >= 0.0 { continue }
+            let k = g.open[i].node
+            let c = g.tree.nodes[k.to_u64()]
+            let side = if row { c.w } else { c.h }
+            // Its share of the room left, none when every grow is 0 ("fill:0").
+            let share = if grow > 0.0 { left * max(side.n, 0.0) / grow } else { 0.0 }
+            let l = g.compute_on(d, a, k, .Some(share), a.cross_of(c, own_align(d, c, a.align)))
+            g.open[i] = l
+        }
+    }
+
+    let across: f32 = 0.0
+    let widest: f32 = 0.0
+    let from = base
+    loop {
+        // The children of one line: as many as fit when it wraps, else all.
+        let end = from
+        let taken: f32 = 0.0
+        while end < base + count {
+            let m = if row { g.open[end].w } else { g.open[end].h }
+            if wrap && end > from && taken + gap + m > (main ?? 0.0) + 0.01 { break }
+            taken += if end == from { m } else { gap + m }
+            end += 1
+        }
+        let deep = g.align_line(d, a, r#from, end)
+        let k = (end - from).to_f32()
+        let sum: f32 = 0.0
+        for i in from..end { sum += if row { g.open[i].w } else { g.open[i].h } }
+        sum += gap * max(k - 1.0, 0.0)
+        let free: f32 = if main is .Some(m) { m - sum } else { 0.0 }
+        let (pos, spacing) = (0.0f32, gap)
+        match justify {
+            .Center => pos = free / 2.0
+            .End => pos = free
+            .Between => if k > 1.0 { spacing = gap + free / (k - 1.0) }
+            .Around => {
+                pos = free / k / 2.0
+                spacing = gap + free / k
+            }
+            .Evenly => {
+                pos = free / (k + 1.0)
+                spacing = gap + free / (k + 1.0)
+            }
+            .Start => ()
+        }
+        widest = max(widest, sum)
+        for i in from..end {
+            let l = g.open[i]
+            let own = own_align(d, g.tree.nodes[l.node.to_u64()], a.align)
+            let size = if row { l.h } else { l.w }
+            let off: f32 = if own == .Center { (deep - size) / 2.0 } else if own == .End { deep - size } else { 0.0 }
+            if row {
+                l.x = ps + pos
+                l.y = cs + across + off
+                pos += l.w + spacing
+            } else {
+                l.x = cs + across + off
+                l.y = ps + pos
+                pos += l.h + spacing
+            }
+            g.open[i] = l
+        }
+        across += deep + cross_gap
+        from = end
+        if from >= base + count { break }
+    }
+    let long = widest + ps + pe
+    let deep = max(across - cross_gap, 0.0) + cs + ce
+    if row { (long, deep) } else { (deep, long) }
+}
+
+/// How deep a line is; its children that stretch are laid out again at that depth.
+fn Layout.align_line(mut g: Layout, d: Doc, a: Axis, r#from: u64, end: u64) -> f32 needs { std.sys.Fs } {
+    let deep: f32 = 0.0
+    for i in r#from..end { deep = max(deep, if a.row { g.open[i].h } else { g.open[i].w }) }
+    if !a.wrap { if a.cross is .Some(c) { deep = c } }
+    for i in r#from..end {
+        let l = g.open[i]
+        let c = g.tree.nodes[l.node.to_u64()]
+        let side = if a.row { c.h } else { c.w }
+        let size = if a.row { l.h } else { l.w }
+        if (size - deep).abs() <= 0.01 { continue }
+        if side.kind == .Fill || (side.kind == .Hug && own_align(d, c, a.align) == .Stretch) {
+            let new = g.compute_on(d, a, l.node, .Some(if a.row { l.w } else { l.h }), .Some(deep))
+            g.open[i] = new
+        }
+    }
+    deep
+}
+
+// ---------------------------------------------------------------------------------------------
+// Grids
+
+@derive(Copy, Eq)
+enum TrackKind { Pixels, Fraction, Auto }
+
+/// A child of a grid: its node, its row, its first column and how many it spans.
+@derive(Copy)
+struct Cell { node: u32, row: u64, col: u64, span: u64 }
+
+fn parse_tracks(d: Doc, v: V) -> Vec<(TrackKind, f32)> {
+    let out: Vec<(TrackKind, f32)> = []
+    if v.tag == ARR && v.n > 0 {
+        for i in 0..v.len() {
+            let t = d.at(v, i)
+            let s = d.str(t)
+            if ends(s, "fr") {
+                let f = finite(trim_matches(s, "fr")) ?? 1.0
+                out.push((.Fraction, if f > 0.0 { f } else { 1.0 }))
+            } else if eq(s, "auto") {
+                out.push((.Auto, 0.0))
+            } else if as_num(d, t) is .Some(px) {
+                out.push((.Pixels, px))
+            } else {
+                out.push((.Fraction, 1.0))
+            }
+        }
+        return out
+    }
+    let n: u64 = if v.is_some() && v.tag != ARR { clamp(as_num(d, v) ?? 2.0, 1.0, 1000.0).to_u64() } else { 2 }
+    for _ in 0..n { out.push((.Fraction, 1.0)) }
+    out
+}
+
+/// Width of a grid's child as large as its content.
+fn Layout.hug_width(mut g: Layout, d: Doc, k: u32) -> f32 needs { std.sys.Fs } {
+    g.compute(d, k, fixed(g.tree.nodes[k.to_u64()].w, .None), .None).w
+}
+
+fn Layout.grid(mut g: Layout, d: Doc, n: Node, w0: Option<f32>) -> (f32, f32) needs { std.sys.Fs } {
+    let pad = parse_box(d, d.get(n.p, K_PADDING))
+    let both = d.num_or(n.p, K_GAP, 0.0)
+    let col_gap = d.num_or(n.p, K_COL_GAP, both)
+    let row_gap = d.num_or(n.p, K_ROW_GAP, both)
+    let tracks = parse_tracks(d, d.get(n.p, K_COLUMNS))
+    let cols = tracks.len()
+
+    // Row by row, a child that does not fit in what is left of one starts the next.
+    let cells: Vec<Cell> = []
+    let (row, col) = (0u64, 0u64)
+    for i in n.first..n.first + n.count {
+        let k = g.tree.kids[i.to_u64()]
+        let c = g.tree.nodes[k.to_u64()]
+        if !c.visible || c.absolute { continue }
+        let span = std.num.min(max(d.num_or(c.p, K_COL_SPAN, 1.0), 1.0).to_u64(), cols)
+        if col + span > cols {
+            row += 1
+            col = 0
+        }
+        cells.push(Cell { node: k, row, col, span })
+        col += span
+        if col >= cols {
+            row += 1
+            col = 0
+        }
+    }
+    let rows = if cells.len() > 0 { cells[cells.len() - 1].row + 1 } else { 0 }
+
+    let widths: Vec<f32> = Vec.filled(cols, 0.0)
+    for i in 0..cols {
+        let (kind, px) = tracks[i]
+        if kind == .Pixels {
+            widths[i] = px
+        } else if kind == .Auto || w0 is .None {
+            for c in cells { if c.col == i && c.span == 1 { widths[i] = max(widths[i], g.hug_width(d, c.node)) } }
+        }
+    }
+    let gaps = col_gap * (cols - 1).to_f32()
+    if w0 is .Some(w) {
+        let (sum, parts) = (0.0f32, 0.0f32)
+        for i in 0..cols { if tracks[i].0 == .Fraction { parts += tracks[i].1 } else { sum += widths[i] } }
+        let free = max(max(w - pad[1] - pad[3], 0.0) - (sum + gaps), 0.0)
+        for i in 0..cols { if tracks[i].0 == .Fraction { widths[i] = free * tracks[i].1 / max(parts, 0.0001) } }
+    }
+
+    let base = g.open.len()
+    let heights: Vec<f32> = Vec.filled(rows, 0.0)
+    for c in cells {
+        let cell: f32 = 0.0
+        for i in c.col..c.col + c.span { cell += widths[i] }
+        cell += col_gap * (c.span - 1).to_f32()
+        let child = g.tree.nodes[c.node.to_u64()]
+        let w = match child.w.kind {
+            .Fixed => child.w.n
+            .Pct => cell * child.w.n
+            .Hug if child.ty == .Icon || child.ty == .Image => min(g.hug_width(d, c.node), cell)
+            _ => cell
+        }
+        let l = g.compute(d, c.node, .Some(w), fixed(child.h, .None))
+        heights[c.row] = max(heights[c.row], l.h)
+        g.open.push(l)
+    }
+    let xs = starts_of(widths, col_gap)
+    let ys = starts_of(heights, row_gap)
+    for i in 0..cells.len() {
+        let c = cells[i]
+        let l = g.open[base + i]
+        if g.tree.nodes[c.node.to_u64()].h.kind == .Fill && (l.h - heights[c.row]).abs() > 0.01 {
+            l = g.compute(d, c.node, .Some(l.w), .Some(heights[c.row]))
+        }
+        l.x = pad[3] + xs[c.col]
+        l.y = pad[0] + ys[c.row]
+        g.open[base + i] = l
+    }
+    let (cw, ch) = (0.0f32, 0.0f32)
+    for w in widths { cw += w }
+    for h in heights { ch += h }
+    (cw + gaps + pad[1] + pad[3], ch + row_gap * (std.num.max(rows, 1) - 1).to_f32() + pad[0] + pad[2])
+}
+
+/// Where each track starts: the sizes before it and their gaps.
+fn starts_of(sizes: Vec<f32>, gap: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let at: f32 = 0.0
+    for s in sizes {
+        out.push(at)
+        at += s + gap
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pages
+
+/// Whether a layer clips its content: frames do unless `clip` is false.
+@inline
+fn clips(d: Doc, n: Node) -> bool { n.ty == .Frame && d.get(n.p, K_CLIP).tag != FALSE }
+
+/// What a page draws, as its corners (it can start at negative coordinates): its children's
+/// boxes, and what overflows a layer that does not clip.
+fn Layout.reach(g: Layout, d: Doc, l: Laid, x: f32, y: f32, mut b: [f32; 4]) {
+    for i in l.first..l.first + l.count {
+        let c = g.kids[i.to_u64()]
+        let (cx, cy) = (x + c.x, y + c.y)
+        b[0] = min(b[0], cx)
+        b[1] = min(b[1], cy)
+        b[2] = max(b[2], cx + c.w)
+        b[3] = max(b[3], cy + c.h)
+        if !clips(d, g.tree.nodes[c.node.to_u64()]) { g.reach(d, c, cx, cy, mut b) }
+    }
+}
+
+/// The page's box: x, y, width and height.
+fn Layout.page_bounds(g: Layout, d: Doc, l: Laid) -> [f32; 4] {
+    let b: [f32; 4] = [std.f32.MAX, std.f32.MAX, -std.f32.MAX, -std.f32.MAX]
+    g.reach(d, l, 0.0, 0.0, mut b)
+    if b[0] > b[2] { [0.0, 0.0, 0.0, 0.0] } else { [b[0], b[1], b[2] - b[0], b[3] - b[1]] }
+}

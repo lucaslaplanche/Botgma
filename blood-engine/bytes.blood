@@ -1,0 +1,132 @@
+namespace engine
+
+// Texts are byte slices of UTF-8 here: the syntax characters the engine looks for are all ASCII.
+
+@inline
+fn eq(a: [u8], b: str) -> bool { std.bytes.eq(a, b) }
+
+@inline
+fn starts(a: [u8], b: str) -> bool { std.bytes.starts_with(a, b) }
+
+@inline
+fn ends(a: [u8], b: str) -> bool { std.bytes.ends_with(a, b) }
+
+@inline
+fn lower(c: u8) -> u8 { std.text.ascii_lower(c) }
+
+fn eq_fold(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() { if lower(a[i]) != lower(b[i]) { return false } }
+    true
+}
+
+fn starts_fold(a: [u8], b: str) -> bool { a.len() >= b.len() && eq_fold(a[0..b.len()], b) }
+
+/// Where `c` first is in `s`, `s.len()` when nowhere.
+@inline
+fn find(s: [u8], c: u8) -> u64 { find_from(s, c, 0) }
+
+@inline
+fn find_from(s: [u8], c: u8, from: u64) -> u64 { std.bytes.find_byte(s, from, s.len(), c) }
+
+/// Where `c` last is in `s`, `s.len()` when nowhere.
+fn rfind(s: [u8], c: u8) -> u64 { std.bytes.rfind_byte(s, c) ?? s.len() }
+
+/// Whether `s` holds the text `word`.
+fn holds(s: [u8], word: str) -> bool { find_word(s, word) < s.len() }
+
+/// Length of the character starting at `i` in UTF-8 text.
+@inline
+fn char_len(c: u8) -> u64 { std.text.scalar_len(c) }
+
+/// The character starting at `i` of UTF-8 text.
+fn char_at(s: [u8], i: u64) -> u32 {
+    let c = s[i].to_u32()
+    if c < 0x80 { return c }
+    let b1 = s[i + 1].to_u32() & 63
+    if c < 0xE0 { return ((c & 31) << 6) | b1 }
+    let b2 = s[i + 2].to_u32() & 63
+    if c < 0xF0 { return ((c & 15) << 12) | (b1 << 6) | b2 }
+    ((c & 7) << 18) | (b1 << 12) | (b2 << 6) | (s[i + 3].to_u32() & 63)
+}
+
+/// Where the character ending at `end` of UTF-8 text starts.
+fn char_before(s: [u8], end: u64) -> u64 {
+    let i = end - 1
+    while i > 0 && s[i] & 0xC0 == 0x80 { i -= 1 }
+    i
+}
+
+/// White space as Unicode names it (Rust's `char::is_whitespace`).
+fn is_space(c: u32) -> bool { std.text.is_whitespace(std.text.Char(c)) }
+
+/// The end of `s` without its trailing white space.
+fn trimmed_end(s: [u8]) -> u64 {
+    let end = s.len()
+    while end > 0 {
+        let c = s[end - 1]
+        if c > 32 && c < 0x80 { return end }
+        let i = char_before(s, end)
+        if !is_space(char_at(s, i)) { return end }
+        end = i
+    }
+    end
+}
+
+fn trimmed_start(s: [u8]) -> u64 {
+    let i: u64 = 0
+    while i < s.len() && is_space(char_at(s, i)) { i += char_len(s[i]) }
+    i
+}
+
+fn trim(s: [u8]) -> [u8] from { s } {
+    let end = trimmed_end(s)
+    let start = trimmed_start(s[0..end])
+    s[start..end]
+}
+
+/// `s` without `suffix` at its end, as many times as it is there.
+fn trim_matches(s: [u8], suffix: str) -> [u8] from { s } {
+    let end = s.len()
+    while end >= suffix.len() && ends(s[0..end], suffix) { end -= suffix.len() }
+    s[0..end]
+}
+
+/// The words of `s`, one space between them.
+fn one_line(s: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let c = char_at(s, i)
+        let next = i + char_len(s[i])
+        if !is_space(c) {
+            if i > 0 && out.len() > 0 && is_space(char_at(s, char_before(s, i))) { out.push_byte(' ') }
+            out.push_bytes(s[i..next])
+        }
+        i = next
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+/// `s` without the white space, then the quotes, around it.
+fn unquoted(s: [u8]) -> [u8] from { s } {
+    let t = trim(s)
+    let (a, b) = (0u64, t.len())
+    while a < b && (t[a] == '\'' || t[a] == '"') { a += 1 }
+    while b > a && (t[b - 1] == '\'' || t[b - 1] == '"') { b -= 1 }
+    t[a..b]
+}
+
+/// The number written in `s`, never infinite nor NaN.
+fn parse_f64(s: [u8]) -> Option<f64> {
+    let f = std.num.parse_f64_bytes(s) catch { std.Malformed => return .None }
+    if f.is_finite() { .Some(f) } else { .None }
+}
+
+/// The number written in `s`, never infinite nor NaN.
+fn finite(s: [u8]) -> Option<f32> {
+    // Most values are no number (a color, a word): told by their first character.
+    if s.len() == 0 || s[0] > '9' { return .None }
+    let f = std.num.parse_f32_bytes(s) catch { std.Malformed => return .None }
+    if f.is_finite() { .Some(f) } else { .None }
+}

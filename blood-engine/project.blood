@@ -1,0 +1,463 @@
+namespace engine
+
+// A maquette in memory: its name, variables, styles, inspiration images and pages, over the
+// values of a [[Doc]]. Every value stays as it is once made, so a copy of a maquette (the state
+// before an edit, for the undo history) is a copy of handles. The Rust engine's `store::Project`.
+
+/// A page and its layers.
+struct Sheet {
+    id: str
+    name: str
+    background: V
+    /// The modes of the whole page: {collection: mode}.
+    modes: V
+    /// Its role: components, design-system, icons, mobile, tablet, desktop, inspiration.
+    kind: V
+    /// Width and height of the screens of a device page.
+    device: V
+    children: V
+}
+
+struct Project {
+    id: str
+    name: str
+    variables: V
+    styles: V
+    brief: V
+    /// What the first versions kept instead of variables and text styles, until [[Project.migrate]].
+    tokens: V
+    pages: Vec<Sheet>
+    next_id: u64
+}
+
+/// A standard page: its role, its name, its screens' size (0 by 0 for none).
+struct Role { kind: str, name: str, w: f64, h: f64 }
+
+fn roles() -> Vec<Role> {
+    [
+        Role { kind: "components", name: "Components", w: 0.0, h: 0.0 }
+        Role { kind: "design-system", name: "Design system", w: 0.0, h: 0.0 }
+        Role { kind: "icons", name: "Icons", w: 0.0, h: 0.0 }
+        Role { kind: "mobile", name: "Mobile", w: 390.0, h: 844.0 }
+        Role { kind: "tablet", name: "Tablet", w: 768.0, h: 1024.0 }
+        Role { kind: "desktop", name: "Desktop", w: 1440.0, h: 900.0 }
+        Role { kind: "inspiration", name: "Inspiration", w: 0.0, h: 0.0 }
+    ]
+}
+
+/// The page that showed the whole brief in the first versions: its role, and its name.
+const OLDER_MOODBOARD: str = "moodboard"
+
+fn Doc.device_of(mut d: Doc, w: f64, h: f64) -> V {
+    let base = d.open_items.len()
+    for n in [w, h] { d.open_items.push(V { n: SINGLE, ..V.float(n.to_f32().to_f64()) }) }
+    d.close_list(base)
+}
+
+fn Doc.role_device(mut d: Doc, role: Role) -> V { if role.w == 0.0 { V.none() } else { d.device_of(role.w, role.h) } }
+
+// ---------------------------------------------------------------------------------------------
+// Reading and writing
+
+fn Doc.read_collection(mut d: Doc, v: V) -> V fails { Fail } {
+    d.object(v, "a collection of variables")?
+    let name = d.need_text(v, "name")?
+    let modes = d.need(v, "modes")?
+    if modes.tag != ARR { fail bad_field("modes", "a list") }
+    for i in 0..modes.len() { if d.at(modes, i).tag != STR { fail bad_field("modes", "a list of texts") } }
+    let vars = d.map_or_empty(v, "vars")?
+    d.record([("name", name), ("modes", modes), ("vars", vars)])
+}
+
+fn Doc.read_collections(mut d: Doc, list: V) -> V fails { Fail } {
+    if list.tag != ARR { fail bad_field("variables", "a list") }
+    let out: Vec<V> = []
+    for i in 0..list.len() { out.push(d.read_collection(d.at(list, i))?) }
+    d.list_of(out)
+}
+
+fn Doc.read_styles(mut d: Doc, v: V) -> V fails { Fail } {
+    d.object(v, "styles")?
+    let text = d.map_or_empty(v, "text")?
+    d.record([("text", text)])
+}
+
+/// A size [w, h], none for null.
+fn Doc.read_device(mut d: Doc, v: V) -> V fails { Fail } {
+    if v.or_none().tag == NONE { return V.none() }
+    if d.count(v) != 2 || !d.at(v, 0).is_num() || !d.at(v, 1).is_num() { fail bad_field("device", "a width and a height") }
+    d.device_of(d.at(v, 0).f64(), d.at(v, 1).f64())
+}
+
+fn Doc.read_sheet(mut d: Doc, v: V) -> Sheet fails { Fail } {
+    d.object(v, "a page")?
+    let id = d.need_text(v, "id")?
+    let name = d.need_text(v, "name")?
+    let modes = d.texts_or_empty(v, "modes")?
+    let device = d.read_device(d.named(v, "device"))?
+    let children = d.list_or_empty(v, "children")?
+    Sheet { id: d.text_of(id), name: d.text_of(name), background: d.maybe_text(v, "background")?, modes, kind: d.maybe_text(v, "kind")?, device, children }
+}
+
+/// A maquette as `maquette.json` holds it (its pages without their layers), or whole.
+fn Doc.read_project(mut d: Doc, v: V) -> Project fails { Fail } {
+    d.object(v, "a maquette")?
+    let id = d.need_text(v, "id")?
+    let name = d.need_text(v, "name")?
+    let list = d.list_or_empty(v, "variables")?
+    let variables = d.read_collections(list)?
+    let styles = d.map_or_empty(v, "styles")?
+    let styles = d.read_styles(styles)?
+    let brief = d.map_or_empty(v, "brief")?
+    let brief = d.read_brief(brief)?
+    let named = d.need(v, "pages")?
+    if named.tag != ARR { fail bad_field("pages", "a list") }
+    let pages: Vec<Sheet> = []
+    for i in 0..named.len() { pages.push(d.read_sheet(d.at(named, i))?) }
+    Project { id: d.text_of(id), name: d.text_of(name), variables, styles, brief, tokens: d.named(v, "tokens").or_none(), pages, next_id: d.read_next_id(v)? }
+}
+
+fn Doc.sheet_record(mut d: Doc, pg: Sheet, layers: bool) -> V {
+    let id = d.new_str(pg.id)
+    let name = d.new_str(pg.name)
+    let modes = if pg.modes.n == 0 { V.none() } else { pg.modes }
+    d.record([("id", id), ("name", name), ("background", pg.background), ("modes", modes), ("kind", pg.kind), ("device", pg.device), ("children", if layers { pg.children } else { V.none() })])
+}
+
+/// What `maquette.json` holds of a maquette; its layers too with `layers`.
+fn Doc.project_record(mut d: Doc, p: Project, layers: bool) -> V {
+    let pages: Vec<V> = []
+    for pg in p.pages { pages.push(d.sheet_record(pg, layers)) }
+    let id = d.new_str(p.id)
+    let name = d.new_str(p.name)
+    let list = d.list_of(pages)
+    let brief = if p.brief.n == 0 { V.none() } else { p.brief }
+    d.record([("id", id), ("name", name), ("variables", p.variables), ("styles", p.styles), ("brief", brief), ("pages", list), ("next_id", V.number(p.next_id))])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bringing older maquettes up to date
+
+/// A new maquette, with the standard pages.
+fn Project.new(mut d: Doc, id: str, name: str) -> Project {
+    let pages: Vec<Sheet> = []
+    let n: u64 = 0
+    for role in roles() {
+        n += 1
+        pages.push(d.standard_sheet(role, "p$n"))
+    }
+    let text = d.empty_object()
+    let styles = d.record([("text", text)])
+    Project { id: id.clone(), name: name.clone(), variables: d.empty_list(), styles, brief: d.empty_object(), tokens: V.none(), pages, next_id: n }
+}
+
+fn Doc.standard_sheet(mut d: Doc, role: Role, id: str) -> Sheet {
+    let device = d.role_device(role)
+    Sheet { id: id.clone(), name: role.name.clone(), background: V.none(), modes: d.empty_object(), kind: d.new_str(role.kind), device, children: d.empty_list() }
+}
+
+fn Sheet.is_kind(pg: Sheet, d: Doc, kind: str) -> bool { d.is(pg.kind, kind) }
+
+/// Pages made from the maquette's data (variables, icons, inspiration images): not edited.
+fn Sheet.generated(pg: Sheet, d: Doc) -> bool { pg.is_kind(d, "design-system") || pg.is_kind(d, "icons") || pg.is_kind(d, "inspiration") }
+
+fn Doc.is_section(d: Doc, layer: V) -> bool { d.is(d.get(layer, K_TYPE), "section") }
+
+/// The screens of a page: its top layers, and those of its sections.
+fn Doc.screens(d: Doc, pg: Sheet) -> Vec<V> {
+    let out: Vec<V> = []
+    for i in 0..pg.children.len() {
+        let top = d.at(pg.children, i)
+        if d.is_section(top) {
+            let inside = d.get(top, K_CHILDREN)
+            for j in 0..d.count(inside) { out.push(d.at(inside, j)) }
+        } else {
+            out.push(top)
+        }
+    }
+    out
+}
+
+/// A maquette an older version wrote, up to date: first tokens as variables and text styles, the
+/// Moodboard page as Inspiration, component sets without the border drawn around them then.
+fn Project.migrate(mut p: Project, mut d: Doc) {
+    for i in 0..p.pages.len() {
+        if p.pages[i].is_kind(d, OLDER_MOODBOARD) {
+            p.pages[i].kind = d.new_str("inspiration")
+            if eq_fold(p.pages[i].name, OLDER_MOODBOARD) { p.pages[i].name = "Inspiration" }
+        }
+        p.pages[i].children = d.without_borders(p.pages[i].children, true)
+    }
+    let tokens = p.tokens
+    p.tokens = V.none()
+    let colors = d.named(tokens, "colors")
+    if colors.len() > 0 && colors.tag == OBJ {
+        let name = d.new_str("Tokens")
+        let mode = d.new_str("default")
+        let modes = d.list_of([mode])
+        let made = d.record([("name", name), ("modes", modes), ("vars", colors)])
+        p.variables = d.appended(p.variables, made)
+    }
+    let typography = d.named(tokens, "typography")
+    if typography.tag == OBJ && typography.n > 0 {
+        let text = d.merged(typography, d.named(p.styles, "text"))
+        p.styles = d.record([("text", text)])
+    }
+}
+
+/// `list` whose component sets have lost the dashed purple border of the first versions; the
+/// same list when none had one.
+fn Doc.without_borders(mut d: Doc, list: V, sections: bool) -> V {
+    let changed = false
+    let base = d.open_items.len()
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        let now = v
+        if sections && d.is_section(v) {
+            let inside = d.get(v, K_CHILDREN)
+            let kids = d.without_borders(inside, false)
+            if !kids.same(inside) { now = d.with(v, K_CHILDREN, kids) }
+        } else if d.get(v, K_SET).is_some() && d.is(d.get(d.get(v, K_STROKE), K_COLOR), "#9747ff") {
+            now = d.with(v, K_STROKE, V.none())
+        }
+        if !now.same(v) { changed = true }
+        d.open_items.push(now)
+    }
+    if changed { return d.close_list(base) }
+    d.open_items.truncate(base)
+    list
+}
+
+// ---------------------------------------------------------------------------------------------
+// Standard pages
+
+/// The role a name stands for when it only says one, in English or French, the maquette's name
+/// before it or not ("Composants", "Kwitzy · Tablette").
+fn plain_role(name: str, project: str) -> str {
+    let n = trim(name)
+    if std.bytes.starts_with(n, project) {
+        let rest = n[project.len()..n.len()]
+        let at: u64 = 0
+        while at < rest.len() {
+            if rest[at] == ' ' || rest[at] == '-' || rest[at] == '/' { at += 1 } else if std.bytes.starts_with(rest[at..rest.len()], "·") { at += 2 } else if std.bytes.starts_with(rest[at..rest.len()], "—") { at += 3 } else { break }
+        }
+        let rest = trim(rest[at..rest.len()])
+        if rest.len() > 0 { n = rest }
+    }
+    let low = lowercase(n)
+    let known: [(str, str); 11] = [
+        ("components", "components"), ("composants", "components"), ("design system", "design-system"), ("icons", "icons"), ("icônes", "icons"), ("icones", "icons")
+        ("mobile", "mobile"), ("tablet", "tablet"), ("tablette", "tablet"), ("desktop", "desktop"), ("ordinateur", "desktop")
+    ]
+    for k in known { if low == k.0 { return k.1.clone() } }
+    ""
+}
+
+/// The role a page's name suggests, "" for none.
+fn role_from_name(name: str) -> str {
+    let n = lowercase(name)
+    let known: [(str, str); 16] = [
+        ("component", "components"), ("composant", "components"), ("design system", "design-system"), ("design-system", "design-system"), ("tokens", "design-system")
+        ("icon", "icons"), ("icône", "icons"), ("tablet", "tablet"), ("tablette", "tablet"), ("ipad", "tablet"), ("desktop", "desktop"), ("web", "desktop"), ("ordinateur", "desktop")
+        ("mobile", "mobile"), ("iphone", "mobile"), ("phone", "mobile")
+    ]
+    for k in known { if n.contains(k.0) { return k.1.clone() } }
+    ""
+}
+
+/// `s` in lower case.
+fn lowercase(s: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    push_transformed(mut out, s, b"lowercase")
+    std.text.from_utf8_lossy(out)
+}
+
+/// The width most screens of a page have.
+fn Doc.common_width(d: Doc, pg: Sheet) -> Option<f32> {
+    let counts: Vec<(f32, u64)> = []
+    for s in d.screens(pg) {
+        if !d.get(s, K_CHILDREN).is_some() && !d.get(s, K_LAYOUT).is_some() { continue }
+        let v = d.get(s, K_W)
+        if !v.is_num() { continue }
+        let w = v.f64().to_f32()
+        let seen = false
+        for i in 0..counts.len() {
+            if (counts[i].0 - w).abs() < 0.5 {
+                counts[i].1 += 1
+                seen = true
+                break
+            }
+        }
+        if !seen { counts.push((w, 1)) }
+    }
+    // The last of the most common ones.
+    let best: (f32, u64) = (0.0, 0)
+    for c in counts { if c.1 >= best.1 { best = c } }
+    if best.1 == 0 { .None } else { .Some(best.0) }
+}
+
+/// Gives their role to the pages that look like standard ones, their English name to standard
+/// pages, and adds the missing ones; what changed.
+fn Project.ensure_standard_pages(mut p: Project, mut d: Doc) -> Vec<str> {
+    for i in 0..p.pages.len() {
+        if p.pages[i].kind.is_some() { continue }
+        let kind = role_from_name(p.pages[i].name)
+        if kind == "" { continue }
+        p.pages[i].kind = d.new_str(kind)
+        if p.pages[i].device.is_some() { continue }
+        for role in roles() {
+            if role.kind != kind || role.w == 0.0 { continue }
+            // Screens already there keep their width: the page takes the most common one.
+            let common = d.common_width(p.pages[i])
+            p.pages[i].device = d.device_of((common ?? role.w.to_f32()).to_f64(), role.h)
+        }
+    }
+    let changes: Vec<str> = []
+    for i in 0..p.pages.len() {
+        for role in roles() {
+            if !p.pages[i].is_kind(d, role.kind) || p.pages[i].name == role.name || plain_role(p.pages[i].name, p.name) != role.kind { continue }
+            changes.push("renamed \"${p.pages[i].name}\" to \"${role.name}\"")
+            p.pages[i].name = role.name.clone()
+        }
+    }
+    for role in roles() { if p.ensure_page(mut d, role.kind) is .Some(change) { changes.push(change) } }
+    changes
+}
+
+/// Where a page's role comes among the standard ones, past them all for none.
+fn role_rank(d: Doc, kind: V) -> u64 {
+    let n: u64 = 0
+    for role in roles() {
+        if d.is(kind, role.kind) { return n }
+        n += 1
+    }
+    n + 1
+}
+
+/// Adds the standard page of a role when there is none, after those that come before it.
+fn Project.ensure_page(mut p: Project, mut d: Doc, kind: str) -> Option<str> {
+    for pg in p.pages { if pg.is_kind(d, kind) { return .None } }
+    for role in roles() {
+        if role.kind != kind { continue }
+        let id = p.new_id("p")
+        let page = d.standard_sheet(role, id)
+        let mine = role_rank(d, page.kind)
+        let at: u64 = 0
+        for i in 0..p.pages.len() { if role_rank(d, p.pages[i].kind) < mine { at = i + 1 } }
+        let _ = p.pages.insert(at, page) catch { std.NotFound => () }
+        return .Some("added \"${role.name}\"")
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------------------------
+// Layers and pages
+
+/// The next id of a layer ("n12") or a page ("p3").
+fn Project.new_id(mut p: Project, prefix: str) -> str {
+    p.next_id += 1
+    "$prefix${p.next_id}"
+}
+
+/// The number of the last id made; 0 (counted again) for one past those made here.
+fn Doc.read_next_id(d: Doc, v: V) -> u64 fails { Fail } {
+    let n = d.named(v, "next_id")
+    if n.is_num() && n.f64() >= MAX_ID.to_f64() { return 0 }
+    d.count_or_zero(v, "next_id")?
+}
+
+/// The highest number an id can have.
+const MAX_ID: u64 = 1000000000000000
+
+/// The number of an id with this prefix, none for another one.
+fn number_after(id: [u8], prefix: u8) -> Option<u64> {
+    if id.len() < 2 || id[0] != prefix { return .None }
+    let digits = id[if id[1] == '+' && id.len() > 2 { 2 } else { 1 }..id.len()]
+    for c in digits { if !is_digit(c) { return .None } }
+    let n = std.num.parse_u64(std.text.from_utf8_lossy(digits)) catch { std.Malformed | std.Overflow => return .None }
+    // No number made here comes near that: counting on from it would overflow.
+    if n < MAX_ID { .Some(n) } else { .None }
+}
+
+fn Doc.highest_in(d: Doc, list: V) -> u64 {
+    let top: u64 = 0
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        top = std.num.max(top, number_after(d.str(d.get(v, K_ID)), 'n') ?? 0)
+        top = std.num.max(top, d.highest_in(d.get(v, K_CHILDREN)))
+    }
+    top
+}
+
+/// The highest number an id of the maquette has.
+fn Project.highest_id(p: Project, d: Doc) -> u64 {
+    let top: u64 = 0
+    for pg in p.pages {
+        top = std.num.max(top, number_after(pg.id, 'p') ?? 0)
+        top = std.num.max(top, d.highest_in(pg.children))
+    }
+    top
+}
+
+/// The rank of a page by its id, its name or its standard role; the first one for "".
+fn Project.page_index(p: Project, d: Doc, wanted: str) -> u64 fails { Fail } {
+    if wanted == "" {
+        if p.pages.len() == 0 { fail Fail { why: "project has no page" } }
+        return 0
+    }
+    for i in 0..p.pages.len() { if p.pages[i].id == wanted || eq_fold(p.pages[i].name, wanted) { return i } }
+    let kind = plain_role(wanted, p.name)
+    if kind != "" { for i in 0..p.pages.len() { if p.pages[i].is_kind(d, kind) { return i } } }
+    fail Fail { why: "page '$wanted' not found" }
+}
+
+/// Where layer `id` is in `list`: the rank at each level, empty when it is not there.
+fn Doc.path_to(d: Doc, list: V, id: [u8]) -> Vec<u64> {
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        if d.get(v, K_ID).tag == STR && std.bytes.eq(d.str(d.get(v, K_ID)), id) { return [i] }
+        let below = d.path_to(d.get(v, K_CHILDREN), id)
+        if below.len() > 0 {
+            let path: Vec<u64> = [i]
+            path.append_copy(below)
+            return path
+        }
+    }
+    []
+}
+
+/// The layer `id`, none when it is not in `list`.
+fn Doc.layer(d: Doc, list: V, id: [u8]) -> V {
+    let v = V.none()
+    let at = list
+    for i in d.path_to(list, id) {
+        v = d.at(at, i)
+        at = d.get(v, K_CHILDREN)
+    }
+    v
+}
+
+fn Project.find(p: Project, d: Doc, id: str) -> V {
+    for pg in p.pages {
+        let v = d.layer(pg.children, id)
+        if v.is_some() { return v }
+    }
+    V.none()
+}
+
+/// A layer with fresh ids, for itself and what it holds; those it has stay with `keep`.
+fn Project.with_ids(mut p: Project, mut d: Doc, v: V, keep: bool) -> V {
+    if v.tag != OBJ { return v }
+    let id = d.get(v, K_ID)
+    let out = v
+    if !keep || id.tag != STR || id.n == 0 {
+        let fresh = d.new_str(p.new_id("n"))
+        out = d.with(out, K_ID, fresh)
+    }
+    let kids = d.get(v, K_CHILDREN)
+    if kids.tag != ARR { return out }
+    let made: Vec<V> = []
+    for i in 0..kids.len() { made.push(p.with_ids(mut d, d.at(kids, i), keep)) }
+    let list = d.list_of(made)
+    d.with(out, K_CHILDREN, list)
+}

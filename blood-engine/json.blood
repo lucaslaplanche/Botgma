@@ -1,0 +1,477 @@
+namespace engine
+
+const NULL: u32 = 0
+const FALSE: u32 = 1
+const TRUE: u32 = 2
+const INT: u32 = 3
+const FLOAT: u32 = 4
+const STR: u32 = 5
+const ARR: u32 = 6
+const OBJ: u32 = 7
+/// No value: a key an object does not have.
+const NONE: u32 = 8
+
+/// Deepest JSON read, as in the Rust engine (serde_json).
+const MAX_DEPTH: u64 = 128
+
+/// A JSON value: a handle into its [[Doc]]. Values never change once made, so a copy of a whole
+/// component tree is a copy of 16 bytes, and an edited one shares what the edit left alone.
+///
+/// `a` is where a text, a list or an object starts, or the bits of a number; `n` is its length.
+@derive(Copy)
+struct V { tag: u32, n: u32, a: u64 }
+
+@derive(Copy)
+struct Entry { key: u32, v: V }
+
+struct BadJson { at: u64 }
+
+/// The JSON values of a maquette and those made while drawing it.
+struct Doc {
+    text: std.bytes.Bytes
+    items: Vec<V>
+    /// Entries of every object, each object's sorted by key.
+    entries: Vec<Entry>
+    keys: Vec<str>
+    key_ids: Map<str, u32>
+    /// Place of each key in sorted order, for the keys known when [[Doc.rank_keys]] ran.
+    ranks: Vec<u32>
+    /// Lists and objects being built, one inside the other.
+    open_items: Vec<V>
+    open_entries: Vec<Entry>
+}
+
+/// Lengths of a [[Doc]], to drop what a drawing added.
+@derive(Copy)
+struct Mark { text: u64, items: u64, entries: u64 }
+
+fn V.none() -> V { V { tag: NONE, n: 0, a: 0 } }
+
+fn V.null() -> V { V { tag: NULL, n: 0, a: 0 } }
+
+fn V.bool(b: bool) -> V { V { tag: if b { TRUE } else { FALSE }, n: 0, a: 0 } }
+
+fn V.int(i: i64) -> V { V { tag: INT, n: 0, a: i.to_u64() } }
+
+fn V.float(f: f64) -> V { V { tag: FLOAT, n: 0, a: f.to_bits() } }
+
+fn V.is_some(v: V) -> bool { v.tag != NONE }
+
+fn V.is_num(v: V) -> bool { v.tag == INT || v.tag == FLOAT }
+
+fn V.is_true(v: V) -> bool { v.tag == TRUE }
+
+fn V.len(v: V) -> u64 { v.n.to_u64() }
+
+fn V.same(a: V, b: V) -> bool { a.tag == b.tag && a.n == b.n && a.a == b.a }
+
+/// The value if there is one, else `other`.
+fn V.or(v: V, other: V) -> V { if v.tag == NONE { other } else { v } }
+
+/// The number of a number value.
+fn V.f64(v: V) -> f64 { if v.tag == INT { v.a.to_i64().to_f64() } else { std.f64.from_bits(v.a) } }
+
+fn Doc.new() -> Doc {
+    let d = Doc {
+        text: std.bytes.Bytes.new()
+        items: []
+        entries: []
+        keys: []
+        key_ids: Map.new<str, u32>()
+        ranks: []
+        open_items: []
+        open_entries: []
+    }
+    for i in 0u64..KEYS.len() { let _ = d.key(KEYS[i]) }
+    d
+}
+
+fn Doc.mark(d: Doc) -> Mark { Mark { text: d.text.len(), items: d.items.len(), entries: d.entries.len() } }
+
+/// About how much memory the values take, in bytes.
+fn Doc.size(d: Doc) -> u64 { d.text.len() + (d.items.len() + d.entries.len()) * 16 + d.keys.len() * 64 }
+
+/// Drops every value made since `m`.
+fn Doc.reset(mut d: Doc, m: Mark) {
+    d.text.truncate(m.text)
+    d.items.truncate(m.items)
+    d.entries.truncate(m.entries)
+}
+
+/// The number of a key, given on first sight.
+fn Doc.key(mut d: Doc, name: [u8]) -> u32 {
+    if d.key_ids.lookup_bytes(name) is .Some(id) { return id }
+    let id = d.keys.len().to_u32()
+    let text = std.text.from_utf8_lossy(name)
+    d.keys.push(text.clone())
+    d.key_ids.insert(move text, id)
+    id
+}
+
+fn Doc.rank_keys(mut d: Doc) {
+    let n = d.keys.len()
+    let order: Vec<u64> = Vec.from_fn(n, { i => i })
+    order.sort_by { a, b => std.text.cmp(d.keys[a], d.keys[b]) }
+    d.ranks = Vec.filled(n, 0u32)
+    for i in 0..n { d.ranks[order[i]] = i.to_u32() }
+}
+
+/// [[Doc.rank_keys]] when there are keys it did not see.
+fn Doc.rank_new_keys(mut d: Doc) { if d.ranks.len() != d.keys.len() { d.rank_keys() } }
+
+fn Doc.key_before(d: Doc, a: u32, b: u32) -> bool {
+    let (i, j) = (a.to_u64(), b.to_u64())
+    let known = d.ranks.len()
+    if i < known && j < known { return d.ranks[i] < d.ranks[j] }
+    a != b && d.keys[i] < d.keys[j]
+}
+
+fn Doc.key_text(d: Doc, key: u32) -> view str from { d } { d.keys[key.to_u64()] }
+
+/// The text of a text value, empty for any other.
+fn Doc.str(d: Doc, v: V) -> [u8] from { d } {
+    if v.tag == STR { d.text.view_range(v.a, v.a + v.len()) } else { d.text.view_range(0, 0) }
+}
+
+/// Whether `v` is the text `s`.
+fn Doc.is(d: Doc, v: V, s: str) -> bool { v.tag == STR && std.bytes.eq(d.str(v), s) }
+
+fn Doc.at(d: Doc, list: V, i: u64) -> V { d.items[list.a + i] }
+
+/// Length of a list, 0 for any other value.
+fn Doc.count(d: Doc, v: V) -> u64 { if v.tag == ARR { v.len() } else { 0 } }
+
+/// The value of `key` in an object, none when it has none or `o` is no object.
+fn Doc.get(d: Doc, o: V, key: u32) -> V {
+    if o.tag == OBJ {
+        for i in o.a..o.a + o.len() {
+            if d.entries[i].key == key { return d.entries[i].v }
+        }
+    }
+    V.none()
+}
+
+/// [[Doc.get]] by the text of the key.
+fn Doc.get_named(d: Doc, o: V, name: [u8]) -> V {
+    if o.tag == OBJ {
+        for i in o.a..o.a + o.len() {
+            if std.bytes.eq(d.key_text(d.entries[i].key), name) { return d.entries[i].v }
+        }
+    }
+    V.none()
+}
+
+fn Doc.new_str(mut d: Doc, s: [u8]) -> V {
+    let at = d.text.len()
+    d.text.push_bytes(s)
+    d.str_from(at)
+}
+
+/// The text written at the end of the document since `at`.
+fn Doc.str_from(d: Doc, at: u64) -> V { V { tag: STR, n: (d.text.len() - at).to_u32(), a: at } }
+
+/// Appends a copy of text value `v` to the document's text.
+fn Doc.push_str_value(mut d: Doc, v: V) {
+    let end = d.text.len()
+    let n = v.len()
+    d.text.resize(end + n, 0)
+    d.text.copy_within(end, v.a, n)
+}
+
+/// A list of the open items from `base` on, which are closed.
+fn Doc.close_list(mut d: Doc, base: u64) -> V {
+    let at = d.items.len()
+    for i in base..d.open_items.len() {
+        let v = d.open_items[i]
+        d.items.push(v)
+    }
+    d.open_items.truncate(base)
+    V { tag: ARR, n: (d.items.len() - at).to_u32(), a: at }
+}
+
+/// An object of the open entries from `base` on, already sorted by key, which are closed.
+fn Doc.close_object(mut d: Doc, base: u64) -> V {
+    let at = d.entries.len()
+    for i in base..d.open_entries.len() {
+        let e = d.open_entries[i]
+        d.entries.push(e)
+    }
+    d.open_entries.truncate(base)
+    V { tag: OBJ, n: (d.entries.len() - at).to_u32(), a: at }
+}
+
+/// [[Doc.close_object]] for entries read in any order, the last one of a key kept.
+fn Doc.close_unsorted(mut d: Doc, base: u64) -> V {
+    let sorted = true
+    for i in base + 1..d.open_entries.len() { if !d.key_before(d.open_entries[i - 1].key, d.open_entries[i].key) { sorted = false } }
+    if !sorted {
+        let list: Vec<Entry> = []
+        for i in base..d.open_entries.len() { list.push(d.open_entries[i]) }
+        list.sort_by({ a, b => if a.key == b.key { .Equal } else if d.key_before(a.key, b.key) { .Less } else { .Greater } })
+        d.open_entries.truncate(base)
+        for e in list {
+            let n = d.open_entries.len()
+            if n > base && d.open_entries[n - 1].key == e.key { d.open_entries[n - 1] = e } else { d.open_entries.push(e) }
+        }
+    }
+    d.close_object(base)
+}
+
+/// Opens an entry at its place among those open from `base` on; one of the same key is replaced.
+/// That place always exists: `insert` cannot fail.
+fn Doc.open_entry(mut d: Doc, base: u64, key: u32, v: V) {
+    let i = d.open_entries.len()
+    while i > base && d.key_before(key, d.open_entries[i - 1].key) { i -= 1 }
+    if i > base && d.open_entries[i - 1].key == key { d.open_entries[i - 1].v = v } else { let _ = d.open_entries.insert(i, Entry { key, v }) catch { std.NotFound => () } }
+}
+
+/// `o` with `key` set to `v`, or without it when `v` is none.
+fn Doc.with(mut d: Doc, o: V, key: u32, v: V) -> V {
+    let base = d.open_entries.len()
+    if o.tag == OBJ {
+        for i in o.a..o.a + o.len() {
+            let e = d.entries[i]
+            if e.key != key { d.open_entries.push(e) }
+        }
+    }
+    if v.is_some() { d.open_entry(base, key, v) }
+    d.close_object(base)
+}
+
+/// Opens the entries of `under` and `over` together; `over` wins where both have a key.
+fn Doc.open_merged(mut d: Doc, under: V, over: V) {
+    let i: u64 = 0
+    let j: u64 = 0
+    let n = if under.tag == OBJ { under.len() } else { 0 }
+    let m = if over.tag == OBJ { over.len() } else { 0 }
+    while i < n || j < m {
+        if j == m {
+            let e = d.entries[under.a + i]
+            d.open_entries.push(e)
+            i += 1
+            continue
+        }
+        let e = d.entries[over.a + j]
+        if i < n {
+            let u = d.entries[under.a + i]
+            if u.key != e.key && d.key_before(u.key, e.key) {
+                d.open_entries.push(u)
+                i += 1
+                continue
+            }
+            if u.key == e.key { i += 1 }
+        }
+        d.open_entries.push(e)
+        j += 1
+    }
+}
+
+fn Doc.merged(mut d: Doc, under: V, over: V) -> V {
+    if under.tag != OBJ || under.n == 0 { if over.tag == OBJ { return over } }
+    let base = d.open_entries.len()
+    d.open_merged(under, over)
+    d.close_object(base)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading
+
+/// Reads a JSON file into the document.
+fn Doc.parse(mut d: Doc, src: [u8]) -> V fails { BadJson } {
+    if !std.bytes.is_valid_utf8(src) { fail BadJson { at: 0 } }
+    let at: u64 = 0
+    let (items, entries) = (d.open_items.len(), d.open_entries.len())
+    let v = d.parse_value(src, mut at, 0) catch { BadJson { at } => {
+        d.open_items.truncate(items)
+        d.open_entries.truncate(entries)
+        fail BadJson { at }
+    } }
+    skip_blank(src, mut at)
+    if at != src.len() { fail BadJson { at } }
+    v
+}
+
+fn expect_word(src: [u8], mut at: u64, word: str) fails { BadJson } {
+    for i in 0..word.len() {
+        if at + i >= src.len() || src[at + i] != word.byte(i) { fail BadJson { at } }
+    }
+    at += word.len()
+}
+
+fn Doc.parse_value(mut d: Doc, src: [u8], mut at: u64, depth: u64) -> V fails { BadJson } {
+    skip_blank(src, mut at)
+    if at >= src.len() || depth >= MAX_DEPTH { fail BadJson { at } }
+    let c = src[at]
+    if c == '"' { return d.parse_str(src, mut at)? }
+    if c == '{' {
+        let base = d.open_entries.len()
+        at += 1
+        skip_blank(src, mut at)
+        if at < src.len() && src[at] == '}' {
+            at += 1
+            return d.close_object(base)
+        }
+        loop {
+            skip_blank(src, mut at)
+            if at >= src.len() || src[at] != '"' { fail BadJson { at } }
+            let mark = d.text.len()
+            let name = d.parse_str(src, mut at)?
+            let key = d.key_of(name)
+            d.text.truncate(mark)
+            skip_blank(src, mut at)
+            if at >= src.len() || src[at] != ':' { fail BadJson { at } }
+            at += 1
+            let v = d.parse_value(src, mut at, depth + 1)?
+            d.open_entries.push(Entry { key, v })
+            skip_blank(src, mut at)
+            if at >= src.len() { fail BadJson { at } }
+            at += 1
+            if src[at - 1] == '}' { break }
+            if src[at - 1] != ',' { fail BadJson { at } }
+        }
+        return d.close_unsorted(base)
+    }
+    if c == '[' {
+        let base = d.open_items.len()
+        at += 1
+        skip_blank(src, mut at)
+        if at < src.len() && src[at] == ']' {
+            at += 1
+            return d.close_list(base)
+        }
+        loop {
+            let v = d.parse_value(src, mut at, depth + 1)?
+            d.open_items.push(v)
+            skip_blank(src, mut at)
+            if at >= src.len() { fail BadJson { at } }
+            at += 1
+            if src[at - 1] == ']' { break }
+            if src[at - 1] != ',' { fail BadJson { at } }
+        }
+        return d.close_list(base)
+    }
+    if c == 't' {
+        expect_word(src, mut at, "true")?
+        return V.bool(true)
+    }
+    if c == 'f' {
+        expect_word(src, mut at, "false")?
+        return V.bool(false)
+    }
+    if c == 'n' {
+        expect_word(src, mut at, "null")?
+        return V.null()
+    }
+    parse_number(src, mut at)?
+}
+
+/// The key named by a text value.
+fn Doc.key_of(mut d: Doc, name: V) -> u32 {
+    if d.key_ids.lookup_bytes(d.str(name)) is .Some(id) { return id }
+    let text = std.text.from_utf8_lossy(d.str(name))
+    d.key(text)
+}
+
+/// A whole number that may not fit in 64 bits.
+fn parse_long(s: [u8]) -> Option<i64> { .Some(std.num.parse_i64_bytes(s) catch { std.Malformed | std.Overflow => return .None }) }
+
+fn parse_number(src: [u8], mut at: u64) -> V fails { BadJson } {
+    let start = at
+    if src[at] == '-' { at += 1 }
+    let digits = at
+    skip_digits(src, mut at)
+    // No digit, or a leading zero before others.
+    if at == digits || (src[digits] == '0' && at > digits + 1) { fail BadJson { at } }
+    let whole = true
+    if at < src.len() && src[at] == '.' {
+        whole = false
+        at += 1
+        let from = at
+        skip_digits(src, mut at)
+        if at == from { fail BadJson { at } }
+    }
+    if at < src.len() && (src[at] == 'e' || src[at] == 'E') {
+        whole = false
+        at += 1
+        if at < src.len() && (src[at] == '+' || src[at] == '-') { at += 1 }
+        let from = at
+        skip_digits(src, mut at)
+        if at == from { fail BadJson { at } }
+    }
+    // serde_json reads "-0" as a float.
+    if whole && !(src[start] == '-' && src[digits] == '0') {
+        if at - digits > 18 {
+            if parse_long(src[start..at]) is .Some(n) { return V.int(n) }
+        } else {
+            let n: i64 = 0
+            for i in digits..at { n = n * 10 + (src[i] - '0').to_i64() }
+            return V.int(if src[start] == '-' { 0 - n } else { n })
+        }
+    }
+    V.float(std.num.parse_f64_bytes(src[start..at]) catch { _ => fail BadJson { at } })
+}
+
+@inline
+fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+fn Doc.parse_str(mut d: Doc, src: [u8], mut at: u64) -> V fails { BadJson } {
+    let start = d.text.len()
+    at += 1
+    let from = at
+    loop {
+        while at < src.len() && src[at] != '"' && src[at] != '\\' && src[at] >= 32 { at += 1 }
+        if at >= src.len() || src[at] < 32 { fail BadJson { at } }
+        d.text.push_bytes(src[from..at])
+        at += 1
+        if src[at - 1] == '"' { break }
+        let .Some(e) = std.json.decode_escape_at(src, at - 1, .Reject) else { fail BadJson { at } }
+        let _ = d.text.push_scalar(e.cp)
+        at = e.next
+        from = at
+    }
+    d.str_from(start)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Writing
+
+/// `v` as compact JSON, as serde_json writes it.
+fn Doc.write(d: Doc, v: V, mut out: std.bytes.Bytes) {
+    match v.tag {
+        NULL => out.push_str("null")
+        FALSE => out.push_str("false")
+        TRUE => out.push_str("true")
+        INT => out.push_i64(v.a.to_i64())
+        FLOAT => push_f64(mut out, v.f64())
+        STR => std.json.push_str_bytes(mut out, d.str(v))
+        ARR => {
+            out.push_byte('[')
+            for i in 0..v.len() {
+                if i > 0 { out.push_byte(',') }
+                d.write(d.at(v, i), mut out)
+            }
+            out.push_byte(']')
+        }
+        OBJ => {
+            out.push_byte('{')
+            for i in 0..v.len() {
+                if i > 0 { out.push_byte(',') }
+                let e = d.entries[v.a + i]
+                std.json.push_str_bytes(mut out, d.key_text(e.key))
+                out.push_byte(':')
+                d.write(e.v, mut out)
+            }
+            out.push_byte('}')
+        }
+        _ => ()
+    }
+}
+
+/// A number as JSON: always with a fraction or an exponent, the shortest that reads back the same.
+fn push_f64(mut out: std.bytes.Bytes, f: f64) {
+    let s: [u8; 24] = [0u8; 24]
+    let at: u64 = 0
+    std.json.put_f64(mut s, mut at, f)
+    out.push_bytes(s[0..at])
+}
+

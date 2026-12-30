@@ -1,0 +1,378 @@
+namespace engine
+
+// The tools on what the user and the agent tell each other: notes, versions, documents,
+// inspiration. The Rust command's `mcp/tools.rs`.
+
+/// A version given to a call: its number, or `default`; none when not given. A value that is no
+/// version number is an error, never the current version in its place.
+fn Call.version(c: Call, name: str) -> Option<u64> fails { Fail } {
+    let v = c.arg(name)
+    // `version` names it too.
+    if !v.is_some() && name == "id" { v = c.arg("version") }
+    if !v.is_some() { return .None }
+    let n = v.count_of()
+    if v.tag == STR {
+        let text = trimmed(c.d.text_of(v))
+        if eq_fold(c.d.str(v), "default") { return .Some(0) }
+        n = .Some(std.num.parse_u64(text) catch { std.Malformed | std.Overflow => MAX_ID })
+    }
+    if (n ?? MAX_ID) > 0xFFFFFFFF { fail Fail { why: "`$name` is a version number (0 = default), not ${c.d.json(v)}" } }
+    n
+}
+
+/// An agent rewrites a long description itself rather than have it cut (the user's, from the app,
+/// is cut).
+fn short_enough(description: str) fails { Fail } {
+    let words = std.text.split_whitespace(description).len()
+    if words > DESCRIPTION_WORDS { fail Fail { why: "the `description` has $words words: write one short sentence of at most $DESCRIPTION_WORDS (the user reads it on hover and in a toast)" } }
+}
+
+/// The default version and its alternatives.
+fn Server.tool_versions(mut s: Server, c: Call) -> Answer needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let id = s.store.open[s.maquette(c)?].id.clone()
+    let description = c.text("description")
+    let action = c.text("action")
+    said(match action {
+        "" | "list" => {
+            let index = s.store.versions(id)?
+            let lines: Vec<str> = []
+            for v in index.versions { lines.push(index.line(v)) }
+            "versions of $id:\n${std.text.join(lines, "\n")}"
+        }
+        "create" => {
+            let source = c.version("from")? ?? s.store.versions(id)?.current
+            if trimmed(description) == "" { fail Fail { why: "give a `description`: what this alternative tries (the user can change it)" } }
+            short_enough(description)?
+            let v = s.store.create_version(id, source, description)?
+            "created alternative ${v.id} from ${version_label(source)}: the maquette is now alternative ${v.id} (the user's app shows it; switch id=0 brings the default back). Once the user keeps or drops it, write the decision in project.md"
+        }
+        "switch" => {
+            let n = c.version("id")? ?? fail Fail { why: "give `id`: the version (0 = default)" }
+            "the maquette is now ${version_label(s.store.switch_version(id, n)?.id)}"
+        }
+        "describe" => {
+            let n = c.version("id")? ?? s.store.versions(id)?.current
+            if trimmed(description) == "" { fail Fail { why: "give a `description`: what this version holds (the user reads it in the app)" } }
+            short_enough(description)?
+            "described ${version_label(s.store.describe_version(id, n, description)?.id)}"
+        }
+        _ => fail Fail { why: "unknown action '$action': list, create, switch or describe" }
+    })
+}
+
+/// A version in the list an agent reads.
+fn Index.line(index: Index, v: Version) -> str {
+    // Versions have no title: next to the others, one says what it holds by its description, which
+    // the agent writes (an alternative the user started has none).
+    let about = v.description.clone()
+    if about == "" { about = if index.versions.len() > 1 { "no description: describe what it holds (action=describe id=${v.id})" } else { "no description" } }
+    "- ${v.id} ${if v.id == 0 { "default" } else { "alternative ${v.id}" }}: $about${if v.id == index.current { " (current: your edits go here)" } else { "" }}"
+}
+
+// ---------------------------------------------------------------------------------------------
+// Notes
+
+fn writer(agent: bool) -> str { if agent { "you" } else { "user" } }
+
+/// For a layer inside a component instance ("n12/n3", annotated in the app): where to change it.
+fn inside_instance(id: str) -> str { if id.contains("/") { ", a layer of instance ${root_id(id)}: override it there or change its component" } else { "" } }
+
+/// A note as the agent reads it; `current` is the version of the maquette, none when it has only
+/// one.
+fn Open.note_text(m: Open, n: Note, current: Option<u64>) -> str {
+    let place = "the whole maquette"
+    if !n.general {
+        let page = n.page ?? ""
+        let name = page.clone()
+        if (try m.p.page_index(m.d, page)) is .Ok(at) { if page != "" { name = m.p.pages[at].name.clone() } }
+        let on = " at ${shown(n.x.round())},${shown(n.y.round())}"
+        if n.node is .Some(id) { on = if n.node_name is .Some(label) { " on $label ($id${inside_instance(id)})" } else { " on $id${inside_instance(id)}" } }
+        place = "page $name$on"
+    }
+    let version = ""
+    if current is .Some(_) { version = if n.version is .Some(v) { " · ${version_label(v)}" } else { " · every version" } }
+    let out = "${n.id} · ${writer(n.agent)} · $place$version: ${n.text}"
+    // A note about another version than the current is fixed there.
+    if n.version is .Some(v) { if v != (current ?? v) { out.push("\n  (about ${version_label(v)}: `versions` action=switch id=$v before you fix it)") } }
+    for r in n.replies { out.push("\n  ↳ ${writer(r.agent)}: ${r.text}") }
+    if n.replies.len() > 0 && !n.replies[n.replies.len() - 1].agent { out.push("\n  (the user answered: act on it)") }
+    if n.sent is .Some(sent) { out.push("\n  (sent to ${sent.app}: the thread started for it fixes it; leave it unless you are that thread)") }
+    out
+}
+
+fn Server.tool_annotations(mut s: Server, c: Call) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let id = s.store.open[i].id.clone()
+    let action = c.text("action")
+    said(match action {
+        "" | "list" => {
+            s.read.insert(s.store.project_dir(id), s.store.mark_read(id))
+            let notes = s.store.notes(id)
+            if notes.len() == 0 { return said("no annotation on $id") }
+            // With alternatives, each note says the version it is about.
+            let current: Option<u64> = .None
+            if (try s.store.versions(id)) is .Ok(index) { if index.versions.len() > 1 { current = .Some(index.current) } }
+            let lines: Vec<str> = []
+            for n in notes { lines.push(s.store.open[i].note_text(n, current)) }
+            let now = if current is .Some(v) { " (the maquette is now ${version_label(v)})" } else { "" }
+            "${notes.len()} annotation(s) on $id$now:\n${std.text.join(lines, "\n")}"
+        }
+        "add" => s.add_agent_note(i, c)?
+        "start" => {
+            // The note the agent fixes now: the app rings its pin and names the agent.
+            let n = s.store.start_notes(id, c.id_list()?, s.agent)?
+            "started $n annotation(s): the user sees you on it; resolve it once fixed"
+        }
+        "resolve" => "resolved ${s.store.resolve_notes(id, c.id_list()?, .Some(s.agent.clone()))?.len()} annotation(s)"
+        "update" => {
+            let note = c.id_list()?[0].clone()
+            if c.text("text") == "" { fail Fail { why: "give the new 'text' (a note keeps the version it was written on)" } }
+            let n = s.store.update_note(id, note, c.text("text"))?
+            "${n.id}${if n.version is .Some(v) { " (about ${version_label(v)})" } else { "" }}: ${n.text}"
+        }
+        "reply" => {
+            let note = c.id_list()?[0].clone()
+            let n = s.in_agent_thread(id, s.store.reply(id, note, true, c.need("text")?)?)
+            "replied to ${n.id} (${n.replies.len()} repl(ies)): the user reads it in the app"
+        }
+        _ => fail unknown_action(action)
+    })
+}
+
+/// A note for the user: the app lists them apart, with pins, and the user answers them. On a
+/// layer (pinned at its top right corner), at a spot of a page, or on the whole maquette.
+fn Server.add_agent_note(mut s: Server, i: u64, c: Call) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { Fail } {
+    let text = c.need("text")?
+    let project = s.store.open[i].id.clone()
+    let id = c.text("id")
+    let on = Spot { page: .None, node: .None, node_name: .None, x: c.number("x"), y: c.number("y") }
+    if id != "" {
+        let name = s.store.open[i].d.get(s.store.open[i].p.find(s.store.open[i].d, id), K_NAME)
+        on.node = .Some(id.clone())
+        on.node_name = .Some(if name.tag == STR { s.store.open[i].d.text_of(name) } else { id.clone() })
+        if s.store.open[i].bounds(mut s.studio, id) is .Some(b) {
+            on.x = .Some((b.x + b.w).to_f64())
+            on.y = .Some(b.y.to_f64())
+        }
+    }
+    let at: Option<u64> = .None
+    if id != "" { at = .Some(s.store.open[i].p.page_of_layer(s.store.open[i].d, id)?) } else if on.x is .Some(_) || on.y is .Some(_) { at = .Some(s.page_of_call(c, i)?) }
+    let place = "the whole maquette"
+    if at is .Some(n) {
+        on.page = .Some(s.store.open[i].p.pages[n].id.clone())
+        place = "page ${s.store.open[i].p.pages[n].name}"
+    } else if c.text("page") != "" {
+        // Said, so that an agent that meant one page learns it needs a layer or a spot.
+        place = "the whole maquette (`page` alone is ignored: give a layer `id` or `x`,`y` to note one page)"
+    }
+    let n = s.in_agent_thread(project, s.store.add_note(project, true, on, text)?)
+    "added annotation ${n.id} on $place${if n.version is .Some(v) { ", about ${version_label(v)}" } else { "" }}: the user answers it in the app"
+}
+
+/// The note `n` the agent just added or answered, now in the agent's T3 Code thread
+/// (`T3CODE_THREAD_ID`), if it works in one: the user's replies to it go there. The note is saved
+/// either way: a thread that cannot be written leaves it as it is, rather than an error that would
+/// have the agent add it twice.
+fn Server.in_agent_thread(mut s: Server, project: str, n: Note) -> Note needs { std.sys.Env, std.sys.Fs } {
+    let thread = std.sys.Env.var("T3CODE_THREAD_ID") ?? ""
+    if trimmed(thread) == "" || (n.thread ?? "") == thread { return n.clone() }
+    s.store.set_thread(project, n.id, thread) catch { Fail => n.clone() }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Documents and inspiration
+
+/// The references as the agent reads them (also when a maquette is opened).
+fn Open.references_text(m: Open) -> str {
+    let list = m.d.brief_summary(m.p.brief)
+    if list == "" { "no references for ${m.id} yet: the user drops images on the app, or add some with brief action=add {references:[…]}; another look to compare is an alternative (`versions` action=create)" } else { "references of ${m.id} (Inspiration page):\n$list" }
+}
+
+/// The names of the documents `docs`, `most` at most.
+fn named_documents(docs: Vec<Document>, most: u64) -> str {
+    let names: Vec<str> = []
+    for d in docs { if names.len() < most { names.push(d.name.clone()) } }
+    commas(names)
+}
+
+/// The maquette's documents (project.md, docs/): their paths, then the project's own Markdown
+/// files.
+fn Server.documents_text(mut s: Server, id: str) -> str needs { std.sys.Fs } {
+    let docs = s.store.documents(id) catch { Fail { why } => return "the documents could not be read: $why" }
+    let text = if docs.any({ d => d.name == PROJECT_FILE }) { "documents (read them first: `brief` action=files): ${named_documents(docs, docs.len())}" } else { "no project.md: ask the user what the project is for and how it will be made, then write it (`brief` action=files gives its template)" }
+    text.push(s.leftovers_text(id))
+    // The project's own Markdown files: the user's, never to change.
+    let own = s.store.project_files(id)
+    if own.len() > 0 { if s.store.project_folder(id) is .Some(folder) {
+        text.push("\nthe project's own Markdown files in $folder (read them for context, never change them): ${named_documents(own, 40)}${if own.len() > 40 { "…" } else { "" }}")
+    } }
+    text
+}
+
+/// The files an earlier Botgma left in brief/ that were not merged into project.md or moved.
+fn Server.leftovers_text(mut s: Server, id: str) -> str needs { std.sys.Fs } {
+    let left = s.store.document_leftovers(id)
+    if left.len() == 0 { return "" }
+    "\nbotgma/brief/ still holds ${commas(left)}: documents of an earlier Botgma that were not merged (not readable as text, already in docs/, not Markdown, or written by an older app since): read them, put what still matters in project.md or docs/, then tell the user they can delete brief/"
+}
+
+/// Longest project.md the agent is not asked to shorten, in characters: every session reads it.
+const PROJECT_MD_SIZE: u64 = 8000
+
+fn char_count(s: [u8]) -> u64 {
+    let n: u64 = 0
+    for c in s { if (c & 0xC0) != 0x80 { n += 1 } }
+    n
+}
+
+/// What follows project.md when the agent reads it: what to do with it now, the maquette's
+/// alternatives and the code that draws it, so its decisions and Code section stay true.
+fn Server.project_hints(mut s: Server, i: u64, text: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let id = s.store.open[i].id.clone()
+    let left = s.leftovers_text(id)
+    let out = if left == "" { "" } else { "\n$left" }
+    if s.store.untouched_document(id)? {
+        out.push("\n\nproject.md is still the template: ask the user what the project is for and how it will be made (read its code first, if any), then write it.")
+    } else if text.contains(MERGED) {
+        out.push("\n\nproject.md holds an older brief.md and plan.md, merged word for word: rewrite it into the sections below, keeping every decision, question and word of the user (the older plan's status tables can go: the maquette shows what is done), and remove the comment line.\n\n${std.text.trim_end(TEMPLATE)}")
+    }
+    if (try s.store.versions(id)) is .Ok(index) { if index.versions.len() > 1 { out.push(index.hint()) } }
+    let sources = s.store.open[i].p.sources(s.store.open[i].d)
+    if sources.len() > 0 { if s.store.project_folder(id) is .Some(folder) {
+        let more = sources.len() > 30
+        sources.truncate(30)
+        out.push("\n\nThe code in $folder that draws the maquette (layers' `source`): ${commas(sources)}${if more { "…" } else { "" }}. Keep the Code section in step with it.")
+    } }
+    let size = char_count(text)
+    if size > PROJECT_MD_SIZE { out.push("\n\nproject.md is $size characters, read by every session: keep it the current state, under $PROJECT_MD_SIZE. Move the older decisions to docs/decisions.md (action=write name=decisions.md `append`), read only when needed, and leave a line saying so.") }
+    out
+}
+
+/// The alternatives of a maquette, for its project.md.
+fn Index.hint(index: Index) -> str {
+    let list: Vec<str> = []
+    let bare = false
+    for v in index.versions {
+        if v.description == "" { bare = true }
+        list.push(if v.description == "" { version_label(v.id) } else { "${version_label(v.id)} \"${v.description}\"" })
+    }
+    "\n\nThe maquette's versions (`versions`): ${commas(list)}; it is now ${version_label(index.current)}.${if bare { " Describe those without a description from what they hold (`versions` action=describe)." } else { "" }} Once the user keeps or drops an alternative, write in Decisions what it tried and why."
+}
+
+fn Server.tool_brief(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let i = s.maquette(c)?
+    let action = c.text("action")
+    match action {
+        "" | "get" | "list" => said(s.store.open[i].references_text())
+        "files" => said(s.read_documents(i, c)?)
+        "write" => said(s.write_document_of(s.store.open[i].id.clone(), c)?)
+        "set" | "add" | "remove" => s.change_references(i, action, mut c)?
+        _ => fail Fail { why: "unknown action '$action' (get, set, add, remove)" }
+    }
+}
+
+/// The document a call names; without a name, project.md and the names of the others (each read
+/// when needed).
+fn Server.read_documents(mut s: Server, i: u64, c: Call) -> str needs { std.sys.Fs } fails { Fail } {
+    let id = s.store.open[i].id.clone()
+    let docs = s.store.documents(id)?
+    let wanted = if c.text("name") == "" { "" } else { document_name(c.text("name"))? }
+    let file = if wanted == "" { PROJECT_FILE.clone() } else { wanted.clone() }
+    let at = docs.find_index({ d => d.name == file })
+    if at is .None && file == PROJECT_FILE { return "no project.md yet in $id: ask the user what the project is for and how it will be made (read its code first, if any), then write it with `brief` action=write name=project.md from this template:\n\n${std.text.trim_end(TEMPLATE)}" }
+    let n = at ?? fail Fail { why: "no document $wanted: ${s.documents_text(id)}" }
+    let out = "=== $file ===\n${std.text.trim_end(docs[n].text)}"
+    if wanted == "" {
+        let others: Vec<str> = []
+        for d in docs { if d.name != PROJECT_FILE { others.push(d.name.clone()) } }
+        if others.len() > 0 { out.push("\n\nOther documents (read one with `name` when the task needs it): ${commas(others)}") }
+    }
+    if file == PROJECT_FILE { out.push(s.project_hints(i, docs[n].text)?) }
+    out
+}
+
+fn Server.write_document_of(mut s: Server, id: str, c: Call) -> str needs { std.sys.Fs } fails { Fail } {
+    let name = c.text("name")
+    if name == "" { fail Fail { why: "'name' is required to write a document (project.md, or a file in docs/)" } }
+    let text = c.text("text")
+    // Empty only to clear a section (`section` with `text: ""`).
+    if c.arg("text").tag != STR || (text == "" && !c.d.named(c.args, "section").is_some()) { fail Fail { why: "'text' is required to write a document" } }
+    let (section, append) = (c.text("section"), c.is_true("append"))
+    if section != "" && append { fail Fail { why: "give `section` or `append`, not both" } }
+    let written = if section != "" { s.store.edit_document(id, name, text, .Some(section))? } else if append { s.store.edit_document(id, name, text, .None)? } else { s.store.write_document(id, name, text)? }
+    "wrote $written (botgma/$written in the project)${if text.contains(MERGED) { ": it still holds the older brief and plan merged word for word; reorganize them into its sections and remove the comment line" } else { "" }}"
+}
+
+/// Changes the inspiration images of the maquette.
+fn Server.change_references(mut s: Server, i: u64, action: str, mut c: Call) -> Answer needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let before = s.store.open[i].p.clone()
+    let old = s.store.open[i].reference_ids()
+    let brief = s.store.open[i].p.brief
+    let warnings: Vec<str> = []
+    let done: Vec<str> = []
+    let images = c.arg("references")
+    let list: Vec<V> = []
+    if images.is_some() {
+        // Images of new references go into the maquette's assets first.
+        let given = s.store.open[i].d.import(c.d, images)
+        for r in s.store.open[i].d.given_references(given)? { if s.imported_reference(i, r, mut warnings) is .Some(made) { list.push(made) } }
+    }
+    if action == "remove" {
+        let ids = c.id_list()?
+        let (made, gone) = s.store.open[i].d.without_references(brief, ids)
+        if gone == 0 { fail Fail { why: "no reference ${commas(ids)} (brief lists them)" } }
+        s.store.open[i].p.brief = made
+        done.push("removed $gone")
+    } else {
+        let fields = s.store.open[i].d.import(c.d, c.args)
+        if images.is_some() {
+            let key = s.store.open[i].d.key("references")
+            let made = s.store.open[i].d.list_of(list)
+            fields = s.store.open[i].d.with(fields, key, made)
+        }
+        let (made, more) = s.store.open[i].d.changed_brief(brief, fields, action == "add")?
+        s.store.open[i].p.brief = made
+        warnings.append_move(move more)
+        done.push("${if action == "set" { "set" } else { "added to" }} references")
+    }
+    let fresh: Vec<str> = []
+    for id in s.store.open[i].reference_ids() { if !old.contains(id) { fresh.push(id.clone()) } }
+    if fresh.len() > 0 { done.push("new references ${commas(fresh)}") }
+    // A maquette without the page gets it with its first reference.
+    if s.store.open[i].p.ensure_page(mut s.store.open[i].d, "inspiration") is .Some(change) { done.push("$change page") }
+    s.store.save(i, before)?
+    said(with_warnings("brief of ${s.store.open[i].id} saved: ${std.text.join(done, "; ")} (shown on the Inspiration page)", warnings))
+}
+
+fn Open.reference_ids(m: Open) -> Vec<str> {
+    let out: Vec<str> = []
+    let list = m.d.named(m.p.brief, "references")
+    for i in 0..m.d.count(list) { out.push(m.d.text_of(m.d.named(m.d.at(list, i), "id"))) }
+    out
+}
+
+/// Reference `r` with its image in the maquette's assets; one whose image could not be read keeps
+/// its link and its note, and is none when it has neither: a warning says why.
+fn Server.imported_reference(mut s: Server, i: u64, r: V, mut warnings: Vec<str>) -> Option<V> needs { std.sys.Fs, std.sys.Process } {
+    let src = s.store.open[i].d.text_of(s.store.open[i].d.named(r, "src"))
+    if src == "" { return .Some(r) }
+    match try s.store.import_asset(s.store.open[i].id.clone(), src) {
+        .Ok(name) => {
+            let v = s.store.open[i].d.new_str(name)
+            .Some(s.store.open[i].d.with_field(r, "src", v))
+        }
+        .Err(e) => {
+            warnings.push("reference image not imported: ${e.why}")
+            let made = s.store.open[i].d.with_field(r, "src", V.none())
+            let has_link = s.store.open[i].d.named(r, "source").is_some()
+            if src.starts_with("http") && !has_link {
+                let fields: Vec<(str, V)> = []
+                for name in ["id", "note", "tag"] { fields.push((name.clone(), s.store.open[i].d.named(r, name))) }
+                fields.push(("source", s.store.open[i].d.new_str(src)))
+                made = s.store.open[i].d.record(fields)
+                has_link = true
+            }
+            if has_link || s.store.open[i].d.named(r, "note").is_some() { .Some(made) } else { .None }
+        }
+    }
+}

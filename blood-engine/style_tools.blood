@@ -1,0 +1,520 @@
+namespace engine
+
+// The tools on what the layers share: variables, text styles, components, icons and fonts. The
+// Rust command's `mcp/tools.rs`.
+
+// ---------------------------------------------------------------------------------------------
+// Variables
+
+/// The maquette's variables, a line each, for the agent.
+fn Open.variables_summary(mut m: Open) -> str {
+    let cols = m.p.variables
+    if m.d.count(cols) == 0 { return "no variables yet (variables action=set)" }
+    let vars = Vars.new(m.d, cols)
+    let _ = vars.start_page(m.d, V.none(), V.none())
+    let id: u64 = 0
+    let out = ""
+    for i in 0..cols.len() {
+        let c = m.d.at(cols, i)
+        let names = vars.cols[i].modes.clone()
+        out.push("${m.d.word(c, K_NAME)} — modes: ${commas(m.d.texts_of(m.d.get(c, K_MODES)))}\n")
+        let defs = m.d.get(c, K_VARS)
+        for n in 0..defs.len() {
+            let e = m.d.entries[defs.a + n]
+            let name = m.d.key_text(e.key).to_owned()
+            let values: Vec<str> = []
+            for k in 0..names.len() { values.push(m.d.json(vars.raw_in(m.d, id, k))) }
+            id += 1
+            let same = values.len() > 0
+            for v in values { if v != values[0] { same = false } }
+            let shown = if same { values[0].clone() } else {
+                let by_mode: Vec<str> = []
+                for k in 0..names.len() { by_mode.push("${m.d.text_of(names[k])}: ${values[k]}") }
+                commas(by_mode)
+            }
+            let ty = vars.type_of(mut m.d, name)
+            out.push("  $$$name ($ty) = $shown\n")
+        }
+    }
+    out
+}
+
+fn Doc.texts_of(d: Doc, list: V) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..d.count(list) { out.push(d.text_of(d.at(list, i))) }
+    out
+}
+
+/// The collection called `name`, ignoring case: its rank.
+fn Open.collection_rank(m: Open, name: str) -> Option<u64> {
+    for i in 0..m.d.count(m.p.variables) { if eq_fold(m.d.str(m.d.get(m.d.at(m.p.variables, i), K_NAME)), name) { return .Some(i) } }
+    .None
+}
+
+/// Gives collection `i` other variables.
+fn Open.put_vars(mut m: Open, i: u64, vars: V) {
+    let c = m.d.with_field(m.d.at(m.p.variables, i), "vars", vars)
+    m.p.variables = m.d.with_item(m.p.variables, i, c)
+}
+
+/// A shaped object (its fields in their own order) with the value of one of its fields replaced.
+fn Doc.with_field(mut d: Doc, o: V, name: str, v: V) -> V {
+    let fields: Vec<(str, V)> = []
+    for i in o.a..o.a + o.len() {
+        let e = d.entries[i]
+        let key = d.key_text(e.key).to_owned()
+        fields.push((key.clone(), if key == name { v } else { e.v }))
+    }
+    d.record(fields)
+}
+
+/// Whether the maquette holds `$old` as a reference (not `$old.more`): `v` with it replaced by
+/// `$new`; `n` counts them.
+fn Doc.renamed_refs(mut d: Doc, v: V, old: str, new: str, mut n: u64) -> V {
+    if v.tag == STR {
+        let s = d.text_of(v)
+        let needle = "$$$old"
+        if !s.contains(needle) { return v }
+        let (out, at) = ("", 0u64)
+        while (try std.text.find_from(s, needle, at)) is .Ok(i) {
+            let end = i + needle.len()
+            let whole = end == s.len() || !(is_letter(s.byte(end)) || is_digit(s.byte(end)) || s.byte(end) == '_' || s.byte(end) == '-' || (s.byte(end) == '.' && end + 1 < s.len() && (is_letter(s.byte(end + 1)) || is_digit(s.byte(end + 1)))))
+            out.push(s[at..i])
+            out.push(if whole { "$$$new" } else { needle })
+            if whole { n += 1 }
+            at = end
+        }
+        out.push(s[at..s.len()])
+        return d.new_str(out)
+    }
+    if v.tag == ARR {
+        let items: Vec<V> = []
+        for i in 0..v.len() { items.push(d.renamed_refs(d.at(v, i), old, new, mut n)) }
+        return d.list_of(items)
+    }
+    if v.tag != OBJ { return v }
+    let made: Vec<Entry> = []
+    for i in v.a..v.a + v.len() {
+        let e = d.entries[i]
+        made.push(Entry { key: e.key, v: d.renamed_refs(e.v, old, new, mut n) })
+    }
+    let base = d.open_entries.len()
+    for e in made { d.open_entries.push(e) }
+    d.close_object(base)
+}
+
+fn Server.tool_variables(mut s: Server, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let before = s.store.open[i].p.clone()
+    let action = c.text("action")
+    match action {
+        // `list`: what agents often ask for.
+        "" | "get" | "list" => said(s.store.open[i].variables_summary())
+        "set" => {
+            let warnings = s.store.open[i].set_variables(c)?
+            s.save(i, before, mut warnings)?
+            said(with_warnings(s.store.open[i].variables_summary(), warnings))
+        }
+        "delete" => {
+            s.store.open[i].delete_variables(c)?
+            let text = s.store.open[i].variables_summary()
+            s.saved(i, before, text)?
+        }
+        "rename" => {
+            let old = without_dollars(c.need("name")?)
+            let new = without_dollars(c.need("to")?)
+            let n = s.store.open[i].rename_variable(old, new)?
+            s.saved(i, before, "renamed $$$old to $$$new ($n references updated)")?
+        }
+        _ => fail unknown_action(action)
+    }
+}
+
+fn without_dollars(s: str) -> str {
+    let at: u64 = 0
+    while at < s.len() && s.byte(at) == '$' { at += 1 }
+    s[at..s.len()].clone()
+}
+
+/// Adds or changes the variables that a call gives; what the agent should know.
+fn Open.set_variables(mut m: Open, c: Call) -> Vec<str> fails { Fail } {
+    let name = c.text("collection")
+    if name == "" { name = "Tokens" }
+    let modes = c.strings("modes")
+    if modes is .Some(list) {
+        let kept: Vec<str> = []
+        for one in list { if trimmed(one) != "" { kept.push(one.clone()) } }
+        modes = .Some(kept)
+    }
+    let given = (modes ?? []).clone()
+    let warnings: Vec<str> = []
+    if m.collection_rank(name) is .None {
+        if modes is .Some(_) && given.len() == 0 { fail Fail { why: "`modes` of new collection $name is empty: give at least one mode, e.g. [\"light\", \"dark\"] (or leave it out: one mode, default)" } }
+        let title = m.d.new_str(name)
+        let list = m.d.text_list(if given.len() > 0 { given } else { ["default"] })
+        let vars = m.d.empty_object()
+        let one = m.d.record([("name", title), ("modes", list), ("vars", vars)])
+        m.p.variables = m.d.appended(m.p.variables, one)
+    }
+    let at = m.collection_rank(name) ?? 0
+    let names = m.d.texts_of(m.d.get(m.d.at(m.p.variables, at), K_MODES))
+    if given.len() > 0 {
+        let dropped: Vec<str> = []
+        for old in names { if !given.contains(old) { dropped.push(old.clone()) } }
+        if dropped.len() > 0 { warnings.push("modes removed from $name: ${commas(dropped)} (`modes` lists all of them)") }
+        names = given.clone()
+        let list = m.d.text_list(names)
+        let one = m.d.with_field(m.d.at(m.p.variables, at), "modes", list)
+        m.p.variables = m.d.with_item(m.p.variables, at, one)
+    }
+    let vars = c.arg("vars")
+    if vars.tag == OBJ {
+        let all = m.d.get(m.d.at(m.p.variables, at), K_VARS)
+        for n in vars.a..vars.a + vars.len() {
+            let e = c.d.entries[n]
+            let key = c.d.key_text(e.key).to_owned()
+            if key.starts_with("$$") || std.text.split_whitespace(key).len() != 1 || trimmed(key) != key { fail Fail { why: "bad variable name '$key': use letters, digits, '.', '-' or '_'" } }
+            let k = m.d.key(key)
+            if e.v.tag == OBJ {
+                let unknown: Vec<str> = []
+                for f in e.v.a..e.v.a + e.v.len() {
+                    let mode = c.d.key_text(c.d.entries[f].key).to_owned()
+                    if !names.contains(mode) && !["value", "values", "type", "scope", "description"].any({ w => w == mode }) { unknown.push(mode) }
+                }
+                if unknown.len() > 0 { warnings.push("$key: unknown modes ${debug_list(unknown)} (collection modes: ${commas(names)})") }
+            }
+            let v = if e.v.tag == NULL { V.none() } else { m.d.import(c.d, e.v) }
+            all = m.d.with(all, k, v)
+        }
+        m.put_vars(at, all)
+    }
+    // Check aliases.
+    let known = Vars.new(m.d, m.p.variables)
+    let unknown: Vec<str> = []
+    for i in 0..m.p.variables.len() {
+        let defs = m.d.get(m.d.at(m.p.variables, i), K_VARS)
+        for n in 0..defs.len() { known.find_unknown(mut m.d, m.d.entries[defs.a + n].v, mut unknown) }
+    }
+    for u in unknown { warnings.push("alias to unknown variable '$$$u'") }
+    warnings
+}
+
+/// Deletes the variables a call names, or a whole collection.
+fn Open.delete_variables(mut m: Open, c: Call) fails { Fail } {
+    // A word it does not know could be meant as the variable: deleting the whole collection
+    // instead would lose it all.
+    c.only(["action", "project", "collection", "names", "name"])?
+    let collection = c.text("collection")
+    if collection != "" { if m.collection_rank(collection) is .None { fail Fail { why: "collection '$collection' not found" } } }
+    let (many, one) = (c.strings("names"), c.strings("name"))
+    if many is .None && one is .None {
+        if collection == "" { fail Fail { why: "'collection' is required (or `names` of variables)" } }
+        let kept: Vec<V> = []
+        for i in 0..m.p.variables.len() {
+            let v = m.d.at(m.p.variables, i)
+            if !eq_fold(m.d.str(m.d.get(v, K_NAME)), collection) { kept.push(v) }
+        }
+        m.p.variables = m.d.list_of(kept)
+        return
+    }
+    // `names` and `name` both given: every one of them.
+    let names = many ?? []
+    for n in one ?? [] { names.push(n.clone()) }
+    let missing: Vec<str> = []
+    for n in names {
+        let name = without_dollars(n)
+        let found = false
+        for i in 0..m.p.variables.len() {
+            let col = m.d.at(m.p.variables, i)
+            // Without `collection`, from every collection that holds it.
+            if collection != "" && !eq_fold(m.d.str(m.d.get(col, K_NAME)), collection) { continue }
+            let vars = m.d.get(col, K_VARS)
+            if !m.d.named(vars, name).is_some() { continue }
+            found = true
+            let key = m.d.key(name)
+            let left = m.d.with(vars, key, V.none())
+            m.put_vars(i, left)
+        }
+        if !found { missing.push(name) }
+    }
+    if missing.len() > 0 { fail Fail { why: "no variable ${commas(missing)} in ${if collection == "" { "any collection" } else { collection }}: nothing deleted" } }
+}
+
+/// Renames a variable everywhere it is used; how many references changed.
+fn Open.rename_variable(mut m: Open, old: str, new: str) -> u64 fails { Fail } {
+    let found = false
+    for i in 0..m.d.count(m.p.variables) {
+        let vars = m.d.get(m.d.at(m.p.variables, i), K_VARS)
+        // Two variables of one name would become one: the other's value would be lost.
+        if new != old && m.d.named(vars, new).is_some() { fail Fail { why: "variable '$$$new' already exists: delete it or choose another name" } }
+    }
+    for i in 0..m.d.count(m.p.variables) {
+        let vars = m.d.get(m.d.at(m.p.variables, i), K_VARS)
+        let v = m.d.named(vars, old)
+        if !v.is_some() { continue }
+        found = true
+        let (gone, made) = (m.d.key(old), m.d.key(new))
+        vars = m.d.with(vars, gone, V.none())
+        vars = m.d.with(vars, made, v)
+        m.put_vars(i, vars)
+    }
+    if !found { fail Fail { why: "variable '$old' not found" } }
+    let n: u64 = 0
+    for i in 0..m.p.variables.len() {
+        let vars = m.d.renamed_refs(m.d.get(m.d.at(m.p.variables, i), K_VARS), old, new, mut n)
+        m.put_vars(i, vars)
+    }
+    let text = m.d.renamed_refs(m.d.named(m.p.styles, "text"), old, new, mut n)
+    m.p.styles = m.d.record([("text", text)])
+    for i in 0..m.p.pages.len() { m.p.pages[i].children = m.d.renamed_refs(m.p.pages[i].children, old, new, mut n) }
+    n
+}
+
+// ---------------------------------------------------------------------------------------------
+// Text styles
+
+/// `patch` merged into `v`: objects key by key (a device's values too), null removes a key.
+fn Doc.patched(mut d: Doc, v: V, patch: V) -> V {
+    if v.tag != OBJ || patch.tag != OBJ { return patch }
+    let out = v
+    for i in patch.a..patch.a + patch.len() {
+        let e = d.entries[i]
+        let made = e.v.or_none()
+        if e.v.tag == OBJ {
+            // A new object loses its nulls too.
+            let there = d.get(out, e.key)
+            made = d.patched(if there.tag == OBJ { there } else { d.empty_object() }, e.v)
+        }
+        out = d.with(out, e.key, made)
+    }
+    out
+}
+
+fn Server.tool_styles(mut s: Server, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let before = s.store.open[i].p.clone()
+    let warnings: Vec<str> = []
+    let given = c.arg("text")
+    if given.tag == OBJ {
+        let styles = s.store.open[i].d.named(s.store.open[i].p.styles, "text")
+        if styles.tag != OBJ { styles = s.store.open[i].d.empty_object() }
+        for n in given.a..given.a + given.len() {
+            let e = c.d.entries[n]
+            let name = c.d.key_text(e.key).to_owned()
+            if e.v.tag != NULL && e.v.tag != OBJ { fail Fail { why: "text style '$name' must be an object" } }
+            let key = s.store.open[i].d.key(name)
+            let style = V.none()
+            if e.v.tag == OBJ {
+                // Merged into the style: a change names only what changes.
+                let patch = s.store.open[i].d.import(c.d, e.v)
+                let old = s.store.open[i].d.get(styles, key)
+                if !old.is_some() { old = s.store.open[i].d.empty_object() }
+                style = s.store.open[i].d.patched(old, patch)
+                warnings.append_move(text_style_warnings(s.store.open[i].d, name, style))
+            }
+            styles = s.store.open[i].d.with(styles, key, style)
+        }
+        s.store.open[i].p.styles = s.store.open[i].d.record([("text", styles)])
+        s.save(i, before, mut warnings)?
+    }
+    let text = s.store.open[i].d.named(s.store.open[i].p.styles, "text")
+    said(with_warnings(if text.tag == OBJ { s.store.open[i].d.json(text) } else { "{}" }, warnings))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Components
+
+fn Server.tool_components(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let before = s.store.open[i].p.clone()
+    let action = c.text("action")
+    match action {
+        "" | "list" => said(s.component_list(i, c.text("name")))
+        "create" => {
+            let id = c.need("id")?
+            let name = c.need("name")?
+            let v = s.store.open[i].p.find(s.store.open[i].d, id)
+            if !v.is_some() { fail Fail { why: "node '$id' not found" } }
+            if s.store.open[i].d.get(v, K_OF).is_some() { fail Fail { why: "'$id' is an instance: detach it first" } }
+            v = s.store.open[i].d.with_word(v, K_COMPONENT, name)
+            if c.text("description") != "" {
+                let note = s.store.open[i].d.key("note")
+                v = s.store.open[i].d.with_word(v, note, c.text("description"))
+            }
+            for (key, field) in [(K_VARIANT, "variant"), (K_PROPS, "props")] {
+                if c.arg(field).tag != OBJ { continue }
+                let value = s.store.open[i].d.import(c.d, c.arg(field))
+                v = s.store.open[i].d.with(v, key, value)
+            }
+            let _ = s.store.open[i].p.put(mut s.store.open[i].d, id, v)
+            s.saved(i, before, "$id is now component \"$name\"; place instances with {\"of\":\"$name\"}")?
+        }
+        "arrange" => {
+            let at = if c.text("page") != "" { s.store.open[i].p.page_index(s.store.open[i].d, c.text("page"))? } else {
+                s.store.open[i].p.components_page(s.store.open[i].d) ?? fail Fail { why: "no Components page (pages action=ensure_standard)" }
+            }
+            let n = s.store.open[i].arrange_components(mut s.studio, at)
+            s.saved(i, before, "arranged $n component set(s) on page ${s.store.open[i].p.pages[at].name}")?
+        }
+        "states" => said(s.store.open[i].p.states_report(s.store.open[i].d))
+        "detach" => {
+            let id = c.need("id")?
+            let warnings: Vec<str> = []
+            s.store.open[i].detach(id, mut warnings)?
+            s.save(i, before, mut warnings)?
+            s.report(i, [id], View { one_line: false, depth: 50, render: false }, warnings)
+        }
+        _ => fail unknown_action(action)
+    }
+}
+
+/// Makes instance `id` plain layers, those of its component.
+fn Open.detach(mut m: Open, id: str, mut warnings: Vec<str>) fails { Fail } {
+    let v = m.p.find(m.d, id)
+    if !v.is_some() { fail Fail { why: "node '$id' not found" } }
+    if !m.d.get(v, K_OF).is_some() { fail Fail { why: "'$id' is not an instance" } }
+    let lib = m.p.library(m.d)
+    let found = Warnings.new()
+    let made = lib.expand(mut m.d, v, m.d.get(v, K_ID), mut found)
+    for w in found.list { warnings.push(w.clone()) }
+    if !made.is_some() { fail Fail { why: "component not found" } }
+    let kids = m.d.get(made, K_CHILDREN)
+    if kids.tag == ARR {
+        let fresh: Vec<V> = []
+        for i in 0..kids.len() { fresh.push(m.p.with_ids(mut m.d, m.d.at(kids, i), false)) }
+        let list = m.d.list_of(fresh)
+        made = m.d.with(made, K_CHILDREN, list)
+    }
+    let _ = m.p.put(mut m.d, id, made)
+}
+
+/// How many instances of each component `list` holds.
+fn Doc.count_uses(d: Doc, list: V, mut out: Map<str, u64>) {
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        if d.get(v, K_OF).tag == STR { out.insert(d.word(v, K_OF), (out.lookup(d.word(v, K_OF)) ?? 0) + 1) }
+        d.count_uses(d.get(v, K_CHILDREN), mut out)
+    }
+}
+
+/// One line per component; `only` lists the variants of that one, one by one.
+fn Server.component_list(mut s: Server, i: u64, only: str) -> str needs { std.sys.Fs } {
+    let lib = s.store.open[i].p.library(s.store.open[i].d)
+    let names: Vec<str> = []
+    let ids: Vec<str> = []
+    for name in lib.names(s.store.open[i].d) {
+        if only != "" && !eq_fold(name, only) { continue }
+        names.push(name.clone())
+        for main in lib.mains_of(name) { if s.store.open[i].d.get(main, K_ID).tag == STR { ids.push(s.store.open[i].d.word(main, K_ID)) } }
+    }
+    let sizes = s.store.open[i].sizes(mut s.studio, ids)
+    let uses: Map<str, u64> = Map.new()
+    for pg in s.store.open[i].p.pages { s.store.open[i].d.count_uses(pg.children, mut uses) }
+    let out = ""
+    for name in names {
+        out.push(if only != "" { s.store.open[i].d.component_variants(name, lib.mains_of(name), sizes) } else { s.store.open[i].d.component_line(name, lib.mains_of(name), sizes, uses.lookup(name) ?? 0) })
+    }
+    if out != "" { return out }
+    if only != "" { "no component named '$only'" } else { "no components" }
+}
+
+/// A size in whole pixels, however large.
+fn shown_round(v: f32) -> str {
+    let out = std.bytes.Bytes.new()
+    push_plain(mut out, v.round())
+    std.text.from_utf8_lossy(out)
+}
+
+fn size_note(sizes: Map<str, Box>, id: str) -> str { if sizes.lookup(id) is .Some(b) { " ${shown_round(b.w)}×${shown_round(b.h)}" } else { "" } }
+
+/// A component and each of its variants.
+fn Doc.component_variants(mut d: Doc, name: str, mains: Vec<V>, sizes: Map<str, Box>) -> str {
+    let note = d.named(mains[0], "note")
+    let out = "$name${if note.tag == STR { " — ${d.text_of(note)}" } else { "" }}\n"
+    for m in mains {
+        let id = if d.get(m, K_ID).tag == STR { d.word(m, K_ID) } else { "?" }
+        out.push("  id $id${size_note(sizes, id)}")
+        if d.get(m, K_VARIANT).is_some() { out.push(" variant ${d.json(d.get(m, K_VARIANT))}") }
+        if d.get(m, K_PROPS).is_some() { out.push(" props ${d.json(d.get(m, K_PROPS))}") }
+        out.push("\n")
+    }
+    out
+}
+
+/// A component on one line: its size, its variants, its props, its uses, when to use it.
+fn Doc.component_line(d: Doc, name: str, mains: Vec<V>, sizes: Map<str, Box>, uses: u64) -> str {
+    // Variant values per property, in order of appearance.
+    let axes: Vec<(str, Vec<str>)> = []
+    for m in mains {
+        let variant = d.get(m, K_VARIANT)
+        if variant.tag != OBJ { continue }
+        for i in variant.a..variant.a + variant.len() {
+            let e = d.entries[i]
+            let key = d.key_text(e.key).to_owned()
+            let value = d.written(e.v)
+            if axes.find_index({ a => a.0 == key }) is .Some(at) { if !axes[at].1.contains(value) { axes[at].1.push(value) } } else { axes.push((key, [value])) }
+        }
+    }
+    let first = if d.get(mains[0], K_ID).tag == STR { d.word(mains[0], K_ID) } else { "?" }
+    let out = "$name ($first${size_note(sizes, first)})"
+    if axes.len() > 0 {
+        let list: Vec<str> = []
+        for a in axes { list.push("${a.0}=${std.text.join(a.1, "|")}") }
+        out.push(" · ${mains.len()} variants: ${commas(list)}")
+    }
+    let props = d.get(mains[0], K_PROPS)
+    if props.tag == OBJ && props.len() > 0 { out.push(" · props ${d.json(props)}") }
+    out.push(" · $uses instance${if uses == 1 { "" } else { "s" }}")
+    // Its first sentence: when to use it. The whole description comes with `name`.
+    let note = d.named(mains[0], "note")
+    if note.tag == STR {
+        let lines = std.text.lines(d.text_of(note))
+        let line = if lines.len() > 0 { lines[0].clone() } else { "" }
+        if (try std.text.find(line, ". ")) is .Ok(at) { line = line[0..at + 1].clone() }
+        out.push(" — $line")
+    }
+    out.push("\n")
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Icons and fonts
+
+fn Server.tool_icons(s: Server, c: Call) -> Answer {
+    let query = c.text("query")
+    let hits = s.studio.g.files.search_icons(query, c.arg("limit").count_of() ?? 40)
+    said(if hits.len() == 0 { "no icon matches '$query' (${s.studio.g.files.icon_of.len()} icons available)" } else { commas(hits) })
+}
+
+/// The installed font families, in alphabetical order; macOS's hidden ones left out.
+fn Fonts.families(fonts: Fonts) -> Vec<str> {
+    let out: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    for f in fonts.faces {
+        if f.families.len() == 0 || f.families[0].starts_with(".") || seen.contains(f.families[0]) { continue }
+        let _ = seen.insert(f.families[0].clone())
+        out.push(f.families[0].clone())
+    }
+    out.sort_by { a, b => std.text.cmp(a, b) }
+    out
+}
+
+fn Server.tool_fonts(mut s: Server, c: Call) -> Answer needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let action = c.text("action")
+    match action {
+        "" | "list" => {
+            let query = lower_text(c.text("query"))
+            let list: Vec<str> = []
+            for f in s.studio.g.texts.fonts.families() { if query == "" || lower_text(f).contains(query) { list.push(f.clone()) } }
+            said("${list.len()} families: ${commas(list)}")
+        }
+        "add" => {
+            let family = c.text("family")
+            if family == "" { fail Fail { why: "'family' is required" } }
+            let files = s.store.download_google_font(family)?
+            s.load_fonts()
+            said("installed $family ($files files)")
+        }
+        _ => fail unknown_action(action)
+    }
+}

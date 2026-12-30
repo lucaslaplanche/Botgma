@@ -1,0 +1,497 @@
+namespace engine
+
+// Texts: their runs of one style, measured word by word, and the lines they break into at a
+// width. The Rust engine's `text.rs`.
+
+const ELLIPSIS: str = "…"
+
+/// Consecutive characters of one style.
+@derive(Copy)
+struct Run {
+    /// Its family as written, its font ([[Fonts]]) and its CSS font list ([[Texts]]).
+    family: V
+    font: u32
+    css: u32
+    size: f32
+    weight: u32
+    italic: bool
+    spacing: f32
+    decoration: V
+    fill: V
+}
+
+@derive(Copy, Eq)
+enum PieceKind { Word, Space, Break }
+
+/// What a line break keeps whole: a word, the spaces between two, or a break as written.
+/// `at` and `end` are its place in [[Texts]], `solid` whether it is more than white space.
+@derive(Copy)
+struct Piece { kind: PieceKind, run: u32, at: u64, end: u64, width: f32, solid: bool }
+
+@derive(Copy, Eq)
+enum LineHeight { Auto, Times, Pixels }
+
+/// A text as authored, ready to break into lines.
+@derive(Copy)
+struct Block {
+    runs: u32
+    run_count: u32
+    pieces: u32
+    piece_count: u32
+    height: LineHeight
+    line_height: f32
+    /// 0 for no limit.
+    max_lines: u64
+    paragraph: f32
+}
+
+/// Part of a line in one style.
+@derive(Copy)
+struct Seg { run: u32, at: u64, end: u64 }
+
+@derive(Copy)
+struct Line { first: u32, count: u32, baseline: f32, width: f32 }
+
+/// A block broken into lines.
+@derive(Copy)
+struct Lines { first: u32, count: u32, width: f32, height: f32 }
+
+/// A line being broken: the run it ends in (its height when it is empty), and whether it ends
+/// because the next word did not fit.
+@derive(Copy)
+struct Broken { first: u32, count: u32, run: u32, wrapped: bool }
+
+struct Texts {
+    fonts: Fonts
+    chars: std.bytes.Bytes
+    runs: Vec<Run>
+    pieces: Vec<Piece>
+    blocks: Vec<Block>
+    segs: Vec<Seg>
+    lines: Vec<Line>
+    laid: Vec<Lines>
+    broken: Vec<Broken>
+    /// CSS font lists, one per family asked for.
+    css: Vec<str>
+    css_of: Map<str, u32>
+    /// The fonts of the page's styles: most texts share a few.
+    faces: Vec<(V, u32, bool, u32, u32)>
+}
+
+fn Texts.new(move fonts: Fonts) -> Texts {
+    Texts {
+        fonts, chars: std.bytes.Bytes.new(), runs: [], pieces: [], blocks: [], segs: [], lines: [], laid: [], broken: []
+        css: [], css_of: Map.new(), faces: []
+    }
+}
+
+/// Drops the texts of the last page, not the fonts nor their widths.
+fn Texts.clear(mut t: Texts) {
+    t.chars.clear()
+    t.runs.clear()
+    t.pieces.clear()
+    t.blocks.clear()
+    t.segs.clear()
+    t.lines.clear()
+    t.laid.clear()
+    t.faces.clear()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Styles
+
+/// The style of a text or of a span over `base`, that of the text around it; `id`: its layer.
+fn Texts.style(mut t: Texts, d: Doc, p: V, base: Option<Run>, id: V, mut warnings: Warnings) -> Run needs { std.sys.Fs } {
+    let r = base ?? Run { family: V.none(), font: NOWHERE, css: 0, size: 16.0, weight: 400, italic: false, spacing: 0.0, decoration: V.none(), fill: V.none() }
+    let (weight, italic) = (V.none(), V.none())
+    let (fill, color, spacing) = (V.none(), V.none(), V.none())
+    for i in p.a..p.a + p.len() {
+        let e = d.entries[i]
+        match e.key {
+            K_SIZE => r.size = as_num(d, e.v) ?? r.size
+            K_FONT => if e.v.tag == STR { r.family = e.v }
+            K_WEIGHT => weight = e.v
+            K_ITALIC => if e.v.tag == TRUE || e.v.tag == FALSE { italic = e.v }
+            K_FILL => fill = e.v
+            K_COLOR => color = e.v
+            K_LETTER_SPACING => spacing = e.v
+            K_DECORATION => if e.v.tag == STR { r.decoration = e.v }
+            _ => ()
+        }
+    }
+    let own = fill.or(color)
+    if own.is_some() {
+        r.fill = own
+        let _: Vec<Paint> = parse_paints(d, own) catch { BadValue { why } => warnings.none(d, id, why) }
+    }
+    if spacing.is_some() { r.spacing = letter_spacing(d, spacing, r.size) }
+    if weight.is_some() { r.weight = parse_weight(d, weight) }
+    if italic.is_some() { r.italic = italic.is_true() }
+    for f in t.faces {
+        if f.0.same(r.family) && f.1 == r.weight && f.2 == r.italic {
+            r.font = f.3
+            r.css = f.4
+            return r
+        }
+    }
+    let name = if r.family.is_some() { t.fonts.family_name(d.str(r.family)) } else { DEFAULT_FONT }
+    r.font = t.fonts.find(name, r.weight, r.italic)
+    r.css = t.css_list(name)
+    t.faces.push((r.family, r.weight, r.italic, r.font, r.css))
+    r
+}
+
+fn letter_spacing(d: Doc, v: V, size: f32) -> f32 {
+    if v.tag == STR {
+        let s = d.str(v)
+        if ends(s, "%") { return (finite(trim_matches(s, "%")) ?? 0.0) / 100.0 * size }
+        if ends(s, "em") { return (finite(trim_matches(s, "em")) ?? 0.0) * size }
+    }
+    as_num(d, v) ?? 0.0
+}
+
+/// The CSS font list of a family, by its number: the family, then what replaces it.
+fn Texts.css_list(mut t: Texts, family: [u8]) -> u32 {
+    if t.css_of.lookup_bytes(family) is .Some(i) { return i }
+    let out = std.bytes.Bytes.new()
+    let alias = system_alias(family)
+    if alias.len() > 0 {
+        for name in alias { push_quoted(mut out, name) }
+        out.push_str(system_stack(alias[0]))
+    } else {
+        push_quoted(mut out, family)
+        for other in ["Helvetica Neue", "Arial"] { if !eq_fold(family, other) { push_quoted(mut out, other) } }
+        out.push_str("sans-serif")
+    }
+    let i = t.css.len().to_u32()
+    t.css.push(std.text.from_utf8_lossy(out))
+    t.css_of.insert(std.text.from_utf8_lossy(family), i)
+    i
+}
+
+fn push_quoted(mut out: std.bytes.Bytes, name: [u8]) {
+    out.push_byte('\'')
+    push_escaped(mut out, name)
+    out.push_str("', ")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Measures
+
+/// Width of characters in the style of a run.
+fn Texts.width(mut t: Texts, run: u32, at: u64, end: u64) -> f32 {
+    let r = t.runs[run.to_u64()]
+    let em: f32 = 0.0
+    let count: u32 = 0
+    let s = t.chars.view_range(at, end)
+    let i: u64 = 0
+    if r.font == NOWHERE {
+        while i < s.len() {
+            i += char_len(s[i])
+            count += 1
+        }
+        em = count.to_f32() * 0.55
+    } else {
+        let f = r.font.to_u64()
+        while i < s.len() {
+            let c = s[i].to_u32()
+            if c >= 0x80 { c = char_at(s, i) }
+            i += char_len(s[i])
+            em += t.fonts.fonts[f].advance(c)
+            count += 1
+        }
+    }
+    em * r.size + r.spacing * count.to_f32()
+}
+
+/// Reads the text of a node.
+fn Texts.block(mut t: Texts, d: Doc, p: V, id: V, mut warnings: Warnings) -> u32 needs { std.sys.Fs } {
+    let base = t.style(d, p, .None, id, mut warnings)
+    let runs = t.runs.len()
+    let pieces = t.pieces.len()
+    let transform = d.get(p, K_TRANSFORM)
+    let spans = d.get(p, K_SPANS)
+    let own = std.bytes.Bytes.new()
+    if spans.tag == ARR {
+        for i in 0..spans.len() {
+            let s = d.at(spans, i)
+            if s.tag == STR {
+                t.add_run(base, d.str(s), d.str(transform))
+            } else if s.tag == OBJ {
+                let style = t.style(d, s, .Some(base), id, mut warnings)
+                let how = d.get(s, K_TRANSFORM)
+                t.add_run(style, d.str(d.get(s, K_TEXT)), d.str(if how.tag == STR { how } else { transform }))
+            }
+        }
+    } else {
+        d.push_text_of(d.get(p, K_TEXT), mut own)
+        let list = d.str(d.get(p, K_LIST))
+        if list.len() > 0 { own = listed(own, list) }
+        t.add_run(base, own, d.str(transform))
+    }
+    if t.runs.len() == runs { t.runs.push(base) }
+    let (height, line_height) = parse_line_height(d, d.get(p, K_LINE_HEIGHT))
+    let limit = as_num(d, d.get(p, K_MAX_LINES)) ?? 0.0
+    t.blocks.push(Block {
+        runs: runs.to_u32(), run_count: (t.runs.len() - runs).to_u32()
+        pieces: pieces.to_u32(), piece_count: (t.pieces.len() - pieces).to_u32()
+        height, line_height
+        max_lines: if limit > 0.0 { limit.to_u64() } else { 0 }
+        paragraph: as_num(d, d.get(p, K_PARAGRAPH_SPACING)) ?? 0.0
+    })
+    (t.blocks.len() - 1).to_u32()
+}
+
+fn parse_line_height(d: Doc, v: V) -> (LineHeight, f32) {
+    if v.tag == STR {
+        let s = d.str(v)
+        if ends(s, "%") { return (.Times, (finite(trim_matches(s, "%")) ?? 120.0) / 100.0) }
+        if ends(s, "px") { return (.Pixels, as_num_str(s) ?? 20.0) }
+    }
+    if as_num(d, v) is .Some(x) { return if x <= 4.0 { (.Times, x) } else { (.Pixels, x) } }
+    (.Auto, 0.0)
+}
+
+/// Bulleted ("bullet") or numbered ("number") list: one item per line.
+fn listed(s: std.bytes.Bytes, list: [u8]) -> std.bytes.Bytes {
+    let numbered = eq(list, "number") || eq(list, "ordered") || eq(list, "ol")
+    if !numbered && !eq(list, "bullet") && !eq(list, "disc") && !eq(list, "ul") { return s.clone() }
+    let out = std.bytes.Bytes.new()
+    let at: u64 = 0
+    let n: u64 = 0
+    while at < s.len() {
+        let end = find_from(s, '\n', at)
+        n += 1
+        if n > 1 { out.push_byte('\n') }
+        if numbered {
+            out.push_u64(n)
+            out.push_str(".  ")
+        } else {
+            out.push_str("•  ")
+        }
+        out.push_bytes(s.view_range(at, if end < s.len() && end > at && s.byte(end - 1) == '\r' { end - 1 } else { end }))
+        at = end + 1
+    }
+    out
+}
+
+/// Adds a run and cuts it into pieces.
+fn Texts.add_run(mut t: Texts, style: Run, s: [u8], transform: [u8]) {
+    let run = t.runs.len().to_u32()
+    t.runs.push(style)
+    let i = t.chars.len()
+    push_transformed(mut t.chars, s, transform)
+    let start = i
+    let end = t.chars.len()
+    let spaces = false
+    while i < end {
+        let c = t.chars.byte(i)
+        if c == '\n' {
+            t.add_piece(run, spaces, start, i)
+            t.pieces.push(Piece { kind: .Break, run, at: i, end: i, width: 0.0, solid: false })
+            i += 1
+            start = i
+            continue
+        }
+        let space = c == ' ' || c == '\t'
+        if space != spaces {
+            t.add_piece(run, spaces, start, i)
+            start = i
+            spaces = space
+        }
+        if c == '\t' { t.chars.set(i, ' ') }
+        i += char_len(c)
+        // Allow breaks after hyphens and slashes inside long words.
+        if c == '-' || c == '/' {
+            t.add_piece(run, false, start, i)
+            start = i
+        }
+    }
+    t.add_piece(run, spaces, start, end)
+}
+
+fn Texts.add_piece(mut t: Texts, run: u32, spaces: bool, at: u64, end: u64) {
+    if at == end { return }
+    let solid = !spaces && trimmed_end(t.chars.view_range(at, end)) > 0
+    let width = t.width(run, at, end)
+    t.pieces.push(Piece { kind: if spaces { .Space } else { .Word }, run, at, end, width, solid })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lines
+
+/// Drops the white space that ends the line of segments from `first` on.
+fn Texts.trim_line(mut t: Texts, first: u64) {
+    while t.segs.len() > first {
+        let i = t.segs.len() - 1
+        let s = t.segs[i]
+        let end = s.at + trimmed_end(t.chars.view_range(s.at, s.end))
+        if end > s.at {
+            t.segs[i].end = end
+            return
+        }
+        t.segs.truncate(i)
+    }
+}
+
+fn Texts.end_line(mut t: Texts, first: u64, run: u32, wrapped: bool) {
+    t.broken.push(Broken { first: first.to_u32(), count: (t.segs.len() - first).to_u32(), run, wrapped })
+}
+
+/// Adds characters to the line of segments from `first` on.
+fn Texts.add_seg(mut t: Texts, first: u64, run: u32, at: u64, end: u64) {
+    let n = t.segs.len()
+    if n > first && t.segs[n - 1].run == run { t.segs[n - 1].end = end } else { t.segs.push(Seg { run, at, end }) }
+}
+
+/// Breaks a block into lines, at `room` when it has a width.
+fn Texts.break_lines(mut t: Texts, block: u32, room: Option<f32>) -> u32 {
+    let b = t.blocks[block.to_u64()]
+    let wraps = room is .Some(_)
+    let limit: f32 = if room is .Some(w) { w + 0.01 } else { std.f32.MAX }
+    t.broken.clear()
+    let first = t.segs.len()
+    let width: f32 = 0.0
+    let solid = false
+    let last_run = b.runs
+    for i in b.pieces..b.pieces + b.piece_count {
+        let p = t.pieces[i.to_u64()]
+        last_run = p.run
+        if p.kind == .Break {
+            t.end_line(first, p.run, false)
+            first = t.segs.len()
+            width = 0.0
+            solid = false
+            continue
+        }
+        if p.kind == .Space {
+            // Spaces that would start a wrapped line are dropped.
+            let n = t.broken.len()
+            if t.segs.len() == first && n > 0 && t.broken[n - 1].wrapped { continue }
+            width += p.width
+            t.add_seg(first, p.run, p.at, p.end)
+            continue
+        }
+        if wraps {
+            if width + p.width > limit && solid {
+                t.trim_line(first)
+                t.end_line(first, p.run, true)
+                first = t.segs.len()
+                width = 0.0
+                solid = false
+            }
+            if p.width > limit {
+                // A word wider than the box breaks between two characters.
+                let at = p.at
+                while at < p.end {
+                    let next = at + char_len(t.chars.byte(at))
+                    let w = t.width(p.run, at, next)
+                    if width + w > limit && solid {
+                        t.end_line(first, p.run, true)
+                        first = t.segs.len()
+                        width = 0.0
+                        solid = false
+                    }
+                    width += w
+                    solid = solid || !is_space(char_at(t.chars, at))
+                    t.add_seg(first, p.run, at, next)
+                    at = next
+                }
+                continue
+            }
+        }
+        width += p.width
+        solid = solid || p.solid
+        t.add_seg(first, p.run, p.at, p.end)
+    }
+    t.end_line(first, last_run, false)
+    if b.max_lines > 0 && t.broken.len() > b.max_lines { t.cut(b, limit) }
+    t.place_lines(b, wraps)
+}
+
+/// Keeps the lines a block may have, the last one ended by an ellipsis.
+fn Texts.cut(mut t: Texts, b: Block, limit: f32) {
+    t.broken.truncate(b.max_lines)
+    let last = t.broken[b.max_lines - 1]
+    let first = last.first.to_u64()
+    t.segs.truncate(first + last.count.to_u64())
+    t.trim_line(first)
+    let dots = t.chars.len()
+    t.chars.push_str(ELLIPSIS)
+    let dots_end = t.chars.len()
+    while t.segs.len() > first {
+        let w: f32 = 0.0
+        for i in first..t.segs.len() {
+            let s = t.segs[i]
+            w += t.width(s.run, s.at, s.end)
+        }
+        let n = t.segs.len() - 1
+        let s = t.segs[n]
+        if w + t.width(s.run, dots, dots_end) <= limit { break }
+        s.end = char_before(t.chars, s.end)
+        t.segs[n] = s
+        if s.end == s.at { t.segs.truncate(n) }
+    }
+    t.trim_line(first)
+    if t.segs.len() == first {
+        t.segs.push(Seg { run: b.runs, at: dots, end: dots_end })
+    } else {
+        // The text of the last segment again, with the ellipsis after it.
+        let n = t.segs.len() - 1
+        let s = t.segs[n]
+        let at = t.chars.len()
+        t.chars.resize(at + (s.end - s.at), 0)
+        t.chars.copy_within(at, s.at, s.end - s.at)
+        t.chars.push_str(ELLIPSIS)
+        t.segs[n] = Seg { run: s.run, at, end: t.chars.len() }
+    }
+    t.broken[b.max_lines - 1].count = (t.segs.len() - first).to_u32()
+}
+
+/// Places the broken lines of a block one under the other.
+fn Texts.place_lines(mut t: Texts, b: Block, trims: bool) -> u32 {
+    let first = t.lines.len()
+    let y: f32 = 0.0
+    let widest: f32 = 0.0
+    let count = t.broken.len()
+    for i in 0..count {
+        let line = t.broken[i]
+        if trims && line.count > 0 {
+            // Its trailing spaces, without the segments of the lines after it.
+            while line.count > 0 {
+                let at = (line.first + line.count - 1).to_u64()
+                let s = t.segs[at]
+                t.segs[at].end = s.at + trimmed_end(t.chars.view_range(s.at, s.end))
+                if t.segs[at].end > s.at { break }
+                line.count -= 1
+            }
+        }
+        let (height, up, down) = (0.0f32, 0.0f32, 0.0f32)
+        let width: f32 = 0.0
+        // An empty line is as high as the style it is in.
+        for k in 0..std.num.max(line.count, 1) {
+            let run = if line.wrapped { b.runs } else { line.run }
+            if line.count > 0 {
+                let s = t.segs[(line.first + k).to_u64()]
+                run = s.run
+                width += t.width(s.run, s.at, s.end)
+            }
+            let r = t.runs[run.to_u64()]
+            let (a, z) = (0.9f32, 0.22f32)
+            if r.font != NOWHERE {
+                a = t.fonts.fonts[r.font.to_u64()].ascent
+                z = t.fonts.fonts[r.font.to_u64()].descent
+            }
+            height = max(height, if b.height == .Auto { (a + z) * r.size } else if b.height == .Times { b.line_height * r.size } else { b.line_height })
+            up = max(up, a * r.size)
+            down = max(down, z * r.size)
+        }
+        widest = max(widest, width)
+        t.lines.push(Line { first: line.first, count: line.count, baseline: y + (height - (up + down)) / 2.0 + up, width })
+        y += height
+        // A line ended by a break closes a paragraph.
+        if !line.wrapped && i + 1 < count { y += b.paragraph }
+    }
+    t.laid.push(Lines { first: first.to_u32(), count: count.to_u32(), width: widest.ceil(), height: y })
+    (t.laid.len() - 1).to_u32()
+}

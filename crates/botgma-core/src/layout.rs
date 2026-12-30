@@ -1131,7 +1131,7 @@ pub fn run_style(p: &Props, base: Option<&RunStyle>, ctx: &Ctx, id: &str) -> Run
         family: p
             .get("font")
             .and_then(Value::as_str)
-            .map(str::to_string)
+            .map(text::family_name)
             .or(base.map(|b| b.family.clone()))
             .unwrap_or_else(|| text::DEFAULT_FONT.to_string()),
         size,

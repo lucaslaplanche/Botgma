@@ -1,0 +1,187 @@
+namespace engine
+
+// The `botgma` command: the MCP server, the hook of Claude Code, and what the user runs in a
+// terminal. The Rust command's `main.rs`.
+
+const HELP: str = r"Botgma — lightweight local Figma-like mockup tool for AI agents (MCP)
+
+Usage:
+  botgma mcp [--tools]       MCP server on stdio (the Botgma app shows the maquettes): two
+                             tools, search and execute, that run the agent's JavaScript;
+                             --tools: one tool per operation, for clients that write no code
+  botgma render <project> [--page <page>] [--id <node>] [--scale <n>] [-o <file.png|file.webp|file.svg|file.pdf>]
+  botgma open <folder>       Open a project folder (new or existing): its maquette is <folder>/botgma/
+  botgma workspace [path]    Show or set the folder where new projects go
+  botgma import <file.fig>   Import a Figma .fig file (Figma > File > Save local copy) or a Figma JSON
+  botgma figma-token         Save a Figma personal access token (read from stdin)
+  botgma import-figma <url> [--name <project name>] [--page <page name>]... [--refresh] [--detach] [--from-file <figma.json>]
+  botgma tokens <project> [--format tailwind|css|json]
+  botgma fig-dump <file.fig> [--schema]  Debug: a .fig file's decoded message as JSON (--schema: its schema)
+  botgma hook                Claude Code hook (reads its JSON on stdin). PostToolUse: after an
+                             edit of UI code, tells the agent which layers of the project's
+                             maquette to update. Stop: an agent about to stop while the user
+                             wrote new notes on its folder's maquette goes on to fix them
+  botgma hook install        Add the PostToolUse hook to ~/.claude/settings.json
+  botgma hook install --stop Add the Stop hook (only when the user wants it)
+  botgma --version
+
+Environment:
+  BOTGMA_WORKSPACE  folder for new projects (default: the one set with `botgma workspace`, else ~/Maquettes)
+  BOTGMA_DATA   machine state: history, Figma cache and token (default ~/.botgma)"
+
+/// Runs a command; one that fails says why on the standard error and stops with code 1.
+fn run_command(args: Vec<str>) needs { JsHost, std.os.Libc, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let name = if args.len() == 0 { "" } else { args[0].clone() }
+    // Runs after every file edit of the agent, in any folder: nothing is opened unless needed.
+    if name == "hook" && (args.len() < 2 || args[1] != "install") { return answer_hook()? }
+    match try command_text(name, args) {
+        .Ok(text) => if text != "" { std.sys.Stdio.write_out(std.bytes.of_str("$text\n"))? }
+        .Err(e) => {
+            std.sys.Stdio.eprintln(e.why)
+            std.os.exit(1)
+        }
+    }
+}
+
+/// What a command prints.
+fn command_text(name: str, args: Vec<str>) -> str needs { JsHost, std.os.Libc, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    let given = if args.len() > 1 { args[1].clone() } else { "" }
+    match name {
+        "--version" | "-V" => "botgma ${trimmed(resource_text(resources_dir(), "version")?)}"
+        "hook" => install_hook(std.sys.Env.var("HOME") ?? "", args.contains("--stop")) catch { Fail { why } => fail Fail { why: "error: $why" } }
+        "mcp" => {
+            let s = Server.open(machine_store(), resources_dir())?
+            serve_mcp(s, !args.contains("--tools")) catch { std.sys.IoError { kind, .. } => fail Fail { why: "error: ${io_text(kind)}" } }
+            ""
+        }
+        "fig-dump" => {
+            if given == "" { fail Fail { why: "usage: botgma fig-dump <file.fig> [--schema]" } }
+            let d = Doc.new()
+            let f = read_fig(given, mut d) catch { Fail { why } => fail Fail { why: "error: $why" } }
+            if args.contains("--schema") { return f.schema.describe(d) }
+            std.sys.Stdio.eprintln("version ${f.version}, ${f.images.len()} images")
+            std.text.from_utf8_lossy(d.compact(f.message))
+        }
+        "render" | "open" | "workspace" | "tokens" | "figma-token" | "import-figma" | "import" => {
+            let s = machine_store()
+            let text = try s.command_text(name, given, args)
+            s.close()
+            text?
+        }
+        _ => HELP
+    }
+}
+
+/// What a command on the machine's maquettes prints.
+fn Store.command_text(mut s: Store, name: str, given: str, args: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fail } {
+    if name == "render" && given == "" { fail Fail { why: "error: project required" } }
+    let usage = match name {
+        "open" => "open <folder>"
+        "tokens" => "tokens <project> [--format tailwind|css|json]"
+        "import-figma" => "import-figma <url> [--name <name>] [--page <page>]..."
+        "import" => "import <file.fig | figma.json> [--name <name>]"
+        _ => ""
+    }
+    if given == "" && usage != "" { fail Fail { why: "usage: botgma $usage" } }
+    let token = ""
+    if name == "figma-token" {
+        std.sys.Stdio.eprintln("Paste your Figma personal access token (scope file_content:read), then Enter:")
+        token = first_line()
+        if token == "" { fail Fail { why: "no token given" } }
+    }
+    try {
+        match name {
+            "render" => s.render_command(given, args)?
+            "open" => {
+                let i = s.open_folder(s.expanded(given))?
+                let id = s.open[i].id.clone()
+                "$id \"${s.open[i].p.name}\": ${s.project_dir(id)}"
+            }
+            "tokens" => {
+                let i = s.load(given)?
+                s.open[i].tokens_file(option(args, "--format") ?? "tailwind")?.1
+            }
+            "figma-token" => {
+                std.sys.Stdio.eprintln("saved to ${s.save_token(token)?}")
+                ""
+            }
+            "import-figma" => {
+                let st = s.open_studio()?
+                s.import_figma(mut st, given, s.import_options(args))?.text()
+            }
+            "import" => {
+                let st = s.open_studio()?
+                let r = s.import_file(mut st, s.expanded(given), option(args, "--name"))?
+                "${r.text()}\nfolder: ${s.project_dir(r.project)}"
+            }
+            _ => {
+                if given != "" { s.set_workspace(s.expanded(given))? }
+                s.workspace.clone()
+            }
+        }
+    } catch { Fail { why } => fail Fail { why: "error: $why" } }
+}
+
+/// The options of `import-figma`.
+fn Store.import_options(s: Store, args: Vec<str>) -> FigmaOptions needs { std.sys.Stdio } {
+    let out = FigmaOptions { name: .None, refresh: false, detach: false, from_file: .None, pages: [] }
+    let i: u64 = 2
+    while i < args.len() {
+        let value: Option<str> = if i + 1 < args.len() { .Some(args[i + 1].clone()) } else { .None }
+        match args[i].clone() {
+            "--name" => { out.name = value }
+            "--page" => if value is .Some(page) { out.pages.push(page) }
+            "--from-file" => { out.from_file = value }
+            "--refresh" => { out.refresh = true }
+            "--detach" => { out.detach = true }
+            other => std.sys.Stdio.eprintln("ignored argument '$other'")
+        }
+        i += if ["--name", "--page", "--from-file"].any({ o => o == args[i] }) { 2 } else { 1 }
+    }
+    out
+}
+
+/// What measures the texts of an import.
+fn Store.open_studio(s: Store) -> Studio needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    Studio.open(s.font_dirs(), std.path.join(resources_dir(), "lucide-icons.tsv"))?
+}
+
+/// The first line of the standard input.
+fn first_line() -> str needs { std.sys.Stdio } {
+    let input = std.bytes.Bytes.new()
+    while find(input, '\n') == input.len() { if (std.sys.Stdio.read_in(mut input) catch { std.sys.IoError => 0 }) == 0 { break } }
+    trimmed(std.text.from_utf8_lossy(input.view_range(0, find(input, '\n'))))
+}
+
+/// The value after option `name` (`--name value`).
+fn option(args: Vec<str>, name: str) -> Option<str> {
+    let at = args.find_index({ a => a == name }) ?? return .None
+    if at + 1 < args.len() { .Some(args[at + 1].clone()) } else { .None }
+}
+
+/// The Claude Code hook: its JSON input on the standard input, what it tells the agent on the
+/// standard output. It never fails the agent's edit: no answer when there is nothing to say.
+fn answer_hook() needs { std.os.Libc, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let e = hook_event(std.sys.Stdio.read_all_bytes(std.u64.MAX)?)
+    if e is .Nothing { return }
+    let s = machine_store()
+    let out = s.hook(e)
+    s.close()
+    std.sys.Stdio.write_out(out)?
+}
+
+/// The maquettes of this machine.
+fn machine_store() -> Store needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    Store.open(data_dir(home), home)
+}
+
+/// The folder of the texts and icons that come with the program: BOTGMA_RESOURCES, the one of the
+/// app the program is in, or `resources` beside it.
+pub fn resources_dir() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if std.sys.Env.var("BOTGMA_RESOURCES") is .Some(folder) { return folder }
+    let own = std.sys.Process.self_path() catch { std.sys.IoError => return "resources" }
+    let beside = folder_of(resolved(own) ?? own)
+    let of_app = std.path.join(folder_of(beside), "Resources/engine")
+    if is_dir(of_app) { of_app } else { std.path.join(beside, "resources") }
+}

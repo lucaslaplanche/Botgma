@@ -1,0 +1,331 @@
+namespace engine
+
+// JSON layers to the nodes the layout works on: instances expanded, text styles merged,
+// variables replaced for the modes in effect at each node. The first half of the Rust engine's
+// `layout.rs`.
+
+@derive(Copy, Eq)
+enum Ty { Page, Frame, Group, Rect, Ellipse, Text, Image, Icon, Svg, Path, Line, Polygon, Star, Boolean }
+
+fn Ty.name(ty: Ty) -> str {
+    match ty {
+        .Page => "page"
+        .Frame => "frame"
+        .Group => "group"
+        .Rect => "rect"
+        .Ellipse => "ellipse"
+        .Text => "text"
+        .Image => "image"
+        .Icon => "icon"
+        .Svg => "svg"
+        .Path => "path"
+        .Line => "line"
+        .Polygon => "polygon"
+        .Star => "star"
+        .Boolean => "boolean"
+    }
+}
+
+/// Auto-layout of a node; `Free`: children at fixed positions.
+@derive(Copy, Eq)
+enum Flow { Free, Row, Column, Grid }
+
+/// No node, no box, no text: an unset place in a list.
+const NOWHERE: u32 = 0xFFFFFFFF
+
+/// A resolved layer. `p` holds its properties; those the layout reads at every pass are read
+/// once, here. Its children are `count` places of [[Tree.kids]] from `first` on.
+@derive(Copy)
+struct Node {
+    id: V
+    p: V
+    ty: Ty
+    flow: Flow
+    visible: bool
+    absolute: bool
+    w: Dim
+    h: Dim
+    min_w: Option<f32>
+    max_w: Option<f32>
+    min_h: Option<f32>
+    max_h: Option<f32>
+    first: u32
+    count: u32
+}
+
+struct Tree { nodes: Vec<Node>, kids: Vec<u32>, open: Vec<u32> }
+
+fn Tree.new() -> Tree { Tree { nodes: [], kids: [], open: [] } }
+
+/// What the layers of one page are built with.
+struct Builder {
+    vars: Vars
+    lib: Library
+    /// The text styles of the maquette, and as they apply on the page ([[page_styles]]).
+    texts: V
+    styles: Vec<V>
+    /// The text styles whose problems are known.
+    checked: Vec<u32>
+    nesting: Nesting
+    tree: Tree
+    warnings: Warnings
+}
+
+fn parse_ty(s: [u8]) -> Option<Ty> {
+    if eq(s, "frame") || eq(s, "component") || eq(s, "board") || eq(s, "artboard") || eq(s, "section") { return .Some(Ty.Frame) }
+    if eq(s, "group") { return .Some(Ty.Group) }
+    if eq(s, "ellipse") || eq(s, "circle") { return .Some(Ty.Ellipse) }
+    if eq(s, "text") { return .Some(Ty.Text) }
+    if eq(s, "image") || eq(s, "img") { return .Some(Ty.Image) }
+    if eq(s, "icon") { return .Some(Ty.Icon) }
+    if eq(s, "svg") { return .Some(Ty.Svg) }
+    if eq(s, "path") || eq(s, "vector") { return .Some(Ty.Path) }
+    if eq(s, "line") || eq(s, "arrow") { return .Some(Ty.Line) }
+    if eq(s, "polygon") || eq(s, "triangle") { return .Some(Ty.Polygon) }
+    if eq(s, "star") { return .Some(Ty.Star) }
+    if eq(s, "boolean") || eq(s, "bool") { return .Some(Ty.Boolean) }
+    if eq(s, "rect") || eq(s, "rectangle") { return .Some(Ty.Rect) }
+    .None
+}
+
+/// The type of a layer that does not say it, from its keys; none for an instance.
+fn infer_ty(d: Doc, o: V) -> Option<Ty> {
+    let best: u32 = 99
+    for i in o.a..o.a + o.len() {
+        let rank: u32 = match d.entries[i].key {
+            K_OF => 0
+            K_TEXT | K_SPANS => 1
+            K_ICON => 2
+            K_SRC => 3
+            K_SVG => 4
+            K_D => 5
+            K_X2 | K_Y2 => 6
+            K_CHILDREN | K_LAYOUT => 7
+            _ => 99
+        }
+        if rank < best { best = rank }
+    }
+    match best {
+        0 => .None
+        1 => .Some(Ty.Text)
+        2 => .Some(Ty.Icon)
+        3 => .Some(Ty.Image)
+        4 => .Some(Ty.Svg)
+        5 => .Some(Ty.Path)
+        6 => .Some(Ty.Line)
+        7 => .Some(Ty.Frame)
+        _ => .Some(Ty.Rect)
+    }
+}
+
+/// The text styles of a maquette as they apply on a page of `device`, by the number of their
+/// name: the `default` style, then theirs, each with the overrides of the devices up to that one
+/// (mobile first, as CSS media queries).
+fn page_styles(mut d: Doc, styles: V, device: V) -> Vec<V> {
+    let rank = device_rank(d.str(device)) ?? 0
+    let base = d.device_style(V.none(), d.get(styles, K_DEFAULT), rank)
+    let out = Vec.filled(d.keys.len(), base)
+    if styles.tag == OBJ {
+        for i in styles.a..styles.a + styles.len() {
+            let e = d.entries[i]
+            out[e.key.to_u64()] = d.device_style(base, e.v, rank)
+        }
+    }
+    out
+}
+
+/// `under` with text style `style` over it, as it applies up to device `rank`.
+fn Doc.device_style(mut d: Doc, under: V, style: V, rank: u64) -> V {
+    if style.tag != OBJ { return under }
+    let out = d.merged(under, d.with(d.with(style, K_TABLET, V.none()), K_DESKTOP, V.none()))
+    if rank >= 2 { out = d.merged(out, d.get(style, K_TABLET)) }
+    if rank >= 3 { out = d.merged(out, d.get(style, K_DESKTOP)) }
+    if out.tag == OBJ { out } else { under }
+}
+
+/// Builds layer `v` and those under it; false when it is not drawn.
+fn Builder.layer(mut b: Builder, mut d: Doc, v: V, modes: u64) -> bool {
+    if v.tag != OBJ { return false }
+    let named = d.get(v, K_TYPE)
+    let inferred = infer_ty(d, v)
+    if if named.tag == STR { d.is(named, "instance") } else { inferred is .None } { return b.instance(mut d, v, modes) }
+
+    // A main component shows its props' default values (its layers hold "{prop}" placeholders).
+    let component = d.get(v, K_COMPONENT)
+    let defaults = d.get(v, K_PROPS)
+    if component.tag == STR && defaults.tag == OBJ {
+        // Its own instances inside it are a cycle too.
+        if !b.nesting.enter(d, component, d.get(v, K_ID), mut b.warnings) { return false }
+        let filled = d.fill(d.with(v, K_PROPS, V.none()), defaults, V.none(), false)
+        let drawn = b.layer(mut d, filled, modes)
+        b.nesting.leave()
+        return drawn
+    }
+
+    let id = d.id_of(v)
+    let read = if named.tag == STR { parse_ty(d.str(named)) } else { inferred }
+    if read is .None { b.warnings.of(d, id, "unknown type ${quoted(d.str(named))}, drawn as rect") }
+    let ty = read ?? .Rect
+    let own = if named.tag == STR { b.typed(mut d, v, named) } else { v }
+    let set = b.vars.with_modes(d, modes, d.get(v, K_MODES))
+    if ty == .Text {
+        let style = d.get(own, K_TEXT_STYLE)
+        let key = if style.tag == STR { d.key_ids.lookup_bytes(d.str(style)) ?? K_DEFAULT } else { K_DEFAULT }
+        if style.tag == STR && !d.get_named(b.texts, d.str(style)).is_some() { b.warnings.of(d, id, "unknown textStyle ${quoted(d.str(style))}") }
+        b.check_style(d, K_DEFAULT)
+        b.check_style(d, key)
+        // Named by a style the maquette lacks: the default one.
+        let at = if key.to_u64() < b.styles.len() { key } else { K_DEFAULT }
+        own = d.merged(b.styles[at.to_u64()], own)
+    }
+    let p = b.resolved(mut d, own, set, id)
+    let from = b.tree.open.len()
+    let children = d.get(v, K_CHILDREN)
+    for i in 0..d.count(children) { let _ = b.layer(mut d, d.at(children, i), set) }
+    b.tree.close(d, id, ty, p, r#from)
+    true
+}
+
+fn Builder.instance(mut b: Builder, mut d: Doc, v: V, modes: u64) -> bool {
+    let of = d.get(v, K_OF)
+    let id = d.id_of(v)
+    if !b.nesting.enter(d, b.lib.component_of(d, of), id, mut b.warnings) { return false }
+    let root = b.lib.expand(mut d, v, id, mut b.warnings)
+    if root.is_some() {
+        let drawn = b.layer(mut d, root, modes)
+        b.nesting.leave()
+        return drawn
+    }
+    b.nesting.leave()
+    // No such component: a box that shows it.
+    b.warnings.of(d, id, "component ${quoted(d.str(of))} not found")
+    let base = d.open_entries.len()
+    for key in [K_X, K_Y, K_W, K_H, K_NAME] {
+        let has = d.get(v, key)
+        if has.is_some() { d.open_entry(base, key, has) }
+    }
+    let fill = d.new_str(b"#ff00ff22")
+    d.open_entry(base, K_FILL, fill)
+    let stroke = d.new_str(b"1 dashed #ff00ff")
+    d.open_entry(base, K_STROKE, stroke)
+    let p = d.close_object(base)
+    b.tree.close(d, id, .Rect, p, b.tree.open.len())
+    true
+}
+
+fn Doc.id_of(mut d: Doc, v: V) -> V {
+    let id = d.get(v, K_ID)
+    if id.tag == STR { id } else { d.new_str(b"?") }
+}
+
+/// `v` with what its type `named` says besides the kind of layer.
+fn Builder.typed(b: Builder, mut d: Doc, v: V, named: V) -> V {
+    if d.is(named, "triangle") && !d.get(v, K_SIDES).is_some() { return d.with(v, K_SIDES, V.int(3)) }
+    if d.is(named, "arrow") && !d.get(v, K_ARROW).is_some() { return d.with(v, K_ARROW, d.new_str(b"end")) }
+    if d.is(named, "section") {
+        // Sections group screens on the canvas: no background, the viewer shows their title.
+        let out = v
+        for key in [K_FILL, K_STROKE, K_SHADOW] { if d.get(out, key).is_some() { out = d.with(out, key, V.none()) } }
+        return if d.get(out, K_CLIP).is_some() { out } else { d.with(out, K_CLIP, V.bool(false)) }
+    }
+    v
+}
+
+/// Says what is wrong in the text style named `key`, once.
+fn Builder.check_style(mut b: Builder, d: Doc, key: u32) {
+    let style = d.get(b.texts, key)
+    if !style.is_some() || b.checked.contains(key) { return }
+    b.checked.push(key)
+    for why in text_style_warnings(d, d.key_text(key), style) { b.warnings.add(why.clone()) }
+}
+
+/// The properties of layer `own`, whose id is `id`, with their variables replaced; its children
+/// are built apart.
+fn Builder.resolved(mut b: Builder, mut d: Doc, own: V, modes: u64, id: V) -> V {
+    let base = d.open_entries.len()
+    let changed = false
+    for i in own.a..own.a + own.len() {
+        let e = d.entries[i]
+        if e.key < NAME_KEYS {
+            d.open_entries.push(e)
+        } else if e.key == K_CHILDREN {
+            changed = true
+        } else {
+            if e.key != K_TEXT && e.key != K_SPANS { for name in b.vars.unknown_refs(mut d, e.v) {
+                b.warnings.of(d, id, "unknown variable '$$$name' in ${d.key_text(e.key)}")
+            } }
+            let new = b.vars.apply(mut d, e.v, modes)
+            changed = changed || !new.same(e.v)
+            d.open_entries.push(Entry { key: e.key, v: new })
+        }
+    }
+    if changed { return d.close_object(base) }
+    d.open_entries.truncate(base)
+    own
+}
+
+/// Adds a node whose children are those left open since `from`, and leaves it open in turn.
+fn Tree.close(mut t: Tree, d: Doc, id: V, ty: Ty, p: V, r#from: u64) {
+    let n = Node {
+        id, p, ty, flow: .Free, visible: true, absolute: false
+        w: Dim { kind: .Unset, n: 0.0 }, h: Dim { kind: .Unset, n: 0.0 }
+        min_w: .None, max_w: .None, min_h: .None, max_h: .None
+        first: t.kids.len().to_u32(), count: (t.open.len() - r#from).to_u32()
+    }
+    let laid_out = V.none()
+    let (columns, x2) = (false, false)
+    let size = V.none()
+    for i in p.a..p.a + p.len() {
+        let e = d.entries[i]
+        match e.key {
+            K_VISIBLE => n.visible = e.v.tag != FALSE
+            K_ABSOLUTE => n.absolute = e.v.is_true()
+            K_LAYOUT => laid_out = e.v
+            K_COLUMNS => columns = true
+            K_X2 => x2 = true
+            K_SIZE => size = e.v
+            K_W => n.w = parse_dim(d, e.v)
+            K_H => n.h = parse_dim(d, e.v)
+            K_MIN_W => n.min_w = as_num(d, e.v)
+            K_MAX_W => n.max_w = as_num(d, e.v)
+            K_MIN_H => n.min_h = as_num(d, e.v)
+            K_MAX_H => n.max_h = as_num(d, e.v)
+            _ => ()
+        }
+    }
+    // A frame with `columns` and no `layout` is a grid.
+    if laid_out.tag == STR { n.flow = parse_flow(d.str(laid_out)) } else if columns && ty == .Frame { n.flow = .Grid }
+    if n.w.kind == .Unset { n.w = default_dim(ty, as_num(d, size), !x2) }
+    if n.h.kind == .Unset { n.h = default_dim(ty, as_num(d, size), false) }
+    for i in r#from..t.open.len() {
+        let k = t.open[i]
+        t.kids.push(k)
+    }
+    t.open.truncate(r#from)
+    t.open.push(t.nodes.len().to_u32())
+    t.nodes.push(n)
+}
+
+fn parse_flow(s: [u8]) -> Flow {
+    if eq(s, "row") || eq(s, "horizontal") || eq(s, "h") || eq(s, "x") { return .Row }
+    if eq(s, "column") || eq(s, "col") || eq(s, "vertical") || eq(s, "v") || eq(s, "y") { return .Column }
+    if eq(s, "grid") { .Grid } else { .Free }
+}
+
+/// The size of a side its layer does not set: an icon its `size` (24), a shape 100, a `long`
+/// side of a line 100; anything else hugs its content.
+fn default_dim(ty: Ty, size: Option<f32>, long: bool) -> Dim {
+    match ty {
+        .Icon => Dim { kind: .Fixed, n: size ?? 24.0 }
+        .Rect | .Ellipse | .Polygon | .Star => Dim { kind: .Fixed, n: 100.0 }
+        .Line if long => Dim { kind: .Fixed, n: 100.0 }
+        _ => Dim { kind: .Hug, n: 0.0 }
+    }
+}
+
+/// The tree of a page: its layers, under a root node that is the last one.
+fn Builder.page(mut b: Builder, mut d: Doc, layers: V, modes: u64) -> u32 {
+    for i in 0..d.count(layers) { let _ = b.layer(mut d, d.at(layers, i), modes) }
+    b.tree.close(d, V.none(), .Page, V.none(), 0)
+    (b.tree.nodes.len() - 1).to_u32()
+}

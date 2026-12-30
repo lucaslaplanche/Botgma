@@ -1,0 +1,139 @@
+namespace engine
+
+// What a layer keeps: clips and masks, as `resvg` cuts them.
+
+/// `v / 255`, as `tiny-skia` rounds it.
+@inline(always)
+fn part_of(v: u32) -> u32 { (v + 255) >> 8 }
+
+/// Keeps of a layer what is inside a clip; `m`: from what is clipped to the pixels.
+fn Painter.clip_layer(mut b: Painter, p: Painting, clip: u32, m: Matrix, mut layer: Pixels) {
+    let c = p.clips[clip.to_u64()]
+    let out = b.cut_out(p, c, m, layer.w, layer.h)
+    if c.clip != NOWHERE { b.clip_layer(p, c.clip, m, mut layer) }
+    layer.take_out(out)
+}
+
+/// What is outside a clip, but for the clip it has itself: 255 where nothing is kept.
+fn Painter.cut_out(mut b: Painter, p: Painting, c: ClipShape, m: Matrix, w: u64, h: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(w * h, 255)
+    b.cut_items(p, c.first, m.after(c.m), false, w, h, mut out)
+    out
+}
+
+/// Draws the shapes of a clip: filled in `out`, or taken out of it.
+fn Painter.cut_items(mut b: Painter, p: Painting, first: u32, m: Matrix, filled: bool, w: u64, h: u64, mut out: Vec<u8>) {
+    let i = first
+    while i != NOWHERE {
+        let item = p.items[i.to_u64()]
+        i = item.next
+        match item.kind {
+            .Picture => {}
+            .Path => {
+                let .Some(fill) = item.fill else { continue }
+                if !b.track.load(p, item.path) { continue }
+                m.move_all(mut b.track.points)
+                b.cut_track(fill.evenodd, item.smooth, filled, w, h, mut out)
+            }
+            _ => {
+                let m = m.after(item.m)
+                if item.clip == NOWHERE {
+                    b.cut_items(p, item.first, m, filled, w, h, mut out)
+                    continue
+                }
+                let part: Vec<u8> = Vec.filled(w * h, 0)
+                b.cut_items(p, item.first, m, true, w, h, mut part)
+                b.clip_part(p, item.clip, m, w, h, mut part)
+                // Each keeps what the other does not have.
+                for j in 0..part.len() {
+                    let (s, d) = (part[j].to_f32() * PART, out[j].to_f32() * PART)
+                    if s != 0.0 { out[j] = ((s * (1.0 - d) + d * (1.0 - s)) * 255.0 + ROUNDING - ROUNDING).to_u8() }
+                }
+            }
+        }
+    }
+}
+
+fn Painter.clip_part(mut b: Painter, p: Painting, clip: u32, m: Matrix, w: u64, h: u64, mut part: Vec<u8>) {
+    let c = p.clips[clip.to_u64()]
+    let out = b.cut_out(p, c, m, w, h)
+    if c.clip != NOWHERE { b.clip_part(p, c.clip, m, w, h, mut part) }
+    for i in 0..part.len() { part[i] = part_of(part[i].to_u32() * (255 - out[i].to_u32())).to_u8() }
+}
+
+/// Draws [[Painter.track]] as [[Painter.cut_items]] does.
+fn Painter.cut_track(mut b: Painter, evenodd: bool, smooth: bool, filled: bool, w: u64, h: u64, mut out: Vec<u8>) {
+    if !b.track.is_drawable() { return }
+    b.scan.fill(mut b.track, evenodd, smooth, b.place)
+    let whole: u8 = if filled { 255 } else { 0 }
+    while b.scan.lines(mut b.track) {
+        for s in b.scan.strips {
+            let at = s.y.to_u64() * w + s.x.to_u64()
+            for i in at..at + s.n.to_u64() {
+                out[i] = if s.cover == 255 { whole } else { part_of(out[i].to_u32() * (255 - s.cover) + whole.to_u32() * s.cover).to_u8() }
+            }
+        }
+    }
+}
+
+/// Takes out of a layer what is in `out`.
+fn Pixels.take_out(mut p: Pixels, out: [u8]) {
+    let i: u64 = 0
+    while i + 8 <= out.len {
+        let eight = std.bytes.load_u64_le(out, i)
+        if eight == std.u64.MAX {
+            std.simd.u32x8.splat(0).store(mut p.rgba, i * 4)
+        } else if eight != 0 {
+            for j in i..i + 8 { p.cut_pixel(j, out[j]) }
+        }
+        i += 8
+    }
+    while i < out.len {
+        p.cut_pixel(i, out[i])
+        i += 1
+    }
+}
+
+@inline
+fn Pixels.cut_pixel(mut p: Pixels, i: u64, out: u8) {
+    let kept = scale_pixel(std.bytes.load_u32_le(p.rgba, i * 4), 255 - out.to_u32())
+    std.bytes.store_u32_le_slice(mut p.rgba, i * 4, kept)
+}
+
+/// Shows a layer through a mask; `m`: from what is masked to the pixels.
+fn Painter.veil_layer(mut b: Painter, p: Painting, mask: u32, m: Matrix, mut layer: Pixels) {
+    let v = p.masks[mask.to_u64()]
+    if v.first == NOWHERE {
+        layer = Pixels.new(layer.w, layer.h)
+        return
+    }
+    let veil = Pixels.new(layer.w, layer.h)
+    b.items(p, v.first, m, mut veil)
+    let out: Vec<u8> = Vec.filled(layer.w * layer.h, 255)
+    b.track.rect(v.box[0], v.box[1], v.box[2], v.box[3])
+    m.move_all(mut b.track.points)
+    b.cut_track(false, true, false, layer.w, layer.h, mut out)
+    veil.take_out(out)
+    if v.mask != NOWHERE { b.veil_layer(p, v.mask, m, mut layer) }
+    let i: u64 = 0
+    while i < layer.rgba.len() {
+        let c = std.bytes.load_u32_le(veil.rgba, i)
+        let k = if v.alpha { c >> 24 } else { brightness(c) }
+        if k != 255 {
+            let kept = scale_pixel(std.bytes.load_u32_le(layer.rgba, i), k)
+            std.bytes.store_u32_le_slice(mut layer.rgba, i, kept)
+        }
+        i += 4
+    }
+}
+
+/// The brightness of a color, times its alpha.
+@inline
+fn brightness(c: u32) -> u32 {
+    if c == 0 { return 0 }
+    let v = channels_of(c) / all4(255.0)
+    let a = v.lane(3)
+    if a != 0.0 { v = v / all4(a) }
+    let light = v.lane(0) * 0.2126 + v.lane(1) * 0.7152 + v.lane(2) * 0.0722
+    clamp(light * a * 255.0, 0.0, 255.0).ceil().to_u32()
+}

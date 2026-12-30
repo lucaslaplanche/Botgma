@@ -1,0 +1,307 @@
+namespace engine
+
+// A screen drawn on several device pages (same name on Mobile, Tablet, Desktop) as one
+// mobile-first markup: each version is built, their layers are matched by name, and a class that
+// changes on a larger device gets that device's breakpoint (`md:` tablet, `lg:` desktop), with the
+// reset of its CSS property when it goes away (`md:p-0`). Layers of only some versions show only
+// there (`hidden md:flex`). The last part of the Rust engine's `codegen.rs`.
+
+/// One device version of a screen. `empty`: no layer yet, a placeholder left out of the merge.
+struct DeviceVersion { device: str, id: str, w: f64, h: f64, empty: bool }
+
+fn DeviceVersion.described(v: DeviceVersion) -> str {
+    let size = if v.h > 0.0 { "${short(v.w)}×${short(v.h)}" } else { "${short(v.w)} wide" }
+    "${v.device} ${v.id} ($size)"
+}
+
+/// A screen, at the top of a device page or in one of its sections, and the same screen on the
+/// other device pages.
+struct DeviceScreen { name: str, me: DeviceVersion, others: Vec<DeviceVersion> }
+
+/// The name of a device page of this kind, none for any other page.
+fn device_label(kind: str) -> Option<str> {
+    for r in roles() { if r.kind == kind && r.w > 0.0 { return .Some(r.name.clone()) } }
+    .None
+}
+
+fn sort_by_device(mut list: Vec<DeviceVersion>) {
+    list.sort_by { (a: DeviceVersion, b: DeviceVersion) -> Ordering => rank(device_rank(a.device)).cmp(rank(device_rank(b.device))) }
+}
+
+/// The versions to merge, smallest device first: this one and the first of each other device that
+/// has layers. An empty version is left out, even the one asked for.
+fn DeviceScreen.merged(s: DeviceScreen) -> Vec<DeviceVersion> {
+    let out: Vec<DeviceVersion> = []
+    if !s.me.empty || !s.others.any({ o => !o.empty }) { out.push(s.me.clone()) }
+    for o in s.others { if !o.empty && !out.any({ v => v.device == o.device }) { out.push(o.clone()) } }
+    sort_by_device(mut out)
+    out
+}
+
+fn Doc.version_of(d: Doc, pg: Sheet, s: V) -> DeviceVersion {
+    // A screen without its own width has its device page's.
+    let w = d.number(s, K_W) ?? if pg.device.is_some() { d.at(pg.device, 0).f64() } else { 0.0 }
+    DeviceVersion { device: d.text_of(pg.kind), id: d.word(s, K_ID), w, h: d.number(s, K_H) ?? 0.0, empty: d.count(d.get(s, K_CHILDREN)) == 0 }
+}
+
+/// What layer `id` of page `at` is as a screen, none when it is not one.
+fn Project.screen_info(p: Project, d: Doc, at: u64, id: str) -> Option<DeviceScreen> {
+    let pg = p.pages[at].clone()
+    if device_label(d.text_of(pg.kind)) is .None { return .None }
+    for me in d.screens(pg) {
+        if !d.is(d.get(me, K_ID), id) { continue }
+        let name = named_or(d, me, "Screen")
+        let others: Vec<DeviceVersion> = []
+        for other in p.pages {
+            if other.id == pg.id || device_label(d.text_of(other.kind)) is .None { continue }
+            for s in d.screens(other) {
+                let its = d.get(s, K_NAME)
+                if its.tag == STR && eq_fold(d.str(its), name) { others.push(d.version_of(other, s)) }
+            }
+        }
+        sort_by_device(mut others)
+        return .Some(DeviceScreen { name, me: d.version_of(pg, me), others })
+    }
+    .None
+}
+
+fn described_all(versions: Vec<DeviceVersion>) -> str {
+    let list: Vec<str> = []
+    for v in versions { list.push(v.described()) }
+    std.text.join(list, ", ")
+}
+
+/// What the header says of the device versions of a screen.
+fn Gen.device_lines(g: Gen, mut d: Doc, s: DeviceScreen, id: str, merged: Vec<DeviceVersion>, mut lines: Vec<str>) {
+    if merged.len() == 1 && merged[0].id != id {
+        let label = device_label(s.me.device) ?? s.me.device.clone()
+        lines.push("$label version $id has no layers yet: this is the code of ${merged[0].described()}.")
+    } else if merged.len() > 1 {
+        let points: Vec<str> = []
+        for i in 1..merged.len() {
+            let point = g.prefix(i)
+            let width = d.size_in(g.vars.resolve(mut d, "breakpoint.$point", 0))
+            let at = if width is .Some(w) { " ≥ ${short(w)}px" } else { "" }
+            points.push("$point: = ${merged[i].device}$at")
+        }
+        lines.push("Responsive: one mobile-first markup of ${described_all(merged)} — no prefix = ${merged[0].device}, ${std.text.join(points, ", ")}. Layers of only some versions are hidden elsewhere. `responsive: false` gives one version.")
+        let extra: Vec<str> = []
+        for o in s.others {
+            if merged.any({ m => m.id == o.id }) { continue }
+            extra.push("${o.described()} (${if o.empty { "empty" } else { "same name on the same device" }})")
+        }
+        if extra.len() > 0 { lines.push("Left out of the merge: ${std.text.join(extra, ", ")}.") }
+    } else if s.others.len() == 0 {
+        lines.push("Screen \"${s.name}\": no other device version (same name on Mobile / Tablet / Desktop).")
+    } else if !s.others.any({ o => !o.empty }) {
+        lines.push("Other device versions have no layers yet: ${described_all(s.others)}.")
+    } else {
+        lines.push("Also designed for: ${described_all(s.others)} — `code` without `responsive: false` merges them mobile first.")
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The merge
+
+/// The versions of an item, none where a version lacks it.
+struct Slots { of: Vec<Option<u64>> }
+
+fn Slots.first(s: Slots) -> Option<u64> {
+    for i in 0..s.of.len() { if s.of[i] is .Some(_) { return .Some(i) } }
+    .None
+}
+
+fn Gen.merged_versions(mut g: Gen, mut st: Studio, mut d: Doc, versions: Vec<DeviceVersion>) -> Option<u64> needs { std.sys.Fs } {
+    let slots = Slots { of: [] }
+    for v in versions { g.devices.push(v.device.clone()) }
+    for v in versions {
+        g.device = d.new_str(v.device)
+        slots.of.push(g.build(mut st, mut d, g.p.find(d, v.id), Within { parent: .None, screen: true }))
+    }
+    for v in versions { let _ = g.sources.remove(v.id) }
+    g.merge(slots, Vec.filled(versions.len(), true))
+}
+
+/// Breakpoint prefix of merged version `i`: none for the base, `md` for a tablet, `lg` for a
+/// desktop.
+fn Gen.prefix(g: Gen, i: u64) -> str {
+    let place = device_rank(g.devices[i]) ?? 0
+    if i == 0 || place == 0 { "" } else { BREAKPOINTS[place - 1].clone() }
+}
+
+/// One item from its versions, mobile first. `scope`: the versions where its parent exists
+/// (elsewhere its own visibility does not matter).
+fn Gen.merge(mut g: Gen, slots: Slots, scope: Vec<bool>) -> Option<u64> {
+    let first = slots.first() ?? return .None
+    let base = g.items[slots.of[first] ?? 0].clone()
+    let there: Vec<Option<Element>> = []
+    for i in 0..slots.of.len() {
+        let at = slots.of[i] ?? {
+            there.push(.None)
+            continue
+        }
+        let e = g.items[at].clone()
+        if base.body == .Raw {
+            if e.body == .Raw && e.text != base.text { g.merge_notes.push("vector ${base.label} differs on ${g.devices[i]}") }
+            // Shown only on the versions that have it, as an element without classes (an svg is
+            // a block).
+            there.push(.Some(Element.new("", "", "svg", "block", .Void)))
+        } else {
+            there.push(if e.body == .Raw { .None } else { .Some(e) })
+        }
+    }
+    let out = base.clone()
+    if base.body == .Raw {
+        let (classes, wider) = g.merge_classes(there, first, base.label, scope)
+        out.responsive = classes.written("")
+        out.responsive.append_move(wider)
+    } else {
+        let (classes, wider) = g.merge_classes(there, first, base.label, scope)
+        out.classes = classes
+        out.responsive = wider
+        for i in first + 1..there.len() { if there[i] is .Some(e) { g.note_differences(base, e, g.devices[first], g.devices[i]) } }
+        g.merge_kids(there, first, mut out)
+    }
+    g.items.push(out)
+    .Some(g.items.len() - 1)
+}
+
+/// Says what version `e` of an element has that the merge leaves out, keeping `t`.
+fn Gen.note_differences(mut g: Gen, t: Element, e: Element, base: str, device: str) {
+    if e.tag != t.tag { g.merge_notes.push("${t.label} is <${e.tag}> on $device, kept <${t.tag}>") }
+    let differ: Vec<str> = []
+    for a in e.attrs {
+        if t.attrs.any({ b => b.name == a.name && b.is_expr == a.is_expr && b.text == a.text }) { continue }
+        differ.push(if a.is_expr { "${a.name}={${a.text}}" } else { "${a.name}=\"${a.text}\"" })
+    }
+    if differ.len() > 0 {
+        let is_component = e.body == .Void && e.tag != "" && e.tag.byte(0) >= 'A' && e.tag.byte(0) <= 'Z'
+        g.merge_notes.push("${if is_component { "props" } else { "attributes" }} of ${t.label} on $device: ${std.text.join(differ, " ")}")
+    }
+    if t.body == .Inline && e.body == .Inline && t.text != e.text {
+        g.merge_notes.push("text of ${t.label} on $device: \"${beginning(e.text)}\" ($base: \"${beginning(t.text)}\")")
+    }
+}
+
+/// The first 80 characters of a text.
+fn beginning(s: str) -> str {
+    let i: u64 = 0
+    for _ in 0..80 { if i < s.len() { i += char_len(s.byte(i)) } }
+    s[0..i].clone()
+}
+
+fn Gen.merge_kids(mut g: Gen, there: Vec<Option<Element>>, first: u64, mut out: Element) {
+    if !there.any({ e => e is .Some(x) && x.body == .Kids }) { return }
+    if out.body != .Kids && out.body != .Empty {
+        g.merge_notes.push("${out.label} has children on a larger device, not on ${g.devices[first]}")
+        return
+    }
+    let present: Vec<bool> = []
+    for e in there { present.push(e is .Some(_)) }
+    out.kids = []
+    for row in g.merge_rows(there, first, out.label) { if g.merge(row, present) is .Some(at) { out.kids.push(at) } }
+    out.body = if out.kids.len() == 0 { .Empty } else { .Kids }
+}
+
+/// The children of the versions of an element, matched by name and kind (the n-th of a repeated
+/// name with the n-th), in the base order; a child of only some versions comes after the one
+/// before it.
+fn Gen.merge_rows(mut g: Gen, there: Vec<Option<Element>>, first: u64, label: str) -> Vec<Slots> {
+    let keys: Vec<str> = []
+    let rows: Vec<Slots> = []
+    for i in 0..there.len() {
+        let kids: Vec<u64> = if there[i] is .Some(e) { e.kids.clone() } else { [] }
+        let seen = Map.new<str, u64>()
+        let next: u64 = 0
+        let reordered = false
+        for k in kids {
+            let key = g.items[k].key.clone()
+            let nth = seen.lookup(key) ?? 0
+            seen.insert(key.clone(), nth + 1)
+            let at = nth_place(keys, key, nth)
+            if at < rows.len() && rows[at].of[i] is .None {
+                rows[at].of[i] = .Some(k)
+                if at + 1 < next { reordered = true }
+                next = std.num.max(next, at + 1)
+                continue
+            }
+            let row = Slots { of: Vec.filled(there.len(), Option<u64>.None) }
+            row.of[i] = .Some(k)
+            // `next` is at most the number of rows: neither can fail.
+            let _ = keys.insert(next, key) catch { std.NotFound => () }
+            let _ = rows.insert(next, row) catch { std.NotFound => () }
+            next += 1
+        }
+        if reordered { g.merge_notes.push("children of $label are in another order on ${g.devices[i]}: kept the ${g.devices[first]} order (use order-* classes)") }
+    }
+    rows
+}
+
+/// Where the n-th `key` is in `keys`, their number when it is not there.
+fn nth_place(keys: Vec<str>, key: str, n: u64) -> u64 {
+    let left = n
+    for i in 0..keys.len() {
+        if keys[i] != key { continue }
+        if left == 0 { return i }
+        left -= 1
+    }
+    keys.len()
+}
+
+/// The classes of the smallest version that has the element, and the prefixed classes of the
+/// larger ones: a group that changes gets the new class, one that goes away its reset; versions
+/// without the element hide it.
+fn Gen.merge_classes(mut g: Gen, there: Vec<Option<Element>>, first: u64, label: str, scope: Vec<bool>) -> (Classes, Vec<str>) {
+    let groups: Vec<str> = ["display"]
+    for e in there { if e is .Some(x) { for c in x.classes.list { if !groups.contains(c.group) { groups.push(c.group.clone()) } } } }
+    let base = if there[first] is .Some(t) { t.classes.clone() } else { Classes { list: [] } }
+    // The classes in effect at each version, from the base on.
+    let now = base.clone()
+    if scope[0] && there[0] is .None {
+        // Hidden until the first version that has it.
+        now.add("display", "hidden")
+        base.remove("display")
+        let list: Vec<Cls> = [Cls { group: "display", value: "hidden" }]
+        list.append_move(base.list.clone())
+        base = Classes { list }
+    }
+    let wider: Vec<str> = []
+    for i in 1..there.len() {
+        if !scope[i] { continue }
+        let changed = Classes { list: [] }
+        if there[i] is .Some(e) {
+            for group in groups { g.change(e, group, label, i, mut now, mut changed) }
+        } else if !same_css(now.get("display"), .Some("hidden")) {
+            now.add("display", "hidden")
+            changed.add("display", "hidden")
+        }
+        wider.append_move(changed.written(g.prefix(i)))
+    }
+    (base, wider)
+}
+
+/// Adds to `changed` what gives `group` its class on version `i`, `e`, after those of `now`.
+fn Gen.change(mut g: Gen, e: Element, group: str, label: str, i: u64, mut now: Classes, mut changed: Classes) {
+    let new = e.classes.get(group)
+    let old = now.get(group)
+    if same_css(new, old) { return }
+    if new is .Some(v) {
+        now.add(group, v)
+        changed.add(group, v)
+        return
+    }
+    now.remove(group)
+    if e.reset_of(group) is .Some(r) {
+        if r != "" { changed.add(group, r) }
+    } else {
+        g.merge_notes.push("$label: no reset for ${old ?? ""} on ${g.devices[i]}")
+    }
+}
+
+/// The class that undoes the one of `group` on an element, "" for nothing to write.
+fn Element.reset_of(e: Element, group: str) -> Option<str> {
+    for r in e.resets { if r.group == group { return .Some(r.value.clone()) } }
+    if group == "display" { return .Some(e.display.clone()) }
+    for r in RESETS { if r.0 == group { return .Some(r.1.clone()) } }
+    .None
+}

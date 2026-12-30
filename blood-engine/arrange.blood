@@ -1,0 +1,653 @@
+namespace engine
+
+// The Components page: every main component of the maquette is there, in the section of the only
+// media (Mobile, Tablet, Desktop) that uses it, the variants of one in a grid. The Rust engine's
+// `rules.rs`, from `consolidate_components` to `arrange_components`.
+
+/// Whether a layer is or holds a main component.
+fn holds_component(d: Doc, v: V) -> bool {
+    if d.get(v, K_COMPONENT).is_some() { return true }
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) { if holds_component(d, d.at(kids, i)) { return true } }
+    false
+}
+
+/// The rank of the Components page.
+fn Project.components_page(p: Project, d: Doc) -> Option<u64> { p.pages.find_index({ pg => pg.is_kind(d, "components") }) }
+
+/// The media of a device page ("Mobile"), "" for any other page.
+fn media_of(d: Doc, pg: Sheet) -> str {
+    for role in roles() { if role.w > 0.0 && pg.is_kind(d, role.kind) { return role.name.clone() } }
+    ""
+}
+
+/// A section of a device page that only holds components (Figma files often keep a "Components"
+/// section next to the screens).
+fn is_component_section(d: Doc, v: V) -> bool {
+    if !d.is_section(v) { return false }
+    let name = lowercase(d.str(d.get(v, K_NAME)))
+    if name.contains("component") || name.contains("composant") { return true }
+    let kids = d.get(v, K_CHILDREN)
+    let mains: u64 = 0
+    for i in 0..d.count(kids) { if d.get(d.at(kids, i), K_COMPONENT).is_some() || d.get(d.at(kids, i), K_SET).is_some() { mains += 1 } }
+    mains * 2 > d.count(kids)
+}
+
+/// The component whose variants are all that a frame holds: a Figma component set imported as a
+/// plain frame. "" for any other layer.
+fn variant_group(d: Doc, v: V) -> str {
+    if d.get(v, K_SET).is_some() || d.get(v, K_COMPONENT).is_some() { return "" }
+    let kids = d.get(v, K_CHILDREN)
+    if d.count(kids) == 0 { return "" }
+    let first = d.get(d.at(kids, 0), K_COMPONENT)
+    for i in 0..kids.len() {
+        let one = d.get(d.at(kids, i), K_COMPONENT)
+        if one.tag != STR || !std.bytes.eq(d.str(one), d.str(first)) { return "" }
+    }
+    d.text_of(first)
+}
+
+fn is_main_or_set(d: Doc, v: V) -> bool { d.get(v, K_COMPONENT).is_some() || d.get(v, K_SET).is_some() || variant_group(d, v) != "" }
+
+fn Doc.extended(mut d: Doc, list: V, more: Vec<V>) -> V {
+    let all: Vec<V> = []
+    for i in 0..d.count(list) { all.push(d.at(list, i)) }
+    all.append_copy(more)
+    d.list_of(all)
+}
+
+/// `list` with its item `at` replaced.
+fn Doc.with_item(mut d: Doc, list: V, at: u64, v: V) -> V {
+    let all: Vec<V> = []
+    for i in 0..list.len() { all.push(if i == at { v } else { d.at(list, i) }) }
+    d.list_of(all)
+}
+
+/// Adds layers to the Components page `at`: to the section of their media, or at the top level
+/// for components several media share ("").
+fn Open.add_to_components(mut m: Open, at: u64, media: str, nodes: Vec<V>) {
+    let list = m.p.pages[at].children
+    if media == "" {
+        m.p.pages[at].children = m.d.extended(list, nodes)
+        return
+    }
+    let there: Option<u64> = .None
+    for i in 0..list.len() {
+        let v = m.d.at(list, i)
+        if there is .None && m.d.is_section(v) && m.d.is(m.d.get(v, K_NAME), media) { there = .Some(i) }
+    }
+    if there is .None {
+        let (id, ty, name) = (m.d.new_str(m.p.new_id("n")), m.d.new_str("section"), m.d.new_str(media))
+        let none = m.d.empty_list()
+        let section = m.d.object_of([("id", id), ("type", ty), ("name", name), ("children", none)])
+        there = .Some(list.len())
+        list = m.d.appended(list, section)
+    }
+    let i = there ?? return
+    let section = m.d.at(list, i)
+    let kids = m.d.get(section, K_CHILDREN)
+    if kids.tag == ARR {
+        kids = m.d.extended(kids, nodes)
+        section = m.d.with(section, K_CHILDREN, kids)
+        list = m.d.with_item(list, i, section)
+    }
+    m.p.pages[at].children = list
+}
+
+/// Layers on their way to the Components page, and their media.
+struct Moved { media: str, nodes: Vec<V> }
+
+fn Open.add_moved(mut m: Open, at: u64, moved: Vec<Moved>) -> u64 {
+    let count: u64 = 0
+    for one in moved {
+        count += one.nodes.len()
+        m.add_to_components(at, one.media, one.nodes)
+    }
+    count
+}
+
+/// Moves the main components at the top level of device pages (component sections, loose mains
+/// and sets) to the Components page, into the section of their media. How many layers moved.
+fn Open.consolidate_components(mut m: Open) -> u64 {
+    let target = m.p.components_page(m.d) ?? return 0
+    let moved: Vec<Moved> = []
+    for i in 0..m.p.pages.len() {
+        let media = media_of(m.d, m.p.pages[i])
+        if media == "" { continue }
+        let (taken, kept) = (Vec.new<V>(), Vec.new<V>())
+        let list = m.p.pages[i].children
+        for j in 0..list.len() {
+            let v = m.d.at(list, j)
+            if is_component_section(m.d, v) {
+                let kids = m.d.get(v, K_CHILDREN)
+                for k in 0..m.d.count(kids) { taken.push(m.d.at(kids, k)) }
+            } else if is_main_or_set(m.d, v) {
+                taken.push(v)
+            } else {
+                kept.push(v)
+            }
+        }
+        if kept.len() < list.len() { m.p.pages[i].children = m.d.list_of(kept) }
+        if taken.len() > 0 { moved.push(Moved { media, nodes: taken }) }
+    }
+    m.add_moved(target, moved)
+}
+
+/// Layout props an instance keeps from the main it replaces, and those of a size.
+const PLACE: [str; 15] = ["x", "y", "w", "h", "right", "bottom", "absolute", "alignSelf", "minW", "maxW", "minH", "maxH", "rotation", "colSpan", "visible"]
+const SIZES: [str; 6] = ["w", "h", "minW", "maxW", "minH", "maxH"]
+
+/// Moves the main components drawn inside screens (or on other pages) to the Components page;
+/// each leaves an instance of itself in place, at the same position and size. How many.
+fn Open.extract_nested_components(mut m: Open) -> u64 {
+    let target = m.p.components_page(m.d) ?? return 0
+    let moved: Vec<Moved> = []
+    for i in 0..m.p.pages.len() {
+        if m.p.pages[i].generated(m.d) || m.p.pages[i].is_kind(m.d, "components") { continue }
+        let (out, kept) = (Vec.new<V>(), Vec.new<V>())
+        let device = m.p.pages[i].device.is_some()
+        let list = m.p.pages[i].children
+        for j in 0..list.len() {
+            let v = m.d.at(list, j)
+            // A main or a set drawn at the top level of another page moves as it is (those of
+            // device pages moved before).
+            if is_main_or_set(m.d, v) && !device {
+                out.push(v)
+                continue
+            }
+            // The variants of a set stay in their set.
+            let in_set = m.d.get(v, K_SET).is_some() || variant_group(m.d, v) != ""
+            kept.push(m.without_mains(v, mut out, in_set))
+        }
+        if out.len() == 0 { continue }
+        m.p.pages[i].children = m.d.list_of(kept)
+        moved.push(Moved { media: media_of(m.d, m.p.pages[i]), nodes: out })
+    }
+    m.add_moved(target, moved)
+}
+
+/// `v` with the mains in it (in what it holds only, with `top`) moved to `out`, an instance in
+/// place of each.
+fn Open.without_mains(mut m: Open, v: V, mut out: Vec<V>, top: bool) -> V {
+    let kids = m.d.get(v, K_CHILDREN)
+    if kids.tag != ARR { return v }
+    let made: Vec<V> = []
+    let from = out.len()
+    for i in 0..kids.len() {
+        let k = m.d.at(kids, i)
+        made.push(if !top && m.d.get(k, K_COMPONENT).is_some() { m.taken_main(k, mut out) } else { m.without_mains(k, mut out, false) })
+    }
+    if out.len() == r#from { return v }
+    let list = m.d.list_of(made)
+    m.d.with(v, K_CHILDREN, list)
+}
+
+/// The instance that takes the place of main component `k`, which goes to `out`.
+fn Open.taken_main(mut m: Open, k: V, mut out: Vec<V>) -> V {
+    let id = m.d.new_str(m.p.new_id("n"))
+    let fields: Vec<(str, V)> = [("id", id), ("name", m.d.get(k, K_NAME).or(V.null())), ("of", m.d.get(k, K_COMPONENT)), ("variant", m.d.get(k, K_VARIANT))]
+    let main = k
+    for key in PLACE {
+        let v = m.d.named(k, key)
+        if !v.is_some() { continue }
+        fields.push((key.clone(), v))
+        // The main keeps a set size: without it, a text that fills its width would stretch the
+        // main and every instance that gives no width.
+        if !(v.is_num() && SIZES.any({ s => s == key })) {
+            let id = m.d.key(key)
+            main = m.d.with(main, id, V.none())
+        }
+    }
+    out.push(main)
+    m.d.object_of(fields)
+}
+
+/// The media sections of the Components page, in their standard order.
+const MEDIA: [str; 3] = ["Mobile", "Tablet", "Desktop"]
+
+fn media_rank(name: [u8]) -> u64 {
+    for i in 0..MEDIA.len() { if eq(name, MEDIA[i]) { return i } }
+    MEDIA.len()
+}
+
+/// The component a layer of the Components page holds: a set, a main, or a frame of variants
+/// (never a section, even one holding only the variants of a component); "" for none.
+fn component_held(d: Doc, v: V) -> str {
+    if d.is_section(v) { return "" }
+    if d.get(v, K_SET).tag == STR { return d.word(v, K_SET) }
+    if d.get(v, K_COMPONENT).tag == STR { return d.word(v, K_COMPONENT) }
+    variant_group(d, v)
+}
+
+/// Where components are used: a bit a media of [[MEDIA]] for each, and the components that hold
+/// an instance of it.
+struct Uses { lib: Library, swaps: Map<str, Set<str>>, media: Map<str, u8>, users: Map<str, Vec<str>> }
+
+/// The names of the components, in alphabetical order.
+fn Library.names(lib: Library, d: Doc) -> Vec<str> {
+    let out: Vec<str> = []
+    for (key, i) in lib.index.entries() { if d.is(d.get(lib.mains[i][0], K_COMPONENT), key) { out.push(key.clone()) } }
+    out.sort()
+    out
+}
+
+/// The mains of the component `name`.
+fn Library.mains_of(lib: Library, name: str) -> Vec<V> { if lib.index.lookup(name) is .Some(i) { lib.mains[i].clone() } else { [] } }
+
+/// The name of the component that `v`, a name or the id of a main, stands for; "" for none.
+fn Library.name_of(lib: Library, d: Doc, v: V) -> str {
+    if v.tag != STR { return "" }
+    let i = lib.index.lookup_bytes(d.str(v)) ?? return ""
+    d.word(lib.mains[i][0], K_COMPONENT)
+}
+
+/// Adds the props that `v` swaps a component with: the `{prop}` of an `of`, and those passed on
+/// to a nested instance's props (it may swap with them).
+fn add_swaps(d: Doc, v: V, mut out: Set<str>) {
+    let of = d.get(v, K_OF)
+    let values: Vec<V> = [of]
+    let props = d.get(v, K_PROPS)
+    if of.is_some() && props.tag == OBJ { for i in 0..props.len() { values.push(d.entries[props.a + i].v) } }
+    for one in values {
+        let s = d.str(one)
+        if s.len() >= 2 && s[0] == '{' && s[s.len() - 1] == '}' { let _ = out.insert(std.text.from_utf8_lossy(s[1..s.len() - 1])) }
+    }
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) { add_swaps(d, d.at(kids, i), mut out) }
+}
+
+/// Notes the components used by `v`: inside the component `owner`, or on the pages of `media` (a
+/// rank in [[MEDIA]]; past them for another page).
+fn Uses.note(mut u: Uses, d: Doc, v: V, owner: str, media: u64) {
+    let main = d.get(v, K_COMPONENT)
+    let owner = if main.tag == STR { d.text_of(main) } else { owner.clone() }
+    let of = u.lib.name_of(d, d.get(v, K_OF))
+    let used: Vec<str> = []
+    if of != "" { used.push(of.clone()) }
+    // An instance's props, or a main's defaults, that swap in another component.
+    let props = d.get(v, K_PROPS)
+    if props.tag == OBJ { if u.swaps.get_view(if of != "" { of } else { d.text_of(main) }) is .Some(swaps) {
+        for i in 0..props.len() {
+            let e = d.entries[props.a + i]
+            if !swaps.contains_bytes(d.key_text(e.key)) { continue }
+            let name = u.lib.name_of(d, e.v)
+            if name != "" { used.push(name) }
+        }
+    } }
+    for name in used {
+        if owner != "" {
+            if owner == name { continue }
+            let users = u.users.get_cloned(name) ?? []
+            if !users.contains(owner) { users.push(owner.clone()) }
+            u.users.insert(name.clone(), users)
+        } else if media < MEDIA.len() {
+            u.media.insert(name.clone(), (u.media.lookup(name) ?? 0) | (1u8 << media.to_u8()))
+        }
+    }
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) { u.note(d, d.at(kids, i), owner, media) }
+}
+
+/// Where each main component belongs on the Components page: the section of the only media it
+/// appears on, or "" (shared, outside the sections) when it appears on several, a shared
+/// component uses it or nothing does. A component appears on a media through its instances on
+/// that device page, the values of instance-swap props (`"of":"{icon}"` in the main) that name
+/// it, and the components that use it (one inside a Desktop sidebar appears on Desktop).
+fn Project.component_media(p: Project, d: Doc) -> Map<str, str> {
+    let u = Uses { lib: p.library(d), swaps: Map.new(), media: Map.new(), users: Map.new() }
+    let names = u.lib.names(d)
+    for name in names {
+        let swaps: Set<str> = Set.new()
+        for main in u.lib.mains_of(name) { add_swaps(d, main, mut swaps) }
+        u.swaps.insert(name.clone(), swaps)
+    }
+    for pg in p.pages {
+        if pg.generated(d) { continue }
+        let media = media_rank(std.bytes.of_str(media_of(d, pg)))
+        for i in 0..pg.children.len() { u.note(d, d.at(pg.children, i), "", media) }
+    }
+    // The media each component appears on: its own instances, and those of its users.
+    let reach = u.media.clone()
+    let changed = true
+    while changed {
+        changed = false
+        for name in names {
+            let mine = reach.lookup(name) ?? 0
+            let all = mine
+            for user in u.users.get_cloned(name) ?? [] { all = all | (reach.lookup(user) ?? 0) }
+            if all == mine { continue }
+            reach.insert(name.clone(), all)
+            changed = true
+        }
+    }
+    let place: Map<str, str> = Map.new()
+    for name in names {
+        let at = match reach.lookup(name) ?? 0 {
+            1 => MEDIA[0].clone()
+            2 => MEDIA[1].clone()
+            4 => MEDIA[2].clone()
+            _ => ""
+        }
+        place.insert(name.clone(), at)
+    }
+    // What a shared component uses is shared too.
+    changed = true
+    while changed {
+        changed = false
+        for name in names {
+            if (place.lookup(name) ?? "") == "" { continue }
+            if (u.users.get_cloned(name) ?? []).any({ user => (place.lookup(user) ?? "?") == "" }) {
+                place.insert(name.clone(), "")
+                changed = true
+            }
+        }
+    }
+    place
+}
+
+/// Moves the component sets (and loose mains) of the Components page to the group where they
+/// belong ([[Project.component_media]]). Layers of other sections and layers that hold no
+/// component stay where they are; a media section this leaves empty goes. How many moved.
+fn Open.classify_components(mut m: Open) -> u64 {
+    let target = m.p.components_page(m.d) ?? return 0
+    let place = m.p.component_media(m.d)
+    let moved: Vec<Moved> = []
+    // Each layer kept, with the media of the section when this empties it.
+    let kept: Vec<(V, str)> = []
+    let list = m.p.pages[target].children
+    for i in 0..list.len() {
+        let v = m.d.at(list, i)
+        let media = if m.d.is_section(v) && media_rank(m.d.str(m.d.get(v, K_NAME))) < MEDIA.len() { m.d.word(v, K_NAME) } else { "" }
+        if media == "" {
+            let to = place.lookup(component_held(m.d, v)) ?? ""
+            if to != "" { moved.push(Moved { media: to, nodes: [v] }) } else { kept.push((v, "")) }
+            continue
+        }
+        let kids = m.d.get(v, K_CHILDREN)
+        let stay: Vec<V> = []
+        for k in 0..m.d.count(kids) {
+            let kid = m.d.at(kids, k)
+            let to = place.lookup(component_held(m.d, kid)) ?? media.clone()
+            if to != media { moved.push(Moved { media: to, nodes: [kid] }) } else { stay.push(kid) }
+        }
+        let emptied = if stay.len() == 0 && m.d.count(kids) > 0 { media } else { "" }
+        let left = m.d.list_of(stay)
+        kept.push((m.d.with(v, K_CHILDREN, left), emptied))
+    }
+    let out: Vec<V> = []
+    // A section emptied here goes, unless it receives components (it keeps its id and place).
+    for one in kept { if one.1 == "" || moved.any({ q => q.media == one.1 }) { out.push(one.0) } }
+    m.p.pages[target].children = m.d.list_of(out)
+    m.add_moved(target, moved)
+}
+
+/// On a device page, Figma files often label rows of screens with a loose text ("Onboarding").
+/// Each such title becomes a scenario section holding the screens of its row (the title is the
+/// section's name). Nothing else changes; titles without screens stay as they are. How many.
+fn Open.sections_from_titles(mut m: Open) -> u64 {
+    let made: u64 = 0
+    for i in 0..m.p.pages.len() {
+        if !m.p.pages[i].device.is_some() { continue }
+        let here: u64 = 0
+        let (out, loose) = (Vec.new<V>(), Vec.new<V>())
+        let list = m.p.pages[i].children
+        for j in 0..list.len() {
+            let v = m.d.at(list, j)
+            if !m.d.is_section(v) || m.d.get(v, K_LAYOUT).is_some() {
+                loose.push(v)
+                continue
+            }
+            let inside: Vec<V> = []
+            let kids = m.d.get(v, K_CHILDREN)
+            for k in 0..m.d.count(kids) { inside.push(m.d.at(kids, k)) }
+            let (sections, rest) = m.rows_as_sections(inside, m.d.number(v, K_X) ?? 0.0, m.d.number(v, K_Y) ?? 0.0)
+            here += sections.len()
+            out.append_copy(sections)
+            // The wrapper section stays only if something is left in it.
+            if rest.len() > 0 {
+                let left = m.d.list_of(rest)
+                out.push(m.d.with(v, K_CHILDREN, left))
+            }
+        }
+        let (sections, rest) = m.rows_as_sections(loose, 0.0, 0.0)
+        here += sections.len()
+        out.append_copy(sections)
+        out.append_copy(rest)
+        // A page without row titles keeps its layers as they were (order included).
+        if here > 0 { m.p.pages[i].children = m.d.list_of(out) }
+        made += here
+    }
+    made
+}
+
+/// A title and the screens of its row, by their y then x.
+struct Row { y: f64, x: f64, text: str, title: V, screens: Vec<V> }
+
+/// The rows of `nodes`, layers of a place at (ox, oy), as sections, and the layers left.
+fn Open.rows_as_sections(mut m: Open, nodes: Vec<V>, ox: f64, oy: f64) -> (Vec<V>, Vec<V>) {
+    let rows: Vec<Row> = []
+    let (screens, rest, sections) = (Vec.new<V>(), Vec.new<V>(), Vec.new<V>())
+    for v in nodes {
+        let (x, y) = (m.d.number(v, K_X), m.d.number(v, K_Y))
+        let text = if v.tag == OBJ && m.d.type_name(v) == "text" { std.text.trim(m.d.word(v, K_TEXT)) } else { "" }
+        if x is .None || y is .None {
+            rest.push(v)
+        } else if text != "" {
+            rows.push(Row { y: y ?? 0.0, x: x ?? 0.0, text, title: v, screens: [] })
+        } else if is_screen_candidate(m.d, v) {
+            screens.push(v)
+        } else {
+            rest.push(v)
+        }
+    }
+    rows.sort_by { a, b => a.y.cmp(b.y) }
+    for s in screens {
+        let y = m.d.number(s, K_Y) ?? 0.0
+        let row = rows.len()
+        while row > 0 && rows[row - 1].y > y + 1.0 { row -= 1 }
+        if row == 0 { rest.push(s) } else { rows[row - 1].screens.push(s) }
+    }
+    for row in rows {
+        if row.screens.len() == 0 {
+            rest.push(row.title)
+            continue
+        }
+        let line = row.screens.clone()
+        line.sort_by { a, b => (m.d.number(a, K_X) ?? 0.0).cmp(m.d.number(b, K_X) ?? 0.0) }
+        let kids: Vec<V> = []
+        for s in line { kids.push(m.d.with(m.d.with(s, K_X, V.none()), K_Y, V.none())) }
+        let children = m.d.list_of(kids)
+        let (id, ty, name) = (m.d.new_str(m.p.new_id("n")), m.d.new_str("section"), m.d.new_str(row.text))
+        let (layout, align) = (m.d.new_str("row"), m.d.new_str("start"))
+        sections.push(m.d.object_of([("id", id), ("type", ty), ("name", name), ("x", V.float(ox + row.x)), ("y", V.float(oy + row.y))
+            ("layout", layout), ("gap", V.int(80)), ("padding", V.int(0)), ("align", align), ("children", children)]))
+    }
+    (sections, rest)
+}
+
+/// Puts a maquette in order without removing anything: standard pages, every main component on
+/// the Components page in the group of the media that use it, scenario sections from the row
+/// titles of device pages, component sets arranged (always with `arrange`, else only when
+/// components moved). What changed.
+fn Open.reorganize(mut m: Open, mut st: Studio, arrange: bool) -> Vec<str> needs { std.sys.Fs } {
+    let changes = m.p.ensure_standard_pages(mut m.d)
+    let moved = m.consolidate_components()
+    if moved > 0 { changes.push("moved $moved component layers from the device pages to the Components page") }
+    let nested = m.extract_nested_components()
+    if nested > 0 { changes.push("moved $nested main components found inside screens to the Components page (an instance replaces each one)") }
+    let classified = m.classify_components()
+    if classified > 0 { changes.push("moved $classified component sets to the group of the media they appear on (Shared when several media, a shared component or nothing uses them)") }
+    let sections = m.sections_from_titles()
+    if sections > 0 { changes.push("made $sections scenario sections from the row titles of the device pages") }
+    if !arrange && moved + nested + classified == 0 { return changes }
+    let at = m.p.components_page(m.d) ?? return changes
+    let before = m.p.pages[at].children
+    let sets = m.arrange_components(mut st, at)
+    if !m.d.equal(before, m.p.pages[at].children) { changes.push("arranged $sets component sets on the Components page") }
+    changes
+}
+
+/// A prop value as written: a text without its quotes.
+fn Doc.written(d: Doc, v: V) -> str {
+    let out = std.bytes.Bytes.new()
+    d.push_text_of(v, mut out)
+    std.text.from_utf8_lossy(out)
+}
+
+/// The rank of each variant value of a main among those of its component, in order of
+/// appearance; past them all for a prop it does not set.
+fn variant_ranks(d: Doc, main: V, props: Vec<(str, Vec<str>)>) -> Vec<u64> {
+    let mine = d.get(main, K_VARIANT)
+    let out: Vec<u64> = []
+    for p in props {
+        let v = d.named(mine, p.0)
+        out.push(if v.is_some() { p.1.find_index({ x => x == d.written(v) }) ?? std.u64.MAX } else { std.u64.MAX })
+    }
+    out
+}
+
+/// Main components as sets: one frame a component, its variants in a grid (a column for each
+/// value of the last variant prop); and the other layers, untouched.
+fn Open.group_sets(mut m: Open, nodes: Vec<V>) -> (Vec<V>, Vec<V>) {
+    let groups: Vec<(str, Vec<V>)> = []
+    let others: Vec<V> = []
+    // Sets keep their id when they are arranged again.
+    let set_ids: Map<str, V> = Map.new()
+    for node in nodes {
+        let mains: Vec<V> = []
+        let set = m.d.get(node, K_SET)
+        if set.tag == STR && m.d.get(node, K_ID).is_some() { set_ids.insert(m.d.text_of(set), m.d.get(node, K_ID)) }
+        if set.is_some() || variant_group(m.d, node) != "" {
+            let kids = m.d.get(node, K_CHILDREN)
+            for i in 0..m.d.count(kids) {
+                let k = m.d.at(kids, i)
+                if m.d.get(k, K_COMPONENT).is_some() { mains.push(k) } else { others.push(k) }
+            }
+        } else if m.d.get(node, K_COMPONENT).is_some() {
+            mains.push(node)
+        } else {
+            others.push(node)
+        }
+        for main in mains {
+            let name = m.d.word(main, K_COMPONENT)
+            if groups.find_index({ g => g.0 == name }) is .Some(i) { groups[i].1.push(main) } else { groups.push((name, [main])) }
+        }
+    }
+    let sets: Vec<V> = []
+    for g in groups {
+        // Variant props and their values in order of appearance.
+        let props: Vec<(str, Vec<str>)> = []
+        for main in g.1 {
+            let mine = m.d.get(main, K_VARIANT)
+            if mine.tag != OBJ { continue }
+            for i in 0..mine.len() {
+                let e = m.d.entries[mine.a + i]
+                let (key, v) = (m.d.key_text(e.key).to_owned(), m.d.written(e.v))
+                if props.find_index({ p => p.0 == key }) is .Some(at) {
+                    if !props[at].1.contains(v) { props[at].1.push(v) }
+                } else {
+                    props.push((key, [v]))
+                }
+            }
+        }
+        let mains = g.1.clone()
+        mains.sort_by { a, b => variant_ranks(m.d, a, props).cmp(variant_ranks(m.d, b, props)) }
+        let columns = std.num.max(if props.len() > 0 { props[props.len() - 1].1.len() } else { std.num.min(mains.len(), 4) }, 1)
+        let kids: Vec<V> = []
+        for main in mains { kids.push(m.d.with(m.d.with(main, K_X, V.none()), K_Y, V.none())) }
+        let children = m.d.list_of(kids)
+        let id = set_ids.lookup(g.0) ?? m.d.new_str(m.p.new_id("n"))
+        let (ty, name, layout) = (m.d.new_str("frame"), m.d.new_str(g.0), m.d.new_str("grid"))
+        sets.push(m.d.object_of([("id", id), ("type", ty), ("name", name), ("set", name), ("layout", layout), ("columns", V.number(columns))
+            ("gap", V.int(40)), ("padding", V.int(40)), ("radius", V.int(16)), ("clip", V.bool(false)), ("children", children)]))
+    }
+    (sets, others)
+}
+
+/// Room around the sets of a section of the Components page.
+const SECTION_PADDING: f64 = 80.0
+/// The shared sets fill rows up to this width (a wider set has a row of its own).
+const SHARED_ROW_WIDTH: f64 = 2400.0
+const SET_GAP: f64 = 120.0
+/// Between the shared sets and the sections, and between sections.
+const GROUP_GAP: f64 = 200.0
+
+/// Arranges the Components page `at`: the sets of the shared components in rows on the left,
+/// then a column for each media section (its sets flowing in rows inside, the section at least
+/// as wide as its widest set). How many sets there are.
+fn Open.arrange_components(mut m: Open, mut st: Studio, at: u64) -> u64 needs { std.sys.Fs } {
+    let count: u64 = 0
+    let (loose, sections) = (Vec.new<V>(), Vec.new<V>())
+    let list = m.p.pages[at].children
+    for i in 0..list.len() {
+        let v = m.d.at(list, i)
+        if !m.d.is_section(v) {
+            loose.push(v)
+            continue
+        }
+        let inside: Vec<V> = []
+        let kids = m.d.get(v, K_CHILDREN)
+        for k in 0..m.d.count(kids) { inside.push(m.d.at(kids, k)) }
+        let (sets, others) = m.group_sets(inside)
+        count += sets.len()
+        // Sets flow in rows, wide enough for a few components of that media side by side.
+        let name = m.d.word(v, K_NAME)
+        let width: i64 = if name == "Mobile" { 1800 } else if name == "Desktop" { 3200 } else { 2400 }
+        sets.append_copy(others)
+        let (row, start, children) = (m.d.new_str("row"), m.d.new_str("start"), m.d.list_of(sets))
+        for one in [(K_LAYOUT, row), (K_WRAP, V.bool(true)), (K_W, V.int(width)), (K_GAP, V.int(80)), (K_ROW_GAP, V.int(80))
+            (K_PADDING, V.float(SECTION_PADDING)), (K_ALIGN, start), (K_CHILDREN, children)] { v = m.d.with(v, one.0, one.1) }
+        sections.push(v)
+    }
+    // Media sections in the standard order (Mobile, Tablet, Desktop), others after.
+    sections.sort_by { a, b => media_rank(m.d.str(m.d.get(a, K_NAME))).cmp(media_rank(m.d.str(m.d.get(b, K_NAME)))) }
+    let (sets, others) = m.group_sets(loose)
+    count += sets.len()
+    let all: Vec<V> = []
+    // Loose layers keep their place.
+    for v in others { all.push(if v.tag == OBJ { m.d.with_default(v, K_X, V.int(-600)) } else { v }) }
+    all.append_copy(sets)
+    all.append_copy(sections)
+    m.p.pages[at].children = m.d.list_of(all)
+
+    // Real sizes: a media section is at least as wide as its widest layer, the shared sets fill
+    // rows, and the sections line up to their right.
+    let ids: Vec<str> = []
+    for v in all {
+        if m.d.get(v, K_SET).is_some() {
+            ids.push(m.d.word(v, K_ID))
+        } else if m.d.is_section(v) {
+            let kids = m.d.get(v, K_CHILDREN)
+            for k in 0..m.d.count(kids) { ids.push(m.d.word(m.d.at(kids, k), K_ID)) }
+        }
+    }
+    let sizes = st.sizes(mut m.d, m.p, m.assets, ids)
+    let other = Box { x: 0.0, y: 0.0, w: 400.0, h: 200.0 }
+    let (x, y, row_h, right) = (0.0f64, 0.0f64, 0.0f64, 0.0f64)
+    for i in 0..all.len() {
+        if !m.d.get(all[i], K_SET).is_some() { continue }
+        let b = sizes.lookup(m.d.word(all[i], K_ID)) ?? other
+        let (w, h) = (b.w.to_f64(), b.h.to_f64())
+        if x > 0.0 && x + w > SHARED_ROW_WIDTH {
+            x = 0.0
+            y += row_h + SET_GAP
+            row_h = 0.0
+        }
+        all[i] = m.d.with(m.d.with(all[i], K_X, V.float(x)), K_Y, V.float(y))
+        right = std.f64.max(right, x + w)
+        row_h = std.f64.max(row_h, h)
+        x += w + SET_GAP
+    }
+    x = if right > 0.0 { right + GROUP_GAP } else { 0.0 }
+    for i in 0..all.len() {
+        if !m.d.is_section(all[i]) { continue }
+        let widest: f64 = 0.0
+        let kids = m.d.get(all[i], K_CHILDREN)
+        for k in 0..m.d.count(kids) { widest = std.f64.max(widest, (sizes.lookup(m.d.word(m.d.at(kids, k), K_ID)) ?? other).w.to_f64()) }
+        let w = std.f64.max(m.d.number(all[i], K_W) ?? 0.0, (widest + 2.0 * SECTION_PADDING).ceil())
+        all[i] = m.d.with(m.d.with(m.d.with(all[i], K_W, V.float(w)), K_X, V.float(x)), K_Y, V.int(0))
+        x += w + GROUP_GAP
+    }
+    m.p.pages[at].children = m.d.list_of(all)
+    count
+}

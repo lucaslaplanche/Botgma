@@ -1,0 +1,803 @@
+namespace engine
+
+// An SVG document as a painting: what the `usvg` crate reads for the Rust engine. The tree of its
+// elements is in `svg_tree.blood`; here are its groups, its copies, its clips and its masks.
+
+/// Items made so far for a place in the drawing, linked by [[Item.next]].
+@derive(Copy)
+struct Chain { first: u32, last: u32 }
+
+const EMPTY_CHAIN: Chain = Chain { first: NOWHERE, last: NOWHERE }
+
+/// What `context-fill` and `context-stroke` stand for: the paints of a `use`, or of the shape a
+/// marker is on.
+@derive(Copy, Eq)
+enum Context { None, Use, Shape }
+
+/// What is known around an element.
+@derive(Copy)
+struct Setting {
+    /// In a clip: only shapes count, not their paints.
+    clip: bool
+    /// The view box percentages are of: x, y, width, height.
+    view: [f32; 4]
+    /// The size a `use` gives to the `svg` it links to.
+    use_w: Option<f32>
+    use_h: Option<f32>
+    /// From here to the whole drawing.
+    m: Matrix
+    context: Context
+    fill: Option<Fill>
+    pen: Option<Pen>
+    /// The place and the box of the shape a marker is on.
+    shape_m: Matrix
+    shape_box: [f32; 4]
+}
+
+/// New items and spans (from, to), whose paints are not placed yet; `m`: from them to the whole drawing.
+@derive(Copy)
+struct Waiting { items: (u64, u64), spans: (u64, u64), m: Matrix }
+
+struct Reader {
+    d: SvgDoc
+    p: Painting
+    fonts: Fonts
+    /// The scale the drawing is painted at, to choose the size of its images.
+    scale: Option<f32>
+    /// In an image: those it links to are left out.
+    nested: bool
+    /// The box of each item, in the space of what it holds.
+    boxes: Vec<[f32; 4]>
+    servers: Vec<PaintServer>
+    /// The server of each element, once read.
+    served: Map<u32, u32>
+    colors: Map<u32, u32>
+    /// The clips, the masks and the filters that depend on nothing but their element.
+    made: Map<u32, u32>
+    /// The pictures read: where their link is in the document, or the file they are from.
+    linked: Vec<(u64, u64, u32)>
+    files: Map<str, u32>
+    /// The elements being read, that cannot link to themselves.
+    busy: Vec<u32>
+    /// How many elements are being read, one in another or by a link, and how many were so far.
+    depth: u64
+    read: u64
+    waiting: Vec<Waiting>
+}
+
+/// Most items of a drawing: a few nested links could ask for any number of them.
+const MAX_ITEMS: u64 = 1000000
+
+/// Most items painted, those of a clip, a mask, a pattern or a filter counted at each use: a few
+/// of them linked in a row could take years.
+const MAX_COST: f64 = 10000000.0
+
+/// Reads an SVG document; its images of files are read from the disk, sized for `scale`.
+fn read_painting(src: [u8], mut fonts: Fonts, scale: Option<f32>) -> Painting needs { std.sys.Fs } fails { Fail } {
+    let d = read_svg(src)?
+    let r = Reader {
+        d, p: Painting.new(), fonts: std.mem.replace(mut fonts, Fonts.none()), scale, nested: false, boxes: [], servers: []
+        served: Map.new(), colors: Map.new(), made: Map.new(), linked: [], files: Map.new(), busy: [], depth: 0, read: 0, waiting: []
+    }
+    let done = try r.read_root()
+    fonts = std.mem.replace(mut r.fonts, Fonts.none())
+    match done {
+        .Err(e) => fail e
+        .Ok(_) => {}
+    }
+    // A file written from it has what is shared once, but what has effects is painted there too.
+    let to_paint = scale is .Some(_) || r.p.effects.len() > 0
+    if to_paint && r.p.painted(r.p.root, mut Map.new()) > MAX_COST { fail bad_svg("too much to paint") }
+    r.p
+}
+
+/// How many items are painted from `first` on; `known`: for the lists that are shared.
+fn Painting.painted(p: Painting, first: u32, mut known: Map<u32, f64>) -> f64 {
+    let count: f64 = 0.0
+    let i = first
+    while i != NOWHERE {
+        let item = p.items[i.to_u64()]
+        count += 1.0 + p.painted(item.first, mut known)
+        let (clip, mask) = (item.clip, item.mask)
+        while clip != NOWHERE {
+            count += p.painted_once(p.clips[clip.to_u64()].first, mut known)
+            clip = p.clips[clip.to_u64()].clip
+        }
+        while mask != NOWHERE {
+            count += p.painted_once(p.masks[mask.to_u64()].first, mut known)
+            mask = p.masks[mask.to_u64()].mask
+        }
+        for e in item.effect..item.effect + item.effects {
+            let effect = p.effects[e]
+            for s in effect.step..effect.step + effect.steps { if p.steps[s].kind == .Picture { count += p.painted_once(p.steps[s].item, mut known) } }
+        }
+        if item.fill is .Some(f) { count += p.painted_once(p.brushes[f.brush.to_u64()].item, mut known) }
+        if item.pen is .Some(l) { count += p.painted_once(p.brushes[l.brush.to_u64()].item, mut known) }
+        i = item.next
+    }
+    count
+}
+
+fn Painting.painted_once(p: Painting, first: u32, mut known: Map<u32, f64>) -> f64 {
+    if first == NOWHERE { return 0.0 }
+    if known.lookup(first) is .Some(count) { return count }
+    let count = p.painted(first, mut known)
+    known.insert(first, count)
+    count
+}
+
+/// Starts to read what a link leads to, which must not lead back to it. Links in a row nest as
+/// elements do.
+fn Reader.enter(mut r: Reader, n: u32) fails { Fail } {
+    if r.depth + r.busy.len() > 2 * MAX_SVG_DEPTH { fail bad_svg("too many levels") }
+    r.busy.push(n)
+}
+
+fn Reader.leave(mut r: Reader) { let _ = r.busy.pop() catch { std.NotFound => 0 } }
+
+/// Reads the whole document as the root of the painting.
+fn Reader.read_root(mut r: Reader) needs { std.sys.Fs } fails { Fail } {
+    let svg = r.d.nodes[0].first
+    let view = r.d.view_box(svg)
+    let fit = r.root_size(svg, view)?
+    let s = Setting {
+        clip: false, view: view ?? [0.0, 0.0, r.p.width, r.p.height], use_w: .None, use_h: .None, m: SAME, context: .None
+        fill: .None, pen: .None, shape_m: SAME, shape_box: NO_BOX
+    }
+    if !r.is_visible(svg) { return }
+    let m = r.view_transform(s.view, svg, r.p.width, r.p.height)
+    let back: Option<Color> = .None
+    if r.d.attr(svg, .BackgroundColor) is .Some(v) { back = svg_color(v) }
+    let all = EMPTY_CHAIN
+    if back is .Some(c) {
+        let b = [s.view[0], s.view[1], s.view[0] + s.view[2], s.view[1] + s.view[3]]
+        let path = r.p.box_path(b)
+        let _ = r.add(mut all, Item { kind: .Path, path, fill: .Some(Fill { brush: r.color_brush(c), opacity: c.a, evenodd: false }), ..BLANK }, b)
+    }
+    r.convert_children(0, Setting { m, ..s }, mut all)?
+    r.settle_waiting(0, SAME, NO_BOX)
+    r.p.root = all.first
+    if !m.is_same() {
+        let root = EMPTY_CHAIN
+        r.p.root = r.wrap(mut root, all, m)
+    }
+    if fit {
+        let b = r.whole_box(r.p.root, SAME, 0)
+        if is_length(b[2]) && is_length(b[3]) {
+            r.p.width = b[2]
+            r.p.height = b[3]
+        }
+    }
+}
+
+/// Sets the size of the painting; true when it is that of what it holds.
+fn Reader.root_size(mut r: Reader, svg: u32, view: Option<[f32; 4]>) -> bool fails { Fail } {
+    let all = SvgLength { n: 100.0, unit: .Percent }
+    let s = Setting {
+        clip: false, view: view ?? [0.0, 0.0, 100.0, 100.0], use_w: .None, use_h: .None, m: SAME, context: .None
+        fill: .None, pen: .None, shape_m: SAME, shape_box: NO_BOX
+    }
+    r.p.width = r.length(svg, .Width, s, all)
+    r.p.height = r.length(svg, .Height, s, all)
+    if !is_length(r.p.width) || !is_length(r.p.height) { fail bad_svg("invalid size") }
+    let (w, h) = (r.d.length_attr(svg, .Width) ?? all, r.d.length_attr(svg, .Height) ?? all)
+    view is .None && (w.unit == .Percent || h.unit == .Percent)
+}
+
+const BLANK: Item = Item {
+    kind: .Group, next: NOWHERE, first: NOWHERE, m: SAME, opacity: 1.0, blend: .Normal, isolated: false, clip: NOWHERE, mask: NOWHERE
+    effect: 0, effects: 0, path: Contour { verb: 0, verbs: 0, point: 0, points: 0 }, fill: .None, pen: .None, pen_first: false
+    smooth: true, picture: 0, sharp: false, span: 0, spans: 0
+}
+
+/// Adds an item after the last one of `to`; `b`: its box, in the space of what it holds. What is
+/// changed as a whole is drawn apart.
+fn Reader.add(mut r: Reader, mut to: Chain, item: Item, b: [f32; 4]) -> u32 {
+    let id = r.p.items.len().to_u32()
+    let apart = item.isolated || item.opacity != 1.0 || item.blend != .Normal || item.clip != NOWHERE || item.mask != NOWHERE || item.effects > 0
+    r.p.items.push(Item { isolated: apart, ..item })
+    r.boxes.push(b)
+    if to.last == NOWHERE { to.first = id } else { r.p.items[to.last.to_u64()].next = id }
+    to.last = id
+    id
+}
+
+/// Adds a group that holds `inside`, through `m`.
+fn Reader.wrap(mut r: Reader, mut to: Chain, inside: Chain, m: Matrix) -> u32 {
+    r.add(mut to, Item { first: inside.first, m, ..BLANK }, r.chain_box(inside.first))
+}
+
+/// The box around items; that of a group that holds nothing is a point.
+fn Reader.chain_box(r: Reader, first: u32) -> [f32; 4] {
+    if first == NOWHERE { return [0.0, 0.0, 0.0, 0.0] }
+    let b = NO_BOX
+    let i = first
+    while i != NOWHERE {
+        let item = r.p.items[i.to_u64()]
+        join_box(mut b, item.m.box(r.boxes[i.to_u64()]))
+        i = item.next
+    }
+    b
+}
+
+/// The box around items through `m`, their shapes followed.
+fn Reader.whole_box(r: Reader, first: u32, m: Matrix, depth: u64) -> [f32; 4] {
+    let b = NO_BOX
+    let i = first
+    while i != NOWHERE && depth < MAX_SVG_DEPTH {
+        let item = r.p.items[i.to_u64()]
+        if item.kind == .Path {
+            join_box(mut b, r.p.path_box(item.path, m))
+        } else if item.kind == .Group {
+            join_box(mut b, r.whole_box(item.first, m.times(item.m), depth + 1))
+        } else {
+            join_box(mut b, m.times(item.m).box(r.boxes[i.to_u64()]))
+        }
+        i = item.next
+    }
+    b
+}
+
+fn is_graphic(tag: Tag) -> bool {
+    match tag {
+        .Circle | .Ellipse | .Image | .Line | .Path | .Polygon | .Polyline | .Rect | .Text | .Use => true
+        _ => false
+    }
+}
+
+/// Whether an element is drawn: not `display: none`, nor flattened, nor for others.
+fn Reader.is_visible(r: Reader, n: u32) -> bool {
+    if eq(r.d.attr(n, .Display) ?? b"", "none") { return false }
+    if r.d.attr(n, .Transform) is .Some(v) { if svg_transform(v) is .Some(m) { if !m.is_sound() { return false } } }
+    r.fits_reader(n)
+}
+
+fn Reader.convert_children(mut r: Reader, n: u32, s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let child = r.d.nodes[n.to_u64()].first
+    while child != NOWHERE {
+        r.convert_element(child, s, mut to)?
+        child = r.d.nodes[child.to_u64()].next
+    }
+}
+
+/// Adds what an element draws. In a clip, only shapes and texts do.
+fn Reader.convert_element(mut r: Reader, n: u32, s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let tag = r.d.nodes[n.to_u64()].tag
+    if !is_graphic(tag) && (s.clip || !(tag == .G || tag == .Switch || tag == .Svg)) { return }
+    if !r.is_visible(n) { return }
+    r.read += 1
+    if r.p.items.len() > MAX_ITEMS || r.read > MAX_ITEMS { fail bad_svg("too many elements") }
+    r.depth += 1
+    defer { r.depth -= 1 }
+    if tag == .Use { return r.convert_use(n, s, mut to)? }
+    let inside = EMPTY_CHAIN
+    let here = Setting { m: s.m.times(r.transform(n, .Transform, s)), ..s }
+    match tag {
+        .Switch => {
+            let child = r.d.nodes[n.to_u64()].first
+            while child != NOWHERE && (r.d.nodes[child.to_u64()].tag == .Chars || !r.fits_reader(child)) { child = r.d.nodes[child.to_u64()].next }
+            if child == NOWHERE { return }
+            r.convert_element(child, here, mut inside)?
+        }
+        .Image => if !s.clip { r.convert_image(n, here, mut inside)? }
+        .Text => r.convert_text(n, here, mut inside)?
+        .Svg => if r.d.nodes[n.to_u64()].parent != 0 { r.convert_svg(n, here, mut inside)? } else { r.convert_children(n, here, mut inside)? }
+        .G => r.convert_children(n, here, mut inside)?
+        .Line if s.clip => {}
+        _ => if r.shape(n, here) is .Some(c) { r.convert_path(n, c, here, mut inside)? }
+    }
+    let _ = r.close_group(n, s, inside, false, .None, mut to)?
+}
+
+/// Adds what an element holds: in a group when it is one, or when its style needs one. The group
+/// goes through `m`, or its own transform. None when there is no group.
+fn Reader.close_group(mut r: Reader, n: u32, s: Setting, inside: Chain, force: bool, m: Option<Matrix>, mut to: Chain) -> Option<u32> needs { std.sys.Fs } fails { Fail } {
+    let own = r.transform(n, .Transform, s)
+    let tag = r.d.nodes[n.to_u64()].tag
+    let g = Item { first: inside.first, m: m ?? own, blend: blend_named(r.d.attr(n, .MixBlendMode) ?? b""), isolated: eq(r.d.attr(n, .Isolation) ?? b"", "isolate"), ..BLANK }
+    if !s.clip { g.opacity = r.d.opacity(n, .Opacity) }
+    let links = r.d.find_attr(n, .ClipPath) is .Some(_) || (!s.clip && (r.d.find_attr(n, .Mask) is .Some(_) || r.d.find_attr(n, .Filter) is .Some(_)))
+    let required = force || tag == .G || tag == .Use || g.opacity < 0.9999998 || !own.is_same() || g.blend != .Normal || g.isolated
+    if !required && !links {
+        r.splice(inside, mut to)
+        return .None
+    }
+    // The box a clip, a mask or a filter is measured from.
+    let b = r.chain_box(inside.first)
+    if r.link(n, .ClipPath) is .Some(link) { g.clip = r.convert_clip(link, s, b)? ?? return .None }
+    if !s.clip {
+        if r.link(n, .Mask) is .Some(link) { g.mask = r.convert_mask(link, s, b)? ?? return .None }
+        if r.d.attr(n, .Filter) is .Some(v) { if !eq(v, "none") {
+            let (first, count) = r.convert_filters(n, s, b)? ?? return .None
+            g.effect = first
+            g.effects = count
+        } }
+    }
+    if !required && g.clip == NOWHERE && g.mask == NOWHERE && g.effects == 0 {
+        r.splice(inside, mut to)
+        return .None
+    }
+    .Some(r.add(mut to, g, b))
+}
+
+/// Adds the items of `inside` as they are.
+fn Reader.splice(mut r: Reader, inside: Chain, mut to: Chain) {
+    if inside.first == NOWHERE { return }
+    if to.last == NOWHERE { to.first = inside.first } else { r.p.items[to.last.to_u64()].next = inside.first }
+    to.last = inside.last
+}
+
+/// The element an attribute links to, unless it is being read.
+fn Reader.link(r: Reader, n: u32, name: Att) -> Option<u32> {
+    let link = r.d.linked(n, name) ?? return .None
+    if r.busy.contains(link) { .None } else { .Some(link) }
+}
+
+/// The clip of a `<clipPath>`; none when it cannot be used, and what it clips is then left out.
+fn Reader.convert_clip(mut r: Reader, n: u32, s: Setting, b: [f32; 4]) -> Option<u32> needs { std.sys.Fs } fails { Fail } {
+    if r.d.nodes[n.to_u64()].tag != .ClipPath { return .None }
+    let m = SAME
+    if r.d.attr(n, .Transform) is .Some(v) {
+        let given = svg_transform(v) ?? return .None
+        if !given.is_sound() { return .None }
+        m = r.transform(n, .Transform, s)
+    }
+    let by_box = eq(r.d.attr(n, .ClipPathUnits) ?? b"", "objectBoundingBox")
+    if !by_box { if r.made.lookup(n) is .Some(known) { return .Some(known) } }
+    if by_box {
+        if !is_solid(b) { return .None }
+        m = m.times(from_unit(b))
+    }
+    r.enter(n)?
+    defer { r.leave() }
+    let clip = ClipShape { m, first: NOWHERE, clip: NOWHERE }
+    if r.link(n, .ClipPath) is .Some(link) { clip.clip = r.convert_clip(link, s, b)? ?? return .None }
+    let inside = EMPTY_CHAIN
+    r.convert_children(n, Setting { clip: true, m: SAME, ..s }, mut inside)?
+    if inside.first == NOWHERE { return .None }
+    clip.first = inside.first
+    let id = r.p.clips.len().to_u32()
+    r.p.clips.push(clip)
+    if !by_box { r.made.insert(n, id) }
+    .Some(id)
+}
+
+/// A clip to a box.
+fn Reader.clip_box(mut r: Reader, b: [f32; 4]) -> u32 {
+    let inside = EMPTY_CHAIN
+    let path = r.p.box_path(b)
+    let _ = r.add(mut inside, Item { kind: .Path, path, fill: .Some(Fill { brush: r.color_brush(BLACK), opacity: 1.0, evenodd: false }), ..BLANK }, b)
+    r.p.clips.push(ClipShape { m: SAME, first: inside.first, clip: NOWHERE })
+    r.p.clips.len().to_u32() - 1
+}
+
+/// The mask of a `<mask>`; none when it cannot be used, and what it masks is then left out.
+fn Reader.convert_mask(mut r: Reader, n: u32, s: Setting, b: [f32; 4]) -> Option<u32> needs { std.sys.Fs } fails { Fail } {
+    if r.d.nodes[n.to_u64()].tag != .Mask { return .None }
+    let by_box = !eq(r.d.attr(n, .MaskUnits) ?? b"", "userSpaceOnUse")
+    let content_by_box = eq(r.d.attr(n, .MaskContentUnits) ?? b"", "objectBoundingBox")
+    if !by_box && !content_by_box { if r.made.lookup(n) is .Some(known) { return .Some(known) } }
+    let (edge, size) = (SvgLength { n: -10.0, unit: .Percent }, SvgLength { n: 120.0, unit: .Percent })
+    let area = r.area(n, by_box, s, [edge, edge, size, size]) ?? return .None
+    let id = r.p.masks.len().to_u32()
+    if by_box {
+        // What has no size is masked whole.
+        if !is_solid(b) {
+            r.p.masks.push(Veil { box: area, alpha: false, first: NOWHERE, mask: NOWHERE })
+            return .Some(id)
+        }
+        area = in_box(area, b)
+    }
+    r.enter(n)?
+    defer { r.leave() }
+    let veil = Veil { box: area, alpha: eq(r.d.attr(n, .MaskType) ?? b"", "alpha"), first: NOWHERE, mask: NOWHERE }
+    if r.link(n, .Mask) is .Some(link) { veil.mask = r.convert_mask(link, s, b)? ?? return .None }
+    let m = SAME
+    if content_by_box {
+        if !is_solid(b) { return .None }
+        m = from_unit(b)
+    }
+    let inside = EMPTY_CHAIN
+    r.convert_children(n, Setting { m, ..s }, mut inside)?
+    if inside.first == NOWHERE { return .None }
+    veil.first = inside.first
+    if content_by_box {
+        let all = EMPTY_CHAIN
+        veil.first = r.wrap(mut all, inside, m)
+    }
+    r.p.masks.push(veil)
+    let id = r.p.masks.len().to_u32() - 1
+    if !by_box && !content_by_box { r.made.insert(n, id) }
+    .Some(id)
+}
+
+/// The x, y, width and height of an element, `other` when it does not say; none without a size.
+fn Reader.area(r: Reader, n: u32, by_box: bool, s: Setting, other: [SvgLength; 4]) -> Option<[f32; 4]> {
+    let out: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let names: [Att; 4] = [.X, .Y, .Width, .Height]
+    for i in 0..4 { out[i] = r.measure(n, names[i], by_box, s, other[i]) }
+    if is_area(out) { .Some(out) } else { .None }
+}
+
+/// An area given in parts of a box.
+fn in_box(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    let (w, h) = (b[2] - b[0], b[3] - b[1])
+    [a[0] * w + b[0], a[1] * h + b[1], a[2] * w, a[3] * h]
+}
+
+/// Adds the copy a `use` makes.
+fn Reader.convert_use(mut r: Reader, n: u32, s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let child = r.d.nodes[n.to_u64()].first
+    if child == NOWHERE { return }
+    let linked = r.d.nodes[child.to_u64()].tag
+    if linked == .Symbol && s.clip { return }
+    let from = r.waiting.len()
+    let inner = Setting { context: .Use, fill: r.fill(n, true, s)?, pen: r.pen(n, true, s)?, ..s }
+    let own = r.transform(n, .Transform, s)
+    let place = shift(r.length(n, .X, s, ZERO_LENGTH), r.length(n, .Y, s, ZERO_LENGTH))
+    let all = SvgLength { n: 100.0, unit: .Percent }
+    if linked == .Symbol {
+        // Percentages in a symbol are of the size the `use` gives.
+        let w = if r.d.find_attr(n, .Width) is .Some(_) { r.length(n, .Width, s, all) } else { s.view[2] }
+        let h = if r.d.find_attr(n, .Height) is .Some(_) { r.length(n, .Height, s, all) } else { s.view[3] }
+        if is_length(w) && is_length(h) { inner.view = [s.view[0], s.view[1], w, h] }
+        if r.fit_view(n, child, inner) is .Some(m) { place = place.times(m) }
+        if r.window(n, child, inner) is .Some(b) {
+            // The clip is around the copy, the styles of the `use` inside it.
+            let outer = EMPTY_CHAIN
+            let content = EMPTY_CHAIN
+            let around = Setting { m: s.m.times(own), ..inner }
+            r.convert_inside(child, place, around, mut content)?
+            let _ = r.close_group(n, inner, content, true, .Some(SAME), mut outer)?
+            if outer.first == NOWHERE { return }
+            let g = r.add(mut to, Item { first: outer.first, m: own, clip: r.clip_box(b), ..BLANK }, r.chain_box(outer.first))
+            r.settle_waiting(from, around.m, r.boxes[g.to_u64()])
+            return
+        }
+    } else {
+        inner.use_w = .None
+        inner.use_h = .None
+        if linked == .Svg {
+            if r.d.find_attr(n, .Width) is .Some(_) { inner.use_w = .Some(r.length(n, .Width, s, all)) }
+            if r.d.find_attr(n, .Height) is .Some(_) { inner.use_h = .Some(r.length(n, .Height, s, all)) }
+        }
+    }
+    let m = own.times(place)
+    let content = EMPTY_CHAIN
+    let group: Option<u32> = .None
+    let around = Setting { m: s.m.times(m), ..inner }
+    if linked == .Symbol {
+        r.convert_inside(child, m, inner, mut content)?
+        group = r.close_group(n, inner, content, false, .Some(SAME), mut to)?
+        around.m = s.m
+    } else {
+        r.convert_children(n, around, mut content)?
+        group = r.close_group(n, inner, content, !m.is_same(), .Some(m), mut to)?
+    }
+    if group is .Some(g) { r.settle_waiting(from, around.m, r.boxes[g.to_u64()]) }
+}
+
+/// Adds what an element holds through `m`, with the styles of the element.
+fn Reader.convert_inside(mut r: Reader, n: u32, m: Matrix, s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let inside = EMPTY_CHAIN
+    r.convert_children(n, Setting { m: s.m.times(m), ..s }, mut inside)?
+    let _ = r.close_group(n, s, inside, !m.is_same(), .Some(m), mut to)?
+}
+
+/// Adds an `svg` inside another.
+fn Reader.convert_svg(mut r: Reader, n: u32, s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let own = r.transform(n, .Transform, s)
+    let place = shift(r.length(n, .X, s, ZERO_LENGTH), r.length(n, .Y, s, ZERO_LENGTH))
+    let (w, h) = r.window_size(n, s)
+    let inner = s
+    if r.d.view_box(n) is .Some(v) { inner.view = v } else if is_length(w) && is_length(h) { inner.view = [place.e, place.f, w, h] }
+    if r.fit_view(n, n, s) is .Some(m) { place = place.times(m) }
+    let .Some(b) = r.window(n, n, s) else { return r.convert_inside(n, own.times(place), inner, mut to)? }
+    let inside = EMPTY_CHAIN
+    r.convert_inside(n, place, Setting { m: s.m.times(own), ..inner }, mut inside)?
+    let _ = r.add(mut to, Item { first: inside.first, m: own, clip: r.clip_box(b), ..BLANK }, r.chain_box(inside.first))
+}
+
+/// The size of a `use` or of an `svg`, that a `use` may set.
+fn Reader.window_size(r: Reader, n: u32, s: Setting) -> (f32, f32) {
+    let all = SvgLength { n: 100.0, unit: .Percent }
+    let (w, h) = (r.length(n, .Width, s, all), r.length(n, .Height, s, all))
+    if r.d.nodes[n.to_u64()].tag == .Svg { (s.use_w ?? w, s.use_h ?? h) } else { (w, h) }
+}
+
+/// The box a symbol or an `svg` is cut to; none when all of it shows.
+fn Reader.window(r: Reader, n: u32, linked: u32, s: Setting) -> Option<[f32; 4]> {
+    let overflow = r.d.attr(linked, .Overflow) ?? b""
+    if eq(overflow, "visible") || eq(overflow, "auto") { return .None }
+    if r.d.nodes[n.to_u64()].tag == .Svg && s.use_w is .None && s.use_h is .None {
+        if r.d.find_attr(n, .Width) is .None || r.d.find_attr(n, .Height) is .None { return .None }
+    }
+    let (w, h) = r.window_size(n, s)
+    if !is_length(w) || !is_length(h) { return .None }
+    let (x, y) = (r.length(n, .X, s, ZERO_LENGTH), r.length(n, .Y, s, ZERO_LENGTH))
+    .Some([x, y, x + w, y + h])
+}
+
+/// From the view box of `linked` to the size of `n`.
+fn Reader.fit_view(r: Reader, n: u32, linked: u32, s: Setting) -> Option<Matrix> {
+    let (w, h) = r.window_size(n, s)
+    if !is_length(w) || !is_length(h) { return .None }
+    let view = r.d.view_box(linked) ?? return .None
+    .Some(r.view_transform(view, linked, w, h))
+}
+
+/// From a view box to a size, as the `preserveAspectRatio` of `n` asks.
+fn Reader.view_transform(r: Reader, view: [f32; 4], n: u32, w: f32, h: f32) -> Matrix {
+    svg_aspect(r.d.attr(n, .PreserveAspectRatio) ?? b"").fit(view, w, h)
+}
+
+/// How a drawing takes the room it has: where it is put (0, 0.5 or 1 of what is left), stretched
+/// or not, and whether it fills it all.
+@derive(Copy)
+struct Aspect { x: f32, y: f32, stretched: bool, slice: bool }
+
+fn svg_aspect(s: [u8]) -> Aspect {
+    let middle = Aspect { x: 0.5, y: 0.5, stretched: false, slice: false }
+    let t = trim(s)
+    if starts(t, "defer ") { t = trim(t[6..t.len()]) }
+    let end = find(t, ' ')
+    let word = t[0..end]
+    let how = trim(t[end..t.len()])
+    if how.len() > 0 && !eq(how, "meet") && !eq(how, "slice") { return middle }
+    let slice = eq(how, "slice")
+    if eq(word, "none") { return Aspect { x: 0.0, y: 0.0, stretched: true, slice } }
+    if word.len() != 8 || word[0] != 'x' || word[4] != 'Y' { return middle }
+    let x = side_named(word[1..4]) ?? return middle
+    let y = side_named(word[5..8]) ?? return middle
+    Aspect { x, y, stretched: false, slice }
+}
+
+fn side_named(s: [u8]) -> Option<f32> { if eq(s, "Min") { .Some(0.0) } else if eq(s, "Mid") { .Some(0.5) } else if eq(s, "Max") { .Some(1.0) } else { .None } }
+
+fn Aspect.fit(a: Aspect, view: [f32; 4], w: f32, h: f32) -> Matrix {
+    let (sx, sy) = (w / view[2], h / view[3])
+    if !a.stretched {
+        sx = if a.slice { max(sx, sy) } else { min(sx, sy) }
+        sy = sx
+    }
+    Matrix {
+        a: sx, b: 0.0, c: 0.0, d: sy
+        e: 0.0 - view[0] * sx + (w - view[2] * sx) * a.x, f: 0.0 - view[1] * sy + (h - view[3] * sy) * a.y
+    }
+}
+
+/// Adds a path, its markers around it.
+fn Reader.convert_path(mut r: Reader, n: u32, path: Contour, s: Setting, mut to: Chain) needs { std.sys.Fs } fails { Fail } {
+    let b = r.p.path_box(path, SAME)
+    let room = r.p.has_room(path)
+    let shown = eq_or(r.d.styled(n, .Visibility), "visible")
+    let fill = r.fill(n, room, s)?
+    let pen = r.pen(n, room, s)?
+    let order = paint_order(r.d.styled(n, .PaintOrder))
+    let marks = EMPTY_CHAIN
+    let marked = shown && !s.clip && r.has_markers(n)
+    if marked { r.convert_markers(n, path, Setting { context: .Shape, fill, pen, shape_m: s.m, shape_box: b, ..s }, mut marks)? }
+    let speed = r.d.styled(n, .ShapeRendering)
+    let item = Item {
+        kind: .Path, path, pen_first: order[0] == 1 || (order[0] == 2 && order[1] == 1)
+        smooth: !(eq(speed, "optimizeSpeed") || eq(speed, "crispEdges")), ..BLANK
+    }
+    // A hidden path has a box, and draws nothing.
+    if shown {
+        item.fill = fill
+        item.pen = pen
+    }
+    if !marked {
+        r.add_path(item, s, b, mut to)
+        return
+    }
+    // Markers may come between the fill and the stroke.
+    let split = order[1] == 2
+    if order[0] != 2 { r.add_path(if split { one_paint(item, order[0]) } else { item }, s, b, mut to) }
+    let _ = r.wrap(mut to, marks, SAME)
+    if split || order[0] == 2 { r.add_path(if split { one_paint(item, order[2]) } else { item }, s, b, mut to) }
+}
+
+/// Only the fill (0) or the stroke (1) of a path.
+fn one_paint(item: Item, kind: u8) -> Item { if kind == 0 { Item { pen: .None, ..item } } else { Item { fill: .None, ..item } } }
+
+fn Reader.add_path(mut r: Reader, item: Item, s: Setting, b: [f32; 4], mut to: Chain) {
+    let _ = r.add(mut to, item, b)
+    r.settle(Waiting { items: (r.p.items.len() - 1, r.p.items.len()), spans: (0, 0), m: s.m }, b)
+}
+
+/// Whether a value is `word`, or was not given.
+fn eq_or(s: [u8], word: str) -> bool { s.len() == 0 || eq(s, word) || !(eq(s, "hidden") || eq(s, "collapse")) }
+
+/// The order of the fill (0), the stroke (1) and the markers (2).
+fn paint_order(s: [u8]) -> [u8; 3] {
+    let normal: [u8; 3] = [0, 1, 2]
+    let out: [u8; 3] = [0, 0, 0]
+    let count: u64 = 0
+    let at: u64 = 0
+    loop {
+        skip_blank(s, mut at)
+        if at >= s.len() { break }
+        let start = at
+        while at < s.len() && !is_blank(s[at]) { at += 1 }
+        let word = s[start..at]
+        let kind: u8 = if eq(word, "fill") { 0 } else if eq(word, "stroke") { 1 } else if eq(word, "markers") { 2 } else { return normal }
+        for i in 0..count { if out[i] == kind { return normal } }
+        out[count] = kind
+        count += 1
+    }
+    if count == 0 { return normal }
+    // Those left out follow in their usual order.
+    for kind in normal {
+        let there = false
+        for i in 0..count { if out[i] == kind { there = true } }
+        if !there {
+            out[count] = kind
+            count += 1
+        }
+    }
+    out
+}
+
+fn blend_named(s: [u8]) -> BlendMode {
+    let names: [(str, BlendMode); 15] = [
+        ("multiply", .Multiply), ("screen", .Screen), ("overlay", .Overlay), ("darken", .Darken), ("lighten", .Lighten),
+        ("color-dodge", .ColorDodge), ("color-burn", .ColorBurn), ("hard-light", .HardLight), ("soft-light", .SoftLight),
+        ("difference", .Difference), ("exclusion", .Exclusion), ("hue", .Hue), ("saturation", .Saturation), ("color", .Color),
+        ("luminosity", .Luminosity),
+    ]
+    for (name, mode) in names { if eq(s, name) { return mode } }
+    .Normal
+}
+
+const SVG_FEATURES: [str; 24] = [
+    "SVGDOM-static", "SVG-static", "CoreAttribute", "Structure", "BasicStructure", "ContainerAttribute", "ConditionalProcessing",
+    "Image", "Style", "Shape", "Text", "BasicText", "PaintAttribute", "BasicPaintAttribute", "OpacityAttribute",
+    "GraphicsAttribute", "BasicGraphicsAttribute", "Marker", "Gradient", "Pattern", "Clip", "BasicClip", "Mask", "XlinkAttribute",
+]
+
+/// Whether an element is for a reader in English with the usual features of SVG.
+fn Reader.fits_reader(r: Reader, n: u32) -> bool {
+    if r.d.find_attr(n, .RequiredExtensions) is .Some(_) { return false }
+    if r.d.attr(n, .RequiredFeatures) is .Some(v) {
+        let from: u64 = 0
+        while from <= v.len() {
+            let end = find_from(v, ' ', from)
+            let word = v[from..end]
+            let base = "http://www.w3.org/TR/SVG11/feature#"
+            if !starts(word, base) { return false }
+            let name = word[base.len()..word.len()]
+            if !(eq(name, "Filter") || eq(name, "BasicFilter") || SVG_FEATURES.any({ f => eq(name, f) })) { return false }
+            from = end + 1
+        }
+    }
+    let langs = r.d.attr(n, .SystemLanguage) ?? return true
+    let from: u64 = 0
+    while from <= langs.len() {
+        let end = find_from(langs, ',', from)
+        let lang = trim(langs[from..end])
+        if eq(lang[0..find(lang, '-')], "en") { return true }
+        from = end + 1
+    }
+    false
+}
+
+fn SvgDoc.length_attr(d: SvgDoc, n: u32, name: Att) -> Option<SvgLength> {
+    let v = d.attr(n, name) ?? return .None
+    svg_length(v)
+}
+
+fn SvgDoc.view_box(d: SvgDoc, n: u32) -> Option<[f32; 4]> {
+    let v = d.attr(n, .ViewBox) ?? return .None
+    svg_view_box(v)
+}
+
+/// An opacity, from 0 to 1; one that cannot be read is 1.
+fn SvgDoc.opacity(d: SvgDoc, n: u32, name: Att) -> f32 {
+    let l = d.length_attr(n, name) ?? return 1.0
+    if l.unit == .Percent { return clamp(l.n / 100.0, 0.0, 1.0) }
+    if l.unit == .None { clamp(l.n, 0.0, 1.0) } else { 1.0 }
+}
+
+/// The transform of an element, around its `transform-origin`.
+fn Reader.transform(r: Reader, n: u32, name: Att, s: Setting) -> Matrix {
+    let m = SAME
+    if r.d.attr(n, name) is .Some(v) { m = sound_transform(v) }
+    let origin = r.d.attr(n, .TransformOrigin) ?? return m
+    let (x, y) = svg_origin(origin) ?? return m
+    let (dx, dy) = (r.convert(x, n, .Width, s), r.convert(y, n, .Height, s))
+    shift(dx, dy).times(m).times(shift(0.0 - dx, 0.0 - dy))
+}
+
+/// A `transform-origin`: two lengths or names of sides.
+fn svg_origin(s: [u8]) -> Option<(SvgLength, SvgLength)> {
+    let found: [Option<SvgLength>; 2] = [.None, .None]
+    let count: u64 = 0
+    let at: u64 = 0
+    // Whether the first word is a side up or down.
+    let down = false
+    loop {
+        skip_blank(s, mut at)
+        if at >= s.len() || count == 2 { break }
+        let start = at
+        if starts_ident(s[at]) {
+            while at < s.len() && starts_ident(s[at]) { at += 1 }
+            let word = s[start..at]
+            if eq(word, "left") { found[0] = .Some(in_percent(0.0)) } else if eq(word, "right") { found[0] = .Some(in_percent(100.0)) } else if eq(word, "top") || eq(word, "bottom") {
+                if count == 0 { down = true }
+                found[1] = .Some(in_percent(if eq(word, "top") { 0.0 } else { 100.0 }))
+            } else if eq(word, "center") { found[if down { 0 } else { count }] = .Some(in_percent(50.0)) } else { return .None }
+        } else {
+            found[if down { 0 } else { count }] = .Some(svg_length_at(s, mut at) ?? return .None)
+        }
+        count += 1
+    }
+    if count == 0 { return .None }
+    let half = in_percent(50.0)
+    .Some((found[0] ?? half, found[1] ?? half))
+}
+
+/// A length of an element in the units of the drawing, `other` when it does not say.
+fn Reader.length(r: Reader, n: u32, name: Att, s: Setting, other: SvgLength) -> f32 { r.measure(n, name, false, s, other) }
+
+/// The same; `by_box`: percentages are of a box that is not known yet.
+fn Reader.measure(r: Reader, n: u32, name: Att, by_box: bool, s: Setting, other: SvgLength) -> f32 {
+    let l = r.d.length_attr(n, name) ?? other
+    if by_box && l.unit == .Percent { l.n / 100.0 } else { r.convert(l, n, name, s) }
+}
+
+fn Reader.convert(r: Reader, l: SvgLength, n: u32, name: Att, s: Setting) -> f32 {
+    match l.unit {
+        .None | .Px => l.n
+        .Em => l.n * r.d.font_size(n)
+        .Ex => l.n * r.d.font_size(n) / 2.0
+        .Percent => {
+            let base = match name {
+                .Cx | .Dx | .Fx | .MarkerWidth | .RefX | .Rx | .Width | .X | .X1 | .X2 => s.view[2]
+                .Cy | .Dy | .Fy | .Height | .MarkerHeight | .RefY | .Ry | .Y | .Y1 | .Y2 => s.view[3]
+                _ => ((s.view[2] * s.view[2] + s.view[3] * s.view[3]) / 2.0).sqrt()
+            }
+            base * l.n / 100.0
+        }
+        _ => l.n * inches(l.unit)
+    }
+}
+
+/// The length of a printed unit, at 96 a inch.
+fn inches(unit: LengthUnit) -> f32 {
+    match unit {
+        .In => 96.0
+        .Cm => 96.0 / 2.54
+        .Mm => 96.0 / 25.4
+        .Pt => 96.0 / 72.0
+        _ => 96.0 / 6.0
+    }
+}
+
+/// The size of the font around an element.
+fn SvgDoc.font_size(d: SvgDoc, n: u32) -> f32 {
+    let holders: Vec<u32> = []
+    let at = n
+    while at != NOWHERE {
+        if d.find_attr(at, .FontSize) is .Some(_) { holders.push(at) }
+        at = d.nodes[at.to_u64()].parent
+    }
+    let size: f32 = 12.0
+    let i = holders.len()
+    while i > 0 {
+        i -= 1
+        let v = d.attr(holders[i], .FontSize) ?? b""
+        if svg_length(v) is .Some(l) {
+            size = match l.unit {
+                .None | .Px => l.n
+                .Em => l.n * size
+                .Ex => l.n * size / 2.0
+                .Percent => l.n * size * 0.01
+                _ => l.n * inches(l.unit)
+            }
+        } else if named_size(v) is .Some(step) {
+            size *= std.f32.pow(1.2, step.to_f32())
+        }
+    }
+    size
+}

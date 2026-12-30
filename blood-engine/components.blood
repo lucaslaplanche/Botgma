@@ -1,0 +1,379 @@
+namespace engine
+
+// Components: a main ("component": "Name") with its variants and props, and its instances
+// ("of": "Name"). The Rust engine's `components.rs`.
+
+/// Most components an instance can sit inside, and most instances drawn in one page: components
+/// that each hold several of the next would otherwise multiply at each level.
+const MAX_NESTING: u64 = 24
+const MAX_INSTANCES: u64 = 20000
+
+/// Main components by name (variants share one) and by id.
+struct Library { index: Map<str, u64>, mains: Vec<Vec<V>> }
+
+/// The components being expanded around a layer, outermost first, and the instances so far.
+struct Nesting { chain: Vec<V>, expanded: u64 }
+
+fn Nesting.new() -> Nesting { Nesting { chain: [], expanded: 0 } }
+
+fn Library.new(d: Doc, pages: Vec<V>) -> Library {
+    let lib = Library { index: Map.new<str, u64>(), mains: [] }
+    for p in pages { lib.collect(d, p) }
+    lib
+}
+
+fn Library.collect(mut lib: Library, d: Doc, list: V) {
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        let name = d.get(v, K_COMPONENT)
+        if name.tag == STR {
+            lib.add(d.str(name), v)
+            let id = d.get(v, K_ID)
+            if id.tag == STR { lib.add(d.str(id), v) }
+        }
+        lib.collect(d, d.get(v, K_CHILDREN))
+    }
+}
+
+fn Library.add(mut lib: Library, name: [u8], main: V) {
+    if lib.index.lookup_bytes(name) is .Some(i) {
+        lib.mains[i].push(main)
+    } else {
+        lib.index.insert(std.text.from_utf8_lossy(name), lib.mains.len())
+        lib.mains.push([main])
+    }
+}
+
+/// The component an instance's `of` stands for: its name, so a variant holding another variant of
+/// itself is a cycle too.
+fn Library.component_of(lib: Library, d: Doc, of: V) -> V {
+    if lib.index.lookup_bytes(d.str(of)) is .Some(i) {
+        let name = d.get(lib.mains[i][0], K_COMPONENT)
+        if name.tag == STR { return name }
+    }
+    of
+}
+
+/// Whether two variant values are the same, whatever their case.
+fn same_value(d: Doc, a: V, b: V) -> bool {
+    if a.tag == STR && b.tag == STR { return eq_fold(d.str(a), d.str(b)) }
+    let x = std.bytes.Bytes.new()
+    let y = std.bytes.Bytes.new()
+    d.push_text_of(a, mut x)
+    d.push_text_of(b, mut y)
+    eq_fold(x, y)
+}
+
+fn score(d: Doc, main: V, wanted: V) -> i64 {
+    let mine = d.get(main, K_VARIANT)
+    let n: i64 = 0
+    for i in wanted.a..wanted.a + wanted.len() {
+        let e = d.entries[i]
+        let has = d.get(mine, e.key)
+        if has.is_some() { n += if same_value(d, has, e.v) { 10 } else { -10 } }
+    }
+    n
+}
+
+/// Main component for an instance: `of` is a component name or a main's id; `variant` picks among
+/// the mains of that name (best match, else the first one). None when there is no such component.
+fn Library.pick(lib: Library, mut d: Doc, of: V, variant: V) -> V {
+    let .Some(direct) = lib.index.lookup_bytes(d.str(of)) else { return V.none() }
+    // `of` was an id: consider every variant of that component.
+    let all = lib.index.lookup_bytes(d.str(lib.component_of(d, of))) ?? direct
+    let one = lib.mains[direct].len() == 1
+    let first = lib.mains[direct][0]
+    if variant.tag != OBJ || variant.n == 0 {
+        return if one && lib.mains[all].len() > 1 { first } else { lib.mains[all][0] }
+    }
+    // Start from the variant of the main named by id, then apply the wanted keys.
+    let mine = d.get(first, K_VARIANT)
+    let wanted = if one && mine.tag == OBJ { d.merged(mine, variant) } else { variant }
+    let best: u64 = 0
+    let best_score = score(d, lib.mains[all][0], wanted)
+    let most = wanted.len().to_i64() * 10
+    for i in 1..lib.mains[all].len() {
+        if best_score == most { break }
+        let s = score(d, lib.mains[all][i], wanted)
+        if s > best_score {
+            best = i
+            best_score = s
+        }
+    }
+    lib.mains[all][best]
+}
+
+/// An instance as plain layers: its main's tree with props, root overrides and overrides applied.
+/// `id` is the instance's; child ids become "<instance id>/<main child id>". None when its
+/// component does not exist.
+fn Library.expand(lib: Library, mut d: Doc, obj: V, id: V, mut warnings: Warnings) -> V {
+    let of = d.get(obj, K_OF)
+    let main = lib.pick(mut d, of, d.get(obj, K_VARIANT))
+    if main.tag != OBJ { return V.none() }
+    warn_props(d, d.get(main, K_PROPS), d.get(obj, K_PROPS), of, id, mut warnings)
+    let props = d.merged(d.get(main, K_PROPS), d.get(obj, K_PROPS))
+    let filled = d.fill(main, if props.tag == OBJ && props.n > 0 { props } else { V.none() }, id, false)
+    // The main's identity is replaced by the instance's; its own props win over the main's.
+    let own = d.open_entries.len()
+    for i in obj.a..obj.a + obj.len() {
+        let e = d.entries[i]
+        if !(e.key == K_ID || e.key == K_TYPE || e.key == K_OF || e.key == K_OVERRIDES || e.key == K_CHILDREN
+            || e.key == K_COMPONENT || e.key == K_VARIANT || e.key == K_PROPS) { d.open_entries.push(e) }
+    }
+    d.open_entry(own, K_ID, id)
+    let over = d.close_object(own)
+    let base = d.open_entries.len()
+    d.open_merged(filled, over)
+    let kept = base
+    for i in base..d.open_entries.len() {
+        let e = d.open_entries[i]
+        let removed = e.key == K_COMPONENT || e.key == K_VARIANT || e.key == K_PROPS
+            || (e.v.tag == NULL && d.get(over, e.key).is_some())
+        if !removed {
+            d.open_entries[kept] = e
+            kept += 1
+        }
+    }
+    d.open_entries.truncate(kept)
+    let root = d.close_object(base)
+    let overrides = d.get(obj, K_OVERRIDES)
+    if overrides.tag == OBJ {
+        for i in overrides.a..overrides.a + overrides.len() {
+            let e = d.entries[i]
+            if d.overridden(root, e.key, e.v) is .Some(new) {
+                root = new
+            } else {
+                warnings.of(d, id, "override target '${d.key_text(e.key)}' not found in component ${quoted(d.str(of))}")
+            }
+        }
+    }
+    root
+}
+
+/// Says which props `given` to an instance its component does not have.
+fn warn_props(d: Doc, has: V, given: V, of: V, id: V, mut warnings: Warnings) {
+    if given.tag != OBJ { return }
+    let names: Vec<str> = []
+    if has.tag == OBJ { for i in has.a..has.a + has.len() { names.push(d.key_text(d.entries[i].key).to_owned()) } }
+    for i in given.a..given.a + given.len() {
+        let name = d.key_text(d.entries[i].key).to_owned()
+        if names.contains(name) { continue }
+        warnings.of(d, id, "component ${quoted(d.str(of))} has no prop '$name' (props: ${commas(names)})")
+        names.push(name)
+        names.sort()
+    }
+}
+
+/// `v` with the "{prop}" placeholders of its texts replaced (props none: left alone) and, when
+/// `prefix` is a text, the ids of the layers under it prefixed. `child`: `v` is itself one.
+fn Doc.fill(mut d: Doc, v: V, props: V, prefix: V, child: bool) -> V {
+    if v.tag == STR {
+        return if props.tag == OBJ && find(d.str(v), '{') < v.len() { d.filled_text(v, props) } else { v }
+    }
+    if v.tag == ARR {
+        let base = d.open_items.len()
+        let changed = false
+        for i in 0..v.len() {
+            let old = d.at(v, i)
+            let new = d.fill(old, props, prefix, child)
+            changed = changed || !old.same(new)
+            d.open_items.push(new)
+        }
+        if changed { return d.close_list(base) }
+        d.open_items.truncate(base)
+        return v
+    }
+    if v.tag != OBJ { return v }
+    let base = d.open_entries.len()
+    let changed = false
+    let layer = child || prefix.tag == STR
+    let has_id = false
+    for i in v.a..v.a + v.len() {
+        let old = d.entries[i]
+        let new = old.v
+        if old.key == K_ID {
+            has_id = true
+            if child { new = d.prefixed(prefix, old.v) }
+        } else if layer && old.key == K_CHILDREN && old.v.tag == ARR {
+            new = d.fill(old.v, props, prefix, true)
+        } else if props.tag == OBJ {
+            new = d.fill(old.v, props, V.none(), false)
+        }
+        changed = changed || !old.v.same(new)
+        d.open_entries.push(Entry { key: old.key, v: new })
+    }
+    if child && !has_id {
+        let id = d.prefixed(prefix, V.none())
+        d.open_entry(base, K_ID, id)
+        changed = true
+    }
+    if changed { return d.close_object(base) }
+    d.open_entries.truncate(base)
+    v
+}
+
+/// The id of a main's layer inside the instance `prefix`.
+fn Doc.prefixed(mut d: Doc, prefix: V, id: V) -> V {
+    let at = d.text.len()
+    d.push_str_value(prefix)
+    d.text.push_byte('/')
+    if id.tag == STR { d.push_str_value(id) } else { d.text.push_byte('?') }
+    d.str_from(at)
+}
+
+fn Doc.filled_text(mut d: Doc, v: V, props: V) -> V {
+    let t = trim(d.str(v))
+    if t.len() >= 2 && t[0] == '{' && t[t.len() - 1] == '}' {
+        let name = t[1..t.len() - 1]
+        // `{!flag}`: the opposite of a boolean prop.
+        if name.len() > 0 && name[0] == '!' {
+            let flag = d.get_named(props, name[1..name.len()])
+            if flag.tag == TRUE || flag.tag == FALSE { return V.bool(flag.tag == FALSE) }
+        }
+        let whole = d.get_named(props, name)
+        if whole.is_some() { return whole }
+    }
+    // One pass over the text as written: a prop's value is never read for placeholders.
+    let out = std.bytes.Bytes.with_capacity(v.len())
+    let s = d.str(v)
+    let at: u64 = 0
+    loop {
+        let open = find_from(s, '{', at)
+        if open == s.len() { break }
+        out.push_bytes(s[at..open])
+        at = open + 1
+        let close = find_from(s, '}', at)
+        let found = if close < s.len() { d.get_named(props, s[at..close]) } else { V.none() }
+        if found.is_some() {
+            d.push_text_of(found, mut out)
+            at = close + 1
+        } else {
+            out.push_byte('{')
+        }
+    }
+    out.push_bytes(s[at..s.len()])
+    d.new_str(out)
+}
+
+/// Descendant of `v` (not crossing nested instances) of a name or an original id: the place of
+/// each layer on the way, empty when there is none.
+fn Doc.find_descendant(d: Doc, v: V, key: [u8]) -> Vec<u64> {
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) {
+        let k = d.at(kids, i)
+        let id = d.str(d.get(k, K_ID))
+        let n = key.len()
+        let name = d.get(k, K_NAME)
+        if (name.tag == STR && std.bytes.eq(d.str(name), key))
+            || (id.len() > n && id[id.len() - n - 1] == '/' && std.bytes.ends_with(id, key)) { return [i] }
+    }
+    for i in 0..d.count(kids) {
+        let below = d.find_descendant(d.at(kids, i), key)
+        if below.len() > 0 {
+            let path: Vec<u64> = [i]
+            path.append_copy(below)
+            return path
+        }
+    }
+    []
+}
+
+/// `root` with the layer that `path` leads to replaced by `new`.
+fn Doc.replaced(mut d: Doc, root: V, path: Vec<u64>, depth: u64, new: V) -> V {
+    if depth == path.len() { return new }
+    let kids = d.get(root, K_CHILDREN)
+    let kid = d.replaced(d.at(kids, path[depth]), path, depth + 1, new)
+    let base = d.open_items.len()
+    for i in 0..kids.len() {
+        let k = if i == path[depth] { kid } else { d.at(kids, i) }
+        d.open_items.push(k)
+    }
+    let list = d.close_list(base)
+    d.with(root, K_CHILDREN, list)
+}
+
+/// `root` with one override applied; `path` is the name of a layer, or names from the outside in.
+/// Paths going through a nested instance are handed to that instance. None: no such layer.
+fn Doc.overridden(mut d: Doc, root: V, path: u32, val: V) -> Option<V> {
+    let names = d.key_text(path).to_owned()
+    let s = std.bytes.of_str(names)
+    let cur = root
+    let way: Vec<u64> = []
+    let i: u64 = 0
+    while i < s.len() {
+        let end = find_from(s, '/', i)
+        if end == i {
+            i += 1
+            continue
+        }
+        let step = d.find_descendant(cur, s[i..end])
+        if step.len() == 0 { return .None }
+        for at in step { cur = d.at(d.get(cur, K_CHILDREN), at) }
+        way.append_copy(step)
+        i = end
+        while i < s.len() && s[i] == '/' { i += 1 }
+        if i < s.len() && d.get(cur, K_OF).is_some() {
+            let rest = d.key(trim_matches(s[i..s.len()], "/"))
+            let given = d.get(cur, K_OVERRIDES)
+            // Overrides that are no object stay as they are.
+            if given.is_some() && given.tag != OBJ { return .Some(root) }
+            let old = d.get(given, rest)
+            let new = if old.tag == OBJ && val.tag == OBJ { d.merged(old, val) } else { val }
+            let all = d.with(given, rest, new)
+            return .Some(d.replaced(root, way, 0, d.with(cur, K_OVERRIDES, all)))
+        }
+    }
+    .Some(d.replaced(root, way, 0, d.changed_by(cur, val)))
+}
+
+/// Layer `t` with an override's value in it: props, or the one value a shorthand sets.
+fn Doc.changed_by(mut d: Doc, t: V, val: V) -> V {
+    if t.tag != OBJ { return t }
+    if val.tag == TRUE || val.tag == FALSE { return d.with(t, K_VISIBLE, val) }
+    if val.tag == STR {
+        if d.get(t, K_ICON).is_some() { return d.with(t, K_ICON, val) }
+        if d.get(t, K_SRC).is_some() { return d.with(t, K_SRC, val) }
+        return d.with(d.with(t, K_TEXT, val), K_SPANS, V.none())
+    }
+    if val.tag != OBJ { return t }
+    // On an instance, null must stay so the prop is removed from its main component.
+    let instance = d.get(t, K_OF).is_some()
+    let out = t
+    for i in val.a..val.a + val.len() {
+        let e = d.entries[i]
+        let old = d.get(out, e.key)
+        let joins = e.key == K_PROPS || e.key == K_VARIANT || e.key == K_OVERRIDES
+        if joins && e.v.tag == OBJ && old.tag == OBJ {
+            out = d.with(out, e.key, d.merged(old, e.v))
+        } else if e.v.tag == NULL && !instance {
+            out = d.with(out, e.key, V.none())
+        } else {
+            out = d.with(out, e.key, e.v)
+        }
+    }
+    out
+}
+
+/// Enters a component for the layer `id`: false when it is not drawn, as it would be inside
+/// itself, or past the limits above. Each true is followed by [[Nesting.leave]].
+fn Nesting.enter(mut n: Nesting, d: Doc, name: V, id: V, mut warnings: Warnings) -> bool {
+    for c in n.chain { if std.bytes.eq(d.str(c), d.str(name)) {
+        warnings.of(d, id, "component ${quoted(d.str(name))} holds an instance of itself: not drawn inside it")
+        return false
+    } }
+    if n.chain.len() >= MAX_NESTING {
+        warnings.of(d, id, "components nested more than $MAX_NESTING deep")
+        return false
+    }
+    if n.expanded >= MAX_INSTANCES {
+        // Once: every instance after it would say the same.
+        if n.expanded == MAX_INSTANCES { warnings.of(d, id, "more than $MAX_INSTANCES instances in one drawing: the rest is not drawn") }
+        n.expanded = MAX_INSTANCES + 1
+        return false
+    }
+    n.chain.push(name)
+    n.expanded += 1
+    true
+}
+
+fn Nesting.leave(mut n: Nesting) { n.chain.truncate(n.chain.len() - 1) }

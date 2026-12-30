@@ -1,0 +1,197 @@
+namespace engine
+
+// What Arabic, Hebrew, Thai and Korean texts need before their fonts shape them.
+
+/// Not joined in any way: the last of [[GlyphPlan.forms]], that no feature draws.
+const NO_FORM: u32 = 7
+
+/// How letters join, by state then type (not joining, to the left, to the right, both sides, alaph,
+/// dalath and rish): the form of the letter before, that of this one, and the next state. Forms are
+/// those of `FORMS`; 7 leaves the letter before as it is.
+const JOINS: [u32; 42] = [
+    770, 702, 701, 702, 701, 706,
+    770, 702, 701, 702, 725, 706,
+    770, 702, 611, 613, 614, 616,
+    770, 702, 411, 413, 414, 416,
+    770, 702, 501, 502, 525, 506,
+    770, 702, 1, 2, 25, 6,
+    770, 702, 701, 702, 735, 706,
+]
+const JOINS_NOTHING: u32 = 0
+/// Letters join over it.
+const TRANSPARENT: u32 = 7
+
+fn joining_type(l: Letter) -> u32 {
+    let known = in_table(JOINING, l.c)
+    if known != 0 { return known ^ 8 }
+    if l.cat == NONSPACING || l.cat == ENCLOSING || l.cat == FORMAT { TRANSPARENT } else { JOINS_NOTHING }
+}
+
+/// Gives each letter the feature of its form: alone, first, in the middle, last.
+fn Letters.join_arabic(mut r: Letters, p: GlyphPlan) {
+    let before = NO_BASE
+    let state: u32 = 0
+    for i in 0..r.list.len() {
+        r.list[i].act = NO_FORM
+        let kind = joining_type(r.list[i])
+        if kind == TRANSPARENT { continue }
+        let join = JOINS[(state * 6 + kind).to_u64()]
+        if join / 100 != NO_FORM && before != NO_BASE { r.list[before].act = join / 100 }
+        r.list[i].act = join / 10 % 10
+        before = i
+        state = join % 10
+    }
+    for i in 0..r.list.len() { r.list[i].mask |= p.forms[r.list[i].act.to_u64()] }
+}
+
+/// The marks that say how a letter sounds go next to it, before vowels.
+fn Letters.order_arabic(mut r: Letters, from: u64, end: u64) {
+    let start = from
+    let i = from
+    for order in [220u32, 230] {
+        while i < end && mark_rank(r.list[i]) < order { i += 1 }
+        if i == end { return }
+        let j = i
+        while j < end && mark_rank(r.list[j]) == order && is_modifier(r.list[j].c) { j += 1 }
+        if i == j { continue }
+        r.merge(start, j)
+        let moved: Vec<Letter> = []
+        for k in i..j { moved.push(r.list[k]) }
+        for k in start..i { moved.push(r.list[k]) }
+        for k in 0..moved.len() { r.list[start + k] = moved[k] }
+        for k in 0..j - i { r.list[start + k].order = if order == 220 { 25 } else { 26 } }
+        start += j - i
+        i = j
+    }
+}
+
+fn is_modifier(c: u32) -> bool {
+    match c {
+        0x0654 | 0x0655 | 0x0658 | 0x06DC | 0x06E3 | 0x06E7 | 0x06E8 | 0x08CA | 0x08CB | 0x08CD | 0x08CE | 0x08CF | 0x08D3 | 0x08F3 => true
+        _ => false
+    }
+}
+
+/// A meteg after patah or qamats then sheva or hiriq goes between them.
+fn Letters.order_hebrew(mut r: Letters, from: u64, end: u64) {
+    for i in from + 2..std.num.max(end, from + 2) {
+        let a = mark_rank(r.list[i - 2])
+        let b = mark_rank(r.list[i - 1])
+        let c = mark_rank(r.list[i])
+        if (a == 20 || a == 21) && (b == 22 || b == 23) && (c == 25 || c == 220) {
+            r.merge(i - 1, i + 1)
+            r.list.swap(i - 1, i)
+            return
+        }
+    }
+}
+
+/// Hebrew letters with their point, which Unicode does not compose but old fonts have; 0: none.
+fn compose_hebrew(a: u32, b: u32) -> u32 {
+    if b == 0x05BC && a >= 0x05D0 && a <= 0x05EA {
+        return match a { 0x05D7 | 0x05DD | 0x05DF | 0x05E2 | 0x05E5 => 0, _ => a - 0x05D0 + 0xFB30 }
+    }
+    match (a << 16) | b {
+        0x05D905B4 => 0xFB1D
+        0x05D905B7 => 0xFB1F
+        0x05D005B7 => 0xFB2E
+        0x05D005B8 => 0xFB2F
+        0x05D505B9 => 0xFB4B
+        0xFB2A05BC | 0xFB4905C1 => 0xFB2C
+        0xFB2B05BC | 0xFB4905C2 => 0xFB2D
+        0x05D105BF => 0xFB4C
+        0x05DB05BF => 0xFB4D
+        0x05E405BF => 0xFB4E
+        0x05E905C1 => 0xFB2A
+        0x05E905C2 => 0xFB2B
+        _ => 0
+    }
+}
+
+/// Thai and Lao: SARA AM is a circle over the letter, under its tone, then SARA AA.
+fn Letters.split_sara_am(mut r: Letters) {
+    r.begin()
+    while r.at < r.list.len() {
+        let c = r.list[r.at].c
+        if c & ~0x80 != 0x0E33 {
+            r.next()
+            continue
+        }
+        r.add(c - 0x0E33 + 0x0E4D)
+        r.replace(c - 1)
+        let end = r.out.len()
+        if end < 2 { return }
+        let circle = Letter { cat: NONSPACING, flags: r.out[end - 2].flags | CONTINUES, ..r.out[end - 2] }
+        let start = end - 2
+        while start > 0 && is_above_thai(r.out[start - 1].c) {
+            r.out[start] = r.out[start - 1]
+            start -= 1
+        }
+        r.out[start] = circle
+        if start + 2 < end { r.merge_done(start, end) } else if start > 0 { r.merge_done(start - 1, end) }
+    }
+    r.end()
+}
+
+fn is_above_thai(c: u32) -> bool {
+    let u = c & ~0x80
+    u == 0x0E31 || (u >= 0x0E34 && u <= 0x0E37) || u == 0x0E3B || (u >= 0x0E47 && u <= 0x0E4E)
+}
+
+/// Korean letters written one by one become the syllable the font has, or stay together; a syllable it
+/// lacks becomes its letters. (Tone marks of old Korean stay after theirs.)
+fn Typeface.join_jamo(t: Typeface, mut r: Letters) {
+    r.begin()
+    while r.at < r.list.len() {
+        let from = r.out.len()
+        let c = r.list[r.at].c
+        let second = r.char_at(r.at + 1)
+        let third = r.char_at(r.at + 2)
+        if is_between(c, 0x1100, 0x115F, 0xA960, 0xA97C) && is_between(second, 0x1160, 0x11A7, 0xD7B0, 0xD7C6) {
+            let count: u64 = if is_last_jamo(third) { 3 } else { 2 }
+            let whole = compose_hangul(c, second)
+            if whole != 0 && count == 3 { whole = compose_hangul(whole, third) }
+            for _ in 0..count { r.next() }
+            r.merge_done(from, r.out.len())
+            if whole != 0 && t.glyph(whole) != 0 {
+                r.out.truncate(from + 1)
+                r.out[from].c = whole
+            }
+            continue
+        }
+        let open = c >= 0xAC00 && c < 0xD7A4 && (c - 0xAC00) % 28 == 0
+        let whole = if open { compose_hangul(c, second) } else { 0 }
+        if whole != 0 && t.glyph(whole) != 0 {
+            r.next()
+            r.next()
+            r.merge_done(from, from + 2)
+            r.out.truncate(from + 1)
+            r.out[from].c = whole
+            continue
+        }
+        if c >= 0xAC00 && c < 0xD7A4 && (t.glyph(c) == 0 || (open && is_last_jamo(second))) && t.split_syllable(mut r) {
+            if open && t.glyph(c) != 0 { r.next() }
+            r.merge_done(from, r.out.len())
+            continue
+        }
+        r.next()
+    }
+    r.end()
+}
+
+fn is_between(c: u32, a: u32, b: u32, d: u32, e: u32) -> bool { (c >= a && c <= b) || (c >= d && c <= e) }
+
+fn is_last_jamo(c: u32) -> bool { is_between(c, 0x11A8, 0x11FF, 0xD7CB, 0xD7FB) }
+
+/// Puts the letters of a syllable in its place, if the font has them all.
+fn Typeface.split_syllable(t: Typeface, mut r: Letters) -> bool {
+    let n = r.list[r.at].c - 0xAC00
+    let last = n % 28
+    if t.glyph(0x1100 + n / 588) == 0 || t.glyph(0x1161 + n % 588 / 28) == 0 || (last != 0 && t.glyph(0x11A7 + last) == 0) { return false }
+    r.add(0x1100 + n / 588)
+    if last != 0 {
+        r.add(0x1161 + n % 588 / 28)
+        r.replace(0x11A7 + last)
+    } else { r.replace(0x1161 + n % 588 / 28) }
+    true
+}

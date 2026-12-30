@@ -1,0 +1,524 @@
+namespace engine
+
+// Notes on a maquette (annotations), written by the user in the app or by an agent, with their
+// replies: `annotations.json`, and `annotations-done.json` for those an agent resolved. The Rust
+// engine's `annotations.rs`.
+
+const NOTES_FILE: str = "annotations.json"
+const DONE_FILE: str = "annotations-done.json"
+/// Resolved notes kept: past that, the oldest go.
+const DONE_KEPT: u64 = 100
+
+/// An answer to a note; its time is its id within the note.
+struct Reply { agent: bool, text: str, created: u64, edited: Option<u64>, sent: Option<str> }
+
+/// The agent app a note went to, and the thread to open there.
+struct Sent { app: str, link: Option<str> }
+
+struct Note {
+    id: str
+    /// Written by an agent, not the user.
+    agent: bool
+    page: Option<str>
+    node: Option<str>
+    node_name: Option<str>
+    text: str
+    x: f64
+    y: f64
+    /// On the whole maquette: no layer, no pin.
+    general: bool
+    /// The version of the maquette it is about, none for every one.
+    version: Option<u64>
+    replies: Vec<Reply>
+    created: u64
+    /// The agent fixing it now.
+    working: Option<str>
+    sent: Option<Sent>
+    edited: Option<u64>
+    /// The T3 Code thread its conversation goes on in.
+    thread: Option<str>
+}
+
+/// A note an agent resolved: when, and by whom.
+struct Done { note: Note, resolved: u64, by: Option<str> }
+
+// ---------------------------------------------------------------------------------------------
+// Reading and writing
+
+fn Doc.text_or_none(d: Doc, o: V, name: str) -> Option<str> fails { Fail } {
+    let v = d.maybe_text(o, name)?
+    if v.is_some() { .Some(d.text_of(v)) } else { .None }
+}
+
+fn Doc.count_or_none(d: Doc, o: V, name: str) -> Option<u64> fails { Fail } { d.maybe_count(o, name)?.count_of() }
+
+fn Doc.need_number(d: Doc, o: V, name: str) -> f64 fails { Fail } {
+    let v = d.need(o, name)?
+    if !v.is_num() { fail bad_field(name, "a number") }
+    v.f64()
+}
+
+/// Whether an agent wrote it: `author`, the user when missing.
+fn Doc.by_agent(d: Doc, o: V) -> bool fails { Fail } {
+    let v = d.named(o, "author")
+    if v.tag == NONE || d.is(v, "user") { return false }
+    if !d.is(v, "agent") { fail bad_field("author", "user or agent") }
+    true
+}
+
+fn Doc.read_reply(d: Doc, v: V) -> Reply fails { Fail } {
+    d.object(v, "a reply")?
+    let _ = d.need(v, "author")?
+    Reply { agent: d.by_agent(v)?, text: d.text_of(d.need_text(v, "text")?), created: d.need_count(v, "created")?, edited: d.count_or_none(v, "edited")?, sent: d.text_or_none(v, "sent")? }
+}
+
+fn Doc.read_sent(d: Doc, v: V) -> Option<Sent> fails { Fail } {
+    if !v.or_none().is_some() { return .None }
+    d.object(v, "`sent`")?
+    .Some(Sent { app: d.text_of(d.need_text(v, "app")?), link: d.text_or_none(v, "link")? })
+}
+
+fn Doc.read_note(mut d: Doc, v: V) -> Note fails { Fail } {
+    d.object(v, "a note")?
+    let page = d.text_or_none(v, "page")?
+    if page is .Some(p) { if p == "" { page = .None } }
+    let general = d.named(v, "general")
+    if general.is_some() && general.tag != TRUE && general.tag != FALSE { fail bad_field("general", "true or false") }
+    let replies: Vec<Reply> = []
+    let list = d.list_or_empty(v, "replies")?
+    for i in 0..list.len() { replies.push(d.read_reply(d.at(list, i))?) }
+    let version: Option<u64> = if d.named(v, "version").or_none().is_some() { .Some(d.need_version(v, "version")?) } else { .None }
+    Note {
+        id: d.text_of(d.need_text(v, "id")?), agent: d.by_agent(v)?, page, node: d.text_or_none(v, "node")?, node_name: d.text_or_none(v, "node_name")?
+        text: d.text_of(d.need_text(v, "text")?), x: d.need_number(v, "x")?, y: d.need_number(v, "y")?, general: general.is_true(), version, replies
+        created: d.need_count(v, "created")?, working: d.text_or_none(v, "working")?, sent: d.read_sent(d.named(v, "sent"))?
+        edited: d.count_or_none(v, "edited")?, thread: d.text_or_none(v, "thread")?
+    }
+}
+
+fn Doc.maybe_str(mut d: Doc, s: Option<str>) -> V { if s is .Some(t) { d.new_str(t) } else { V.none() } }
+
+fn maybe_number(n: Option<u64>) -> V { if n is .Some(i) { V.number(i) } else { V.none() } }
+
+fn author_name(agent: bool) -> str { if agent { "agent" } else { "user" } }
+
+fn Doc.reply_record(mut d: Doc, r: Reply) -> V {
+    let author = d.new_str(author_name(r.agent))
+    let text = d.new_str(r.text)
+    let sent = d.maybe_str(r.sent)
+    d.record([("author", author), ("text", text), ("created", V.number(r.created)), ("edited", maybe_number(r.edited)), ("sent", sent)])
+}
+
+fn Doc.sent_record(mut d: Doc, sent: Option<Sent>) -> V {
+    let Some(s) = sent else { return V.none() }
+    let app = d.new_str(s.app)
+    let link = d.maybe_str(s.link)
+    d.record([("app", app), ("link", link)])
+}
+
+fn Doc.note_fields(mut d: Doc, n: Note) -> Vec<(str, V)> {
+    let replies: Vec<V> = []
+    for r in n.replies { replies.push(d.reply_record(r)) }
+    let list = if replies.len() > 0 { d.list_of(replies) } else { V.none() }
+    [
+        ("id", d.new_str(n.id)), ("author", d.new_str(author_name(n.agent))), ("page", d.new_str(n.page ?? "")), ("node", d.maybe_str(n.node)), ("node_name", d.maybe_str(n.node_name))
+        ("text", d.new_str(n.text)), ("x", V.float(n.x)), ("y", V.float(n.y)), ("general", if n.general { V.bool(true) } else { V.none() }), ("version", maybe_number(n.version)), ("replies", list)
+        ("created", V.number(n.created)), ("working", d.maybe_str(n.working)), ("sent", d.sent_record(n.sent)), ("edited", maybe_number(n.edited)), ("thread", d.maybe_str(n.thread))
+    ]
+}
+
+fn Doc.note_record(mut d: Doc, n: Note) -> V {
+    let fields = d.note_fields(n)
+    d.record(fields)
+}
+
+fn Doc.notes_record(mut d: Doc, notes: Vec<Note>) -> V {
+    let list: Vec<V> = []
+    for n in notes { list.push(d.note_record(n)) }
+    d.list_of(list)
+}
+
+fn Doc.done_record(mut d: Doc, done: Vec<Done>) -> V {
+    let list: Vec<V> = []
+    for one in done {
+        let fields = d.note_fields(one.note)
+        fields.push(("resolved", V.number(one.resolved)))
+        fields.push(("by", d.maybe_str(one.by)))
+        list.push(d.record(fields))
+    }
+    d.list_of(list)
+}
+
+/// Writes a list to `file`; none left, the file goes.
+fn write_list(file: str, d: Doc, list: V) needs { std.sys.Fs } fails { Fail } {
+    if list.len() == 0 { return remove_file(file) }
+    write_whole(file, d.pretty(list))?
+}
+
+fn write_notes(file: str, notes: Vec<Note>) needs { std.sys.Fs } fails { Fail } {
+    let d = Doc.new()
+    let v = d.notes_record(notes)
+    write_list(file, d, v)?
+}
+
+/// The list a notes file holds, in a document of its own; empty when it is missing. One that does
+/// not parse (written by a newer version) is an error, so that saving never replaces its notes.
+fn read_list(path: str, name: str) -> Json needs { std.sys.Fs } fails { Fail } {
+    let d = Doc.new()
+    let text = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => {
+        if kind != .NotFound { fail Fail { why: "cannot read $name (${io_text(kind)}): nothing changed" } }
+        let v = d.empty_list()
+        return Json { d, v }
+    } }
+    let v = d.parse_text(text) catch { Fail { why } => fail newer_file(name, why) }
+    if v.tag != ARR { fail newer_file(name, "not a list") }
+    Json { d, v }
+}
+
+fn newer_file(name: str, why: str) -> Fail { Fail { why: "cannot read $name ($why): update Botgma; nothing changed" } }
+
+/// The notes of a maquette, oldest first.
+fn Store.load_notes(mut s: Store, project: str) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
+    let file = read_list(std.path.join(s.project_dir(project), NOTES_FILE), NOTES_FILE)?
+    let out: Vec<Note> = []
+    for i in 0..file.v.len() { out.push(file.d.read_note(file.d.at(file.v, i)) catch { Fail { why } => fail newer_file(NOTES_FILE, why) }) }
+    out
+}
+
+/// The resolved notes, oldest first.
+fn Store.load_done(mut s: Store, project: str) -> Vec<Done> needs { std.sys.Fs } fails { Fail } {
+    let file = read_list(std.path.join(s.project_dir(project), DONE_FILE), DONE_FILE)?
+    let out: Vec<Done> = []
+    for i in 0..file.v.len() { out.push(file.d.read_done(file.d.at(file.v, i)) catch { Fail { why } => fail newer_file(DONE_FILE, why) }) }
+    out
+}
+
+fn Doc.read_done(mut d: Doc, v: V) -> Done fails { Fail } { Done { note: d.read_note(v)?, resolved: d.need_count(v, "resolved")?, by: d.text_or_none(v, "by")? } }
+
+/// The notes to show: none when their file cannot be read.
+fn Store.notes(mut s: Store, project: str) -> Vec<Note> needs { std.sys.Fs } { s.load_notes(project) catch { Fail => [] } }
+
+fn Store.done_notes(mut s: Store, project: str) -> Vec<Done> needs { std.sys.Fs } { s.load_done(project) catch { Fail => [] } }
+
+fn Store.save_notes(mut s: Store, project: str, notes: Vec<Note>) needs { std.sys.Fs } fails { Fail } { write_notes(std.path.join(s.project_dir(project), NOTES_FILE), notes)? }
+
+fn Store.save_done(mut s: Store, project: str, done: Vec<Done>) needs { std.sys.Fs } fails { Fail } {
+    let d = Doc.new()
+    let v = d.done_record(done)
+    write_list(std.path.join(s.project_dir(project), DONE_FILE), d, v)?
+}
+
+// ---------------------------------------------------------------------------------------------
+// Changing them. The maquette's lock is held: the app and agents change them from separate
+// processes.
+
+fn needs_text(text: str, what: str) -> str fails { Fail } {
+    let t = trim(text)
+    if t.len() == 0 { fail Fail { why: "$what needs a text" } }
+    std.text.from_utf8_lossy(t)
+}
+
+fn note_rank(notes: Vec<Note>, id: str) -> Option<u64> {
+    notes.find_index { n => n.id == id }
+}
+
+fn need_note(notes: Vec<Note>, id: str) -> u64 fails { Fail } { note_rank(notes, id) ?? fail Fail { why: "annotation '$id' not found" } }
+
+/// The id of a new note, past those of the open and the resolved ones: an answer to a note
+/// resolved meanwhile never reaches a newer one.
+fn new_note_id(open: Vec<Note>, done: Vec<Done>) -> str {
+    let used: Vec<str> = []
+    for n in open { used.push(n.id.clone()) }
+    for one in done { used.push(one.note.id.clone()) }
+    next_after('a', used)
+}
+
+/// Oldest first; notes written in the same millisecond by their number, one without first.
+fn sort_notes(mut notes: Vec<Note>) {
+    notes.sort_by { a, b => {
+        let by_time = a.created.cmp(b.created)
+        if by_time != .Equal { return by_time }
+        let (x, y) = (number_after(a.id, 'a'), number_after(b.id, 'a'))
+        rank(x).cmp(rank(y))
+    } }
+}
+
+fn rank(n: Option<u64>) -> u64 { if n is .Some(i) { i + 1 } else { 0 } }
+
+/// What a new note is on: a layer (`node`), a spot, or neither for the whole maquette.
+struct Spot { page: Option<str>, node: Option<str>, node_name: Option<str>, x: Option<f64>, y: Option<f64> }
+
+/// Adds a note, about the current version.
+fn Store.add_note(mut s: Store, project: str, agent: bool, on: Spot, given: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    if (on.x is .Some(_)) != (on.y is .Some(_)) { fail Fail { why: "a note at a spot needs both x and y" } }
+    let general = on.node is .None && on.x is .None
+    if !general && on.page is .None { fail Fail { why: "a note on a layer or at a spot needs its page" } }
+    if !s.exists(project) { fail Fail { why: "maquette '$project' not found" } }
+    let text = needs_text(given, "an annotation")?
+    // An index that cannot be read leaves the note on every version rather than refusing it.
+    let version: Option<u64> = if (try s.versions(project)) is .Ok(index) { .Some(index.current) } else { .None }
+    let all = s.load_notes(project)?
+    let note = Note {
+        id: new_note_id(all, s.done_notes(project)), agent, page: if general { .None } else { on.page.clone() }, node: on.node.clone(), node_name: on.node_name.clone(), text
+        x: on.x ?? 0.0, y: on.y ?? 0.0, general, version, replies: [], created: now_ms(), working: .None, sent: .None, edited: .None, thread: .None
+    }
+    all.push(note.clone())
+    s.save_notes(project, all)?
+    note
+}
+
+/// Changes the note `id`; the note as it is now.
+fn Store.change_note(mut s: Store, project: str, id: str, change: |mut Note| -> () fails E) -> Note needs { std.sys.Fs } fails { Fail, E } {
+    let all = s.load_notes(project)?
+    let at = need_note(all, id)?
+    change(mut all[at])?
+    s.save_notes(project, all)?
+    all[at].clone()
+}
+
+/// Changes the text of a note; the new one was sent to no agent app yet.
+fn Store.update_note(mut s: Store, project: str, id: str, given: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let text = needs_text(given, "an annotation")?
+    let at = now_ms()
+    s.change_note(project, id) { note => {
+        note.text = text.clone()
+        note.sent = .None
+        note.edited = .Some(at)
+    } }?
+}
+
+/// The notes `ids`, oldest first.
+fn Store.find_notes(mut s: Store, project: str, ids: Vec<str>) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
+    let all = s.load_notes(project)?
+    for id in ids { let _ = need_note(all, id)? }
+    all.retain { n => ids.contains(n.id) }
+    all
+}
+
+/// The notes sent as they are in `went` (id, text) are now in the agent app `app`; one edited
+/// meanwhile is left unmarked. The notes marked.
+fn Store.mark_sent(mut s: Store, project: str, went: Vec<(str, str)>, app: str, link: Option<str>, thread: Option<str>) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
+    let all = s.load_notes(project)?
+    let marked: Vec<Note> = []
+    for i in 0..all.len() {
+        for w in went {
+            if w.0 != all[i].id || w.1 != all[i].text { continue }
+            all[i].sent = .Some(Sent { app: app.clone(), link: link.clone() })
+            // Sent to an app without threads, it has none any more.
+            all[i].thread = thread.clone()
+            marked.push(all[i].clone())
+            break
+        }
+    }
+    s.save_notes(project, all)?
+    marked
+}
+
+/// Answers a note. An agent's answer ends its work on it.
+fn Store.reply(mut s: Store, project: str, id: str, agent: bool, given: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let text = needs_text(given, "a reply")?
+    let now = now_ms()
+    s.change_note(project, id) { note => {
+        // Later than the last reply, even within the same millisecond: a reply's time is its id.
+        let created = now
+        if note.replies.len() > 0 { created = std.num.max(created, note.replies[note.replies.len() - 1].created + 1) }
+        note.replies.push(Reply { agent, text: text.clone(), created, edited: .None, sent: .None })
+        if agent { note.working = .None }
+    } }?
+}
+
+/// The rank of the user's reply written at `created`.
+fn Note.own_reply(n: Note, created: u64) -> u64 fails { Fail } {
+    for i in 0..n.replies.len() {
+        if n.replies[i].created != created { continue }
+        if n.replies[i].agent { fail Fail { why: "only the user's own replies can change" } }
+        return i
+    }
+    fail Fail { why: "annotation '${n.id}' has no reply written at $created" }
+}
+
+fn Store.update_reply(mut s: Store, project: str, id: str, created: u64, given: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let text = needs_text(given, "a reply")?
+    let at = now_ms()
+    s.change_note(project, id) { note => {
+        let i = note.own_reply(created)?
+        note.replies[i] = Reply { text: text.clone(), edited: .Some(at), sent: .None, ..note.replies[i].clone() }
+    } }?
+}
+
+fn Store.remove_reply(mut s: Store, project: str, id: str, created: u64) -> Note needs { std.sys.Fs } fails { Fail } {
+    s.change_note(project, id) { note => {
+        let _ = note.own_reply(created)?
+        note.replies.retain { r => r.created != created }
+    } }?
+}
+
+/// Puts back a reply of the user just deleted, among the others by its time; once, even when
+/// asked twice.
+fn Store.restore_reply(mut s: Store, project: str, id: str, reply: Reply) -> Note needs { std.sys.Fs } fails { Fail } {
+    if reply.agent { fail Fail { why: "only the user's own replies can change" } }
+    s.change_note(project, id) { note => {
+        if note.replies.find_index({ r => r.created == reply.created }) is .None {
+            let place = note.replies.find_index({ r => r.created > reply.created }) ?? note.replies.len()
+            note.replies.insert(place, reply.clone()) catch { std.NotFound => () }
+        }
+    } }?
+}
+
+/// The conversation about a note goes on in the T3 Code thread `thread`.
+fn Store.set_thread(mut s: Store, project: str, id: str, thread: str) -> Note needs { std.sys.Fs } fails { Fail } {
+    s.change_note(project, id) { note => { note.thread = .Some(thread.clone()) } }?
+}
+
+/// The user's reply (its time and text, as sent) went to the thread of `app`; one edited or
+/// deleted meanwhile is left unmarked.
+fn Store.mark_reply_sent(mut s: Store, project: str, id: str, created: u64, text: str, app: str) -> Note needs { std.sys.Fs } fails { Fail } {
+    s.change_note(project, id) { note => {
+        if note.replies.find_index({ r => r.created == created && r.text == text }) is .Some(i) { note.replies[i].sent = .Some(app.clone()) }
+    } }?
+}
+
+/// The agent `agent` starts fixing the notes `ids`, and no other; how many are marked.
+fn Store.start_notes(mut s: Store, project: str, ids: Vec<str>, agent: str) -> u64 needs { std.sys.Fs } fails { Fail } {
+    let all = s.load_notes(project)?
+    for id in ids { let _ = need_note(all, id)? }
+    let marked: u64 = 0
+    for i in 0..all.len() {
+        let mine = ids.contains(all[i].id)
+        all[i].working = if mine { .Some(agent.clone()) } else { .None }
+        if mine { marked += 1 }
+    }
+    s.save_notes(project, all)?
+    marked
+}
+
+/// The notes `ids` are fixed: they leave the open notes for the resolved ones. Those found.
+fn Store.resolve_notes(mut s: Store, project: str, ids: Vec<str>, by: Option<str>) -> Vec<Note> needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let all = s.load_notes(project)?
+    let done = s.load_done(project)?
+    let gone: Vec<Note> = []
+    for n in all { if ids.contains(n.id) { gone.push(n.clone()) } }
+    if gone.len() == 0 { return gone }
+    all.retain { n => !ids.contains(n.id) }
+    let at = now_ms()
+    for n in gone { done.push(Done { note: Note { working: .None, ..n.clone() }, resolved: at, by: by.clone() }) }
+    while done.len() > DONE_KEPT { let _ = done.remove(0) catch { std.NotFound => break } }
+    // Kept as resolved before it leaves the open notes: a failure between the two leaves it in
+    // both lists, never in none.
+    s.save_done(project, done)?
+    s.save_notes(project, all)?
+    gone
+}
+
+/// Reopens a resolved note, as an edit the agents hear of; with a new id if another took its own.
+fn Store.reopen_note(mut s: Store, project: str, id: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let done = s.load_done(project)?
+    let at = done.find_index({ d => d.note.id == id }) ?? fail Fail { why: "resolved annotation '$id' not found" }
+    let all = s.load_notes(project)?
+    let gone = done.remove(at) catch { std.NotFound => fail Fail { why: "resolved annotation '$id' not found" } }
+    let note = gone.note.clone()
+    if note_rank(all, note.id) is .Some(_) { note.id = new_note_id(all, done) }
+    note.edited = .Some(now_ms())
+    all.push(note.clone())
+    sort_notes(mut all)
+    // Open again before it leaves the resolved ones: never in neither list.
+    s.save_notes(project, all)?
+    s.save_done(project, done)?
+    note
+}
+
+/// Removes notes; those removed, as they were.
+fn Store.remove_notes(mut s: Store, project: str, ids: Vec<str>) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
+    let all = s.load_notes(project)?
+    let gone: Vec<Note> = []
+    for n in all { if ids.contains(n.id) { gone.push(n.clone()) } }
+    all.retain { n => !ids.contains(n.id) }
+    s.save_notes(project, all)?
+    gone
+}
+
+/// Puts back notes just removed, as they were; one whose id another note took gets a new one.
+fn Store.restore_notes(mut s: Store, project: str, notes: Vec<Note>) -> Vec<Note> needs { std.sys.Fs } fails { Fail } {
+    if !s.exists(project) { fail Fail { why: "maquette '$project' not found" } }
+    let all = s.load_notes(project)?
+    let done = s.done_notes(project)
+    let back: Vec<Note> = []
+    for given in notes {
+        let n = given.clone()
+        n.text = needs_text(n.text, "an annotation")?
+        // The notes come from the page: kept in a shape `add_note` would make.
+        if n.general {
+            n = Note { node: .None, node_name: .None, x: 0.0, y: 0.0, ..n }
+        } else if n.page is .None {
+            fail Fail { why: "annotation '${n.id}' has no page" }
+        }
+        if note_rank(all, n.id) is .Some(_) { n.id = new_note_id(all, done) }
+        all.push(n.clone())
+        back.push(n)
+    }
+    sort_notes(mut all)
+    s.save_notes(project, all)?
+    back
+}
+
+fn swapped(v: Option<u64>, a: u64, b: u64) -> Option<u64> { if v == .Some(a) { .Some(b) } else if v == .Some(b) { .Some(a) } else { v } }
+
+/// Notes about version `a` become about `b`, and the other way round. A file without any stays as
+/// it is, so the app does not read it again.
+fn Store.swap_versions(mut s: Store, project: str, notes: Vec<Note>, a: u64, b: u64) needs { std.sys.Fs } fails { Fail } {
+    let changed = false
+    let done = s.load_done(project)?
+    for i in 0..done.len() {
+        let v = swapped(done[i].note.version, a, b)
+        if v != done[i].note.version { changed = true }
+        done[i].note.version = v
+    }
+    if changed { s.save_done(project, done)? }
+    changed = false
+    let all = notes.clone()
+    for i in 0..all.len() {
+        let v = swapped(all[i].version, a, b)
+        if v != all[i].version { changed = true }
+        all[i].version = v
+    }
+    if changed { s.save_notes(project, all)? }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What an agent has not read yet
+
+/// The notes and replies the user wrote or edited after `since`: how many, and the time of the
+/// newest. Notes sent to an agent app's thread are that thread's: not counted.
+fn Store.from_user_since(mut s: Store, project: str, since: u64) -> (u64, u64) needs { std.sys.Fs } {
+    let (count, newest) = (0u64, since)
+    for n in s.notes(project) {
+        if n.sent is .Some(_) { continue }
+        let times: Vec<(bool, u64)> = [(n.agent, std.num.max(n.edited ?? 0, n.created))]
+        for r in n.replies { times.push((r.agent, std.num.max(r.edited ?? 0, r.created))) }
+        for t in times {
+            if t.0 || t.1 <= since { continue }
+            count += 1
+            newest = std.num.max(newest, t.1)
+        }
+    }
+    (count, newest)
+}
+
+fn Store.read_mark_path(s: Store, project: str) -> str { std.path.join(s.sessions_dir(), "read-$project") }
+
+/// An agent listed the notes: the time of the user's newest, kept for the Stop hook.
+fn Store.mark_read(mut s: Store, project: str) -> u64 needs { std.sys.Fs } {
+    let newest = s.from_user_since(project, 0).1
+    try_make_dirs(s.sessions_dir())
+    write_whole(s.read_mark_path(project), "$newest") catch { Fail => () }
+    newest
+}
+
+/// The time of the user's newest note when an agent last listed them.
+fn Store.read_mark(s: Store, project: str) -> Option<u64> needs { std.sys.Fs } { count_in(s.read_mark_path(project)) }
+
+/// The number a file holds.
+fn count_in(path: str) -> Option<u64> needs { std.sys.Fs } {
+    let text = read_words(path) ?? return .None
+    .Some(std.num.parse_u64(text) catch { std.Malformed | std.Overflow => return .None })
+}

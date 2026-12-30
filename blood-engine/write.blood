@@ -1,0 +1,125 @@
+namespace engine
+
+// Numbers and texts as the SVG writes them.
+
+/// A coordinate: two decimals at most, none for a whole number.
+fn push_num(mut out: std.bytes.Bytes, v: f32) {
+    // Up to here, a number of hundredths is what its shortest digits say.
+    if v.abs() < 65536.0 {
+        let k = (v * 100.0).round().to_i64()
+        if k < 0 {
+            out.push_byte('-')
+            k = 0 - k
+        }
+        out.push_i64(k / 100)
+        let part = (k % 100).to_u8()
+        if part == 0 { return }
+        out.push_byte('.')
+        out.push_byte('0' + part / 10)
+        if part % 10 != 0 { out.push_byte('0' + part % 10) }
+        return
+    }
+    let r = (v * 100.0).round() / 100.0
+    if r == r.trunc() { out.push_i64(r.to_i64()) } else { push_plain(mut out, r) }
+}
+
+/// A number with the shortest digits that read back the same, never an exponent.
+fn push_plain(mut out: std.bytes.Bytes, v: f32) { push_shortest(mut out, v, "$v") }
+
+/// `s` is `v` as Blood writes it.
+fn push_shortest(mut out: std.bytes.Bytes, v: f32, s: [u8]) {
+    if s[0] == '-' { out.push_byte('-') }
+    // Its digits as a whole number, and how many of them are decimals.
+    let digits: u64 = 0
+    let decimals: i64 = 0
+    let past_point = false
+    let e = find(s, 'e')
+    for c in s[0..e] {
+        if c == '.' { past_point = true }
+        if !is_digit(c) { continue }
+        digits = digits * 10 + (c - '0').to_u64()
+        if past_point { decimals += 1 }
+    }
+    if e < s.len() { decimals -= std.num.parse_i64(std.text.from_utf8_lossy(s[e + 1..s.len()])) catch { std.Malformed | std.Overflow => 0 } }
+    // Halfway between two of the shortest writings, the larger one, as in Rust. Past 12 decimals
+    // no number is halfway.
+    if decimals >= 0 && decimals < 12 {
+        let next = v.abs().to_f64()
+        for _ in 0..decimals + 1 { next *= 10.0 }
+        if next == (digits * 10 + 5).to_f64() { digits += 1 }
+    }
+    while decimals > 0 && digits % 10 == 0 {
+        digits = digits / 10
+        decimals -= 1
+    }
+    if digits == 0 { decimals = 0 }
+    let written = std.bytes.Bytes.new()
+    written.push_u64(digits)
+    if decimals <= 0 {
+        out.push_bytes(written)
+        if digits > 0 { for _ in decimals..0 { out.push_byte('0') } }
+        return
+    }
+    let point = std.u64.saturating_sub(written.len(), decimals.to_u64())
+    if point == 0 { out.push_byte('0') } else { out.push_bytes(written.view_range(0, point)) }
+    out.push_byte('.')
+    for _ in written.len()..std.num.max(decimals.to_u64(), written.len()) { out.push_byte('0') }
+    out.push_bytes(written.view_range(point, written.len()))
+}
+
+/// An opacity, to a thousandth.
+fn push_opacity(mut out: std.bytes.Bytes, a: f32) { push_plain(mut out, (clamp(a, 0.0, 1.0) * 1000.0).round() / 1000.0) }
+
+fn push_hex_color(mut out: std.bytes.Bytes, c: Color) {
+    out.push_byte('#')
+    out.push_hex((c.r.to_u64() << 16) | (c.g.to_u64() << 8) | c.b.to_u64(), 6, .Lower)
+}
+
+/// Text for SVG content and attributes (quoted either way). The characters XML forbids are
+/// dropped: one would make the whole drawing unreadable to a renderer.
+fn push_escaped(mut out: std.bytes.Bytes, s: [u8]) {
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s[i]
+        // Nothing to do for most: letters, spaces, and the characters past ASCII.
+        if (c > '>' && c != 0xEF) || (c >= '(' && c < '<') || c == ' ' {
+            i += 1
+            continue
+        }
+        let new: str = match c {
+            '&' => "&amp;"
+            '<' => "&lt;"
+            '>' => "&gt;"
+            '"' => "&quot;"
+            '\'' => "&#39;"
+            _ => ""
+        }
+        let len: u64 = 1
+        if new.len() == 0 {
+            if c == 0xEF { len = 3 }
+            let c32 = char_at(s, i)
+            if is_xml_char(c32) {
+                i += len
+                continue
+            }
+        }
+        out.push_bytes(s[from..i])
+        out.push_str(new)
+        i += len
+        from = i
+    }
+    out.push_bytes(s[from..s.len()])
+}
+
+/// A name in a URL.
+fn push_percent_encoded(mut out: std.bytes.Bytes, s: [u8]) {
+    for c in s {
+        if is_name_char(c) || c == '~' {
+            out.push_byte(c)
+        } else {
+            out.push_byte('%')
+            out.push_hex(c.to_u64(), 2, .Upper)
+        }
+    }
+}

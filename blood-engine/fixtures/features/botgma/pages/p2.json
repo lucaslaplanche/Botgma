@@ -1,0 +1,27 @@
+{"children": [
+  {"id": "n20", "type": "section", "name": "Checkout", "children": [
+    {"id": "n21", "type": "frame", "name": "Paints & strokes", "w": 400, "h": 300, "fill": "$color.bg", "children": [
+      {"id": "n22", "type": "rect", "w": 100, "h": 60, "fill": ["#fff", "linear-gradient(135deg, #6366f1 0%, #ec4899/50 100%)"], "radius": [4, 20, 0, 8], "shadow": "0 4 12 2 rgba(0,0,0,.12), inset 0 1 2 1 #0002"},
+      {"id": "n23", "type": "rect", "x": 120, "w": 100, "h": 60, "fill": "radial-gradient(circle at 30% 30%, #fff, #000)", "radius": 16, "cornerSmoothing": 0.6, "stroke": "2 dashed $color.text outside"},
+      {"id": "n24", "type": "ellipse", "x": 240, "w": 60, "h": 60, "arc": {"start": -90, "end": 180, "inner": 0.6}, "fill": "hsl(200, 50%, 40%)", "rotation": 30},
+      {"id": "n25", "type": "ellipse", "x": 320, "w": 60, "h": 40, "fill": "red", "shadow": "0 0 0 4 #00f/25", "opacity": 0.333},
+      {"id": "n26", "type": "star", "y": 80, "points": 5, "innerRadius": 0.4, "fill": "rebeccapurple", "blend": "multiply", "stroke": {"width": 3, "color": "#000", "align": "center", "join": "round"}},
+      {"id": "n27", "type": "polygon", "x": 120, "y": 80, "sides": 6, "fill": "$color.text", "flipX": true, "filter": "saturate(1.2) blur(4)"},
+      {"id": "n28", "type": "line", "x": 240, "y": 100, "x2": 120, "y2": 40, "stroke": "2 #0f0", "arrow": "both"},
+      {"id": "n29", "d": "M0 0C5 10 10-10 15 0S25 10 30 0A10 5 0 0 1 40 10", "x": 240, "y": 160, "w": 120, "h": 30, "stroke": {"width": 2, "color": "#f0f", "dash": [4, 2], "cap": "round"}},
+      {"id": "n30", "type": "rect", "x": 240, "y": 200, "w": 120, "h": 40, "stroke": {"width": 1, "color": "#888", "sides": ["top", "bottom"]}}]},
+    {"id": "n31", "type": "frame", "name": "Groups", "x": 440, "w": 400, "h": 300, "fill": "#eee", "children": [
+      {"id": "n32", "type": "boolean", "op": "subtract", "fill": "#123", "children": [{"id": "n33", "type": "rect", "w": 80, "h": 80}, {"id": "n34", "type": "ellipse", "x": 40, "y": 40, "w": 60, "h": 60}]},
+      {"id": "n35", "type": "boolean", "op": "union", "x": 120, "fill": "#123", "stroke": "1 red", "children": [{"id": "n36", "type": "rect", "w": 80, "h": 80, "rotation": 45}, {"id": "n37", "type": "ellipse", "x": 40, "y": 40, "w": 60, "h": 60}]},
+      {"id": "n38", "type": "group", "y": 120, "children": [{"id": "n39", "type": "ellipse", "mask": true, "w": 80, "h": 80, "fill": "#000"}, {"id": "n40", "src": "asset:pic.svg", "w": 80, "h": 80}]},
+      {"id": "n41", "src": "asset:missing.png", "x": 120, "y": 140, "w": 80, "h": 60, "radius": 8},
+      {"id": "n42", "svg": "<svg viewBox='0 0 24 24'><script>1</script><g id='a' onclick='x()'><path d='M0 0h24v24H0z' fill='url(#a)'/></g></svg>", "x": 240, "y": 140, "w": 48, "color": "#f00"},
+      {"id": "n43", "type": "frame", "name": "Glass", "x": 40, "y": 60, "w": 200, "h": 120, "radius": 20, "fill": "#fff/40", "backdropBlur": 12, "children": [{"id": "n44", "text": "Glass", "x": "center", "y": "center"}]}]}]},
+  {"id": "n50", "type": "frame", "name": "Écran", "y": 360, "w": 600, "layout": "column", "gap": 12, "padding": 24, "fill": "$color.bg", "children": [
+    {"id": "n51", "text": "Zéphyr «AVATAR»", "textStyle": "title", "transform": "uppercase"},
+    {"id": "n52", "spans": ["Un texte ", {"text": "riche & long", "weight": 700, "decoration": "underline"}, {"text": " <fin>", "italic": true, "color": "#f00/50"}], "textStyle": "body"},
+    {"id": "n53", "text": "Three dots end a text that needs more lines than it may take, at this width at least", "w": 200, "maxLines": 2, "align": "center"},
+    {"id": "n54", "text": "one\ntwo", "list": "number", "paragraphSpacing": 4, "color": "$color.text"},
+    {"id": "n55", "type": "frame", "layout": "row", "wrap": true, "gap": 8, "justify": "between", "w": "fill", "children": [{"id": "n56", "of": "Button"}, {"id": "n57", "of": "Button", "variant": {"size": "lg"}, "overrides": {"Label": "Large"}}, {"id": "n58", "of": "Card", "overrides": {"Action/Label": "Deep", "Text": {"color": "#0f0"}}}, {"id": "n59", "of": "Missing", "w": 80, "h": 20}]},
+    {"id": "n60", "type": "frame", "columns": [60, "1fr", "2fr"], "gap": 10, "w": "fill", "children": [{"id": "n61", "type": "rect", "h": 20, "fill": "#111"}, {"id": "n62", "type": "rect", "h": 30, "fill": "#222"}, {"id": "n63", "type": "rect", "h": 20, "fill": "#333"}, {"id": "n64", "type": "rect", "h": 20, "fill": "#444", "colSpan": 2}]}]}
+]}

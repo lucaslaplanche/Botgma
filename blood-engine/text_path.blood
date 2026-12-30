@@ -1,0 +1,197 @@
+namespace engine
+
+// Where letters go along a path: lengths of curves and the points at a length, as the `kurbo`
+// crate measures them. Its precision is half a unit as drawn: another way to measure moves letters.
+
+/// A cubic curve.
+@derive(Copy)
+struct TextCurve { x: [f64; 4], y: [f64; 4] }
+
+/// A place on a path, and how much the path turns there, in degrees.
+@derive(Copy)
+struct PathSpot { x: f32, y: f32, angle: f32 }
+
+/// Weights and places of Gauss-Legendre quadratures, half of each.
+const GAUSS_8: [(f64, f64); 4] = [
+    (0.3626837833783620, 0.1834346424956498), (0.3137066458778873, 0.5255324099163290)
+    (0.2223810344533745, 0.7966664774136267), (0.1012285362903763, 0.9602898564975363)
+]
+const GAUSS_16: [(f64, f64); 8] = [
+    (0.1894506104550685, 0.0950125098376374), (0.1826034150449236, 0.2816035507792589)
+    (0.1691565193950025, 0.4580167776572274), (0.1495959888165767, 0.6178762444026438)
+    (0.1246289712555339, 0.7554044083550030), (0.0951585116824928, 0.8656312023878318)
+    (0.0622535239386479, 0.9445750230732326), (0.0271524594117541, 0.9894009349916499)
+]
+const GAUSS_24: [(f64, f64); 12] = [
+    (0.1279381953467522, 0.0640568928626056), (0.1258374563468283, 0.1911188674736163)
+    (0.1216704729278034, 0.3150426796961634), (0.1155056680537256, 0.4337935076260451)
+    (0.1074442701159656, 0.5454214713888396), (0.0976186521041139, 0.6480936519369755)
+    (0.0861901615319533, 0.7401241915785544), (0.0733464814110803, 0.8200019859739029)
+    (0.0592985849154368, 0.8864155270044011), (0.0442774388174198, 0.9382745520027328)
+    (0.0285313886289337, 0.9747285559713095), (0.0123412297999872, 0.9951872199970213)
+]
+
+fn length_of(x: f64, y: f64) -> f64 { (x * x + y * y).sqrt() }
+
+/// A coordinate of a cubic curve at `t`.
+fn curve_at(p: [f64; 4], t: f64) -> f64 {
+    let u = 1.0 - t
+    p[0] * (u * u * u) + (p[1] * (u * u * 3.0) + (p[2] * (u * 3.0) + p[3] * t) * t) * t
+}
+
+/// How fast it changes there.
+fn curve_speed(p: [f64; 4], t: f64) -> f64 {
+    let u = 1.0 - t
+    3.0 * (p[1] - p[0]) * (u * u) + (3.0 * (p[2] - p[1]) * (u * 2.0) + 3.0 * (p[3] - p[2]) * t) * t
+}
+
+fn curve_part(p: [f64; 4], from: f64, to: f64) -> [f64; 4] {
+    let (a, b) = (curve_at(p, from), curve_at(p, to))
+    let third = (to - from) / 3.0
+    [a, a + third * curve_speed(p, from), b - third * curve_speed(p, to), b]
+}
+
+fn TextCurve.part(b: TextCurve, from: f64, to: f64) -> TextCurve { TextCurve { x: curve_part(b.x, from, to), y: curve_part(b.y, from, to) } }
+
+/// The steps between the points of a curve, on an axis, as its speed at the middle and how this changes.
+fn middle_speeds(p: [f64; 4]) -> (f64, f64, f64) {
+    let (a, b, c) = (p[1] - p[0], p[2] - p[1], p[3] - p[2])
+    (0.25 * (a + c) + 0.5 * b, 0.5 * ((c - b) + (b - a)), 0.25 * ((c - b) - (b - a)))
+}
+
+fn TextCurve.length(c: TextCurve, wanted: f64, depth: u32) -> f64 {
+    let sides = length_of(c.x[1] - c.x[0], c.y[1] - c.y[0]) + length_of(c.x[2] - c.x[1], c.y[2] - c.y[1]) + length_of(c.x[3] - c.x[2], c.y[3] - c.y[2])
+    let excess = sides - length_of(c.x[3] - c.x[0], c.y[3] - c.y[0])
+    // Numbers cannot say more of huge curves, however they are cut.
+    let accuracy = if sides * 1.0e-9 > wanted { sides * 1.0e-9 } else { wanted }
+    let (x, y) = (middle_speeds(c.x), middle_speeds(c.y))
+    let bent: f64 = 0.0
+    for (w, half) in GAUSS_8 {
+        for at in [0.0 - half, half] {
+            let (vx, vy) = (x.0 + x.1 * at + x.2 * at * at, y.0 + y.1 * at + y.2 * at * at)
+            let (ax, ay) = (x.1 + x.2 * 2.0 * at, y.1 + y.2 * 2.0 * at)
+            bent += w * ((ax * ax + ay * ay) / (vx * vx + vy * vy))
+        }
+    }
+    let cube = bent * bent * bent
+    if at_most(cube * 2.5e-6, 3.0e-2) * excess < accuracy { return quadrature(GAUSS_8, x, y) }
+    if at_most(cube * cube * 1.5e-11, 9.0e-3) * excess < accuracy { return quadrature(GAUSS_16, x, y) }
+    if at_most(cube * cube * cube * 3.5e-16, 3.5e-3) * excess < accuracy || depth >= 20 || !sides.is_finite() { return quadrature(GAUSS_24, x, y) }
+    c.part(0.0, 0.5).length(accuracy * 0.5, depth + 1) + c.part(0.5, 1.0).length(accuracy * 0.5, depth + 1)
+}
+
+fn at_most(x: f64, most: f64) -> f64 { if x < most { x } else { most } }
+
+fn quadrature(gauss: [(f64, f64)], x: (f64, f64, f64), y: (f64, f64, f64)) -> f64 {
+    let sum: f64 = 0.0
+    for (w, at) in gauss {
+        let (dx, dy) = (x.0 + x.2 * (at * at), y.0 + y.2 * (at * at))
+        sum += 1.5 * w * (length_of(dx + x.1 * at, dy + y.1 * at) + length_of(dx - x.1 * at, dy - y.1 * at))
+    }
+    sum
+}
+
+/// Where on the curve (0 to 1) `length` units have been covered, by the ITP method.
+fn TextCurve.reach(c: TextCurve, length: f64, precision: f64) -> f64 {
+    if length <= 0.0 { return 0.0 }
+    let total = c.length(precision, 0)
+    if length >= total || !total.is_finite() { return 1.0 }
+    let slack = precision / total
+    let fine = precision / (1.0 + max_f64((0.0 - slack.log2()).floor(), 0.0))
+    let (a, b): (f64, f64) = (0.0, 1.0)
+    let (ya, yb) = (0.0 - length, total - length)
+    let rounds = max_f64((1.0 / slack).log2().ceil() - 1.0, 0.0).to_u64()
+    let reach = slack * (1u64 << std.num.min(rounds + 1, 62)).to_f64()
+    let last: f64 = 0.0
+    let covered: f64 = 0.0
+    // On huge curves the slack may be less than numbers can tell apart.
+    for _ in 0..100 {
+        if b - a <= 2.0 * slack { break }
+        let half = 0.5 * (a + b)
+        let r = reach - 0.5 * (b - a)
+        let guess = (yb * a - ya * b) / (yb - ya)
+        let side: f64 = if half - guess < 0.0 { -1.0 } else { 1.0 }
+        let step = 0.2 * (b - a) * (b - a)
+        let t = if step <= (half - guess).abs() { guess + step * side } else { half }
+        if (t - half).abs() > r { t = half - r * side }
+        covered += if t > last { c.part(last, t).length(fine, 0) } else { 0.0 - c.part(t, last).length(fine, 0) }
+        last = t
+        let y = covered - length
+        if y > 0.0 {
+            b = t
+            yb = y
+        } else if y < 0.0 {
+            a = t
+            ya = y
+        } else { return t }
+        reach *= 0.5
+    }
+    0.5 * (a + b)
+}
+
+fn max_f64(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+
+/// The places on a path at some lengths; none out of it. As usvg, the places found are given in
+/// their order, one after the other, whatever length they are for.
+fn Painting.spots(p: Painting, path: Contour, lengths: Vec<f64>, scale: f32) -> Vec<Option<PathSpot>> {
+    let precision = (0.5 / (if scale > 1.0 && scale.is_finite() { scale } else { 1.0 })).to_f64()
+    let out: Vec<Option<PathSpot>> = Vec.with_capacity(lengths.len())
+    for l in lengths { if l < 0.0 { out.push(.None) } }
+    let done: f64 = 0.0
+    for c in p.text_curves(path) {
+        let length = c.length(precision, 0)
+        for k in out.len()..lengths.len() {
+            if !(lengths[k] >= done && lengths[k] <= done + length) { continue }
+            let t = c.reach(lengths[k] - done, precision)
+            let angle = curve_speed(c.x, t).atan2(0.0 - curve_speed(c.y, t)) * 57.29577951308232 - 90.0
+            out.push(.Some(PathSpot { x: curve_at(c.x, t).to_f32(), y: curve_at(c.y, t).to_f32(), angle: angle.to_f32() }))
+        }
+        done += length
+    }
+    while out.len() < lengths.len() { out.push(.None) }
+    out
+}
+
+/// How long a path is.
+fn Painting.path_length(p: Painting, path: Contour) -> f32 {
+    let sum: f64 = 0.0
+    for c in p.text_curves(path) { sum += c.length(0.5, 0) }
+    sum.to_f32()
+}
+
+/// The lines and curves of a path, one after the other.
+fn Painting.text_curves(p: Painting, path: Contour) -> Vec<TextCurve> {
+    let out: Vec<TextCurve> = []
+    if path.points < 2 { return out }
+    let at = path.point
+    let (x, y) = (p.points[at].to_f64(), p.points[at + 1].to_f64())
+    let (start_x, start_y) = (x, y)
+    for v in path.verb..path.verb + path.verbs {
+        let verb = p.verbs[v]
+        let ends: [f64; 6] = [start_x, start_y, 0.0, 0.0, 0.0, 0.0]
+        for k in 0..verb_points(verb) * 2 { ends[k] = p.points[at + k].to_f64() }
+        at += verb_points(verb) * 2
+        if verb == MOVE {
+            x = ends[0]
+            y = ends[1]
+            start_x = x
+            start_y = y
+            continue
+        }
+        let c = match verb {
+            CUBIC => TextCurve { x: [x, ends[0], ends[2], ends[4]], y: [y, ends[1], ends[3], ends[5]] }
+            QUAD => TextCurve { x: raised(x, ends[0], ends[2]), y: raised(y, ends[1], ends[3]) }
+            _ => TextCurve { x: line_curve(x, ends[0]), y: line_curve(y, ends[1]) }
+        }
+        out.push(c)
+        // As usvg: a path goes on from the point it draws, in its own precision.
+        x = c.x[3].to_f32().to_f64()
+        y = c.y[3].to_f32().to_f64()
+    }
+    out
+}
+
+/// A quadratic curve as a cubic one, on an axis.
+fn raised(a: f64, b: f64, c: f64) -> [f64; 4] { [a, a + 2.0 / 3.0 * (b - a), c + 2.0 / 3.0 * (b - c), c] }
+
+fn line_curve(a: f64, b: f64) -> [f64; 4] { [a, a + (b - a) * 0.33, a + (b - a) * 0.66, b] }

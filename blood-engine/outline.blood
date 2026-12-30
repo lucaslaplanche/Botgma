@@ -1,0 +1,182 @@
+namespace engine
+
+// A page or a layer as lines of text, for agents: each layer's id, type, name, box and authored
+// props. The Rust engine's `render::outline`.
+
+/// `s` on one line, cut at `max` characters.
+fn shortened(s: str, max: u64) -> str {
+    let line = std.text.replace(s, "\n", "⏎")
+    let (n, at) = (0u64, 0u64)
+    while at < line.len() {
+        if n == max { return "${line[0..at]}…" }
+        n += 1
+        at += char_len(line.byte(at))
+    }
+    line
+}
+
+/// `s` without the "…" at its end.
+fn uncut(s: str) -> str {
+    let end = s.len()
+    while end >= 3 && ends(s[0..end], "…") { end -= 3 }
+    s[0..end].clone()
+}
+
+/// What an outline shows: how deep, and whether the props too.
+/// `raw` holds the authored layers of the page, by id.
+struct Outline { p: Project, raw: Map<str, V>, depth: u64, props: bool, out: str }
+
+/// The layers of `list` and those they hold, by id.
+fn Doc.by_id(d: Doc, list: V) -> Map<str, V> {
+    let out: Map<str, V> = Map.new()
+    d.add_by_id(list, mut out)
+    out
+}
+
+fn Doc.add_by_id(d: Doc, list: V, mut out: Map<str, V>) {
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        let id = d.get(v, K_ID)
+        if id.tag == STR && !out.contains_bytes(d.str(id)) { out.insert(d.text_of(id), v) }
+        d.add_by_id(d.get(v, K_CHILDREN), mut out)
+    }
+}
+
+/// The outline of page `at`, or of its layer `from` ("" for the page).
+fn Studio.outline(mut st: Studio, mut m: Open, at: u64, r#from: str, depth: u64, props: bool) -> str needs { std.sys.Fs } fails { Fail } {
+    let sc = st.scene(mut m.d, m.p, m.assets)
+    let layers = st.layers(mut m.d, m.p, at)
+    let root = if r#from == "" { st.build(mut sc, mut m.d, m.p.pages[at], layers) } else { st.build_for(mut sc, mut m.d, m.p, at, r#from).0 }
+    let laid = st.lay_out(m.d, root)
+    let _ = st.g.said()
+    let o = Outline { p: m.p.clone(), raw: m.d.by_id(m.p.pages[at].children), depth, props, out: "" }
+    if r#from != "" {
+        let f = st.g.find(m.d, laid, r#from, 0.0, 0.0) ?? fail Fail { why: "node '${r#from}' not found" }
+        o.node(st.g, mut m.d, f.l, f.x, f.y, 0, false)
+    } else {
+        for i in laid.first..laid.first + laid.count {
+            let c = st.g.kids[i.to_u64()]
+            o.node(st.g, mut m.d, c, c.x, c.y, 0, false)
+        }
+        // Hidden top-level layers are not laid out; list them too.
+        for i in 0..layers.len() {
+            let v = m.d.at(layers, i)
+            if m.d.get(v, K_VISIBLE).tag != FALSE { continue }
+            let id = m.d.get(v, K_ID)
+            o.out.push("${if id.tag == STR { m.d.text_of(id) } else { "?" }} (hidden) ${shortened(m.d.written(m.d.get(v, K_NAME).or(V.null())), 40)}\n")
+        }
+    }
+    sc.done(mut m.d)
+    if o.out == "" { "(empty page)\n" } else { o.out.clone() }
+}
+
+/// The outline of `l` at `ax`, `ay` on the page; `flowed`: placed by its parent's auto-layout, so
+/// its position says nothing the agent sets.
+fn Outline.node(mut o: Outline, g: Layout, mut d: Doc, l: Laid, ax: f32, ay: f32, level: u64, flowed: bool) {
+    let n = g.tree.nodes[l.node.to_u64()]
+    let raw = o.raw.lookup_bytes(d.str(n.id)) ?? V.none()
+    let of = d.get(raw, K_OF)
+    let line = "${std.text.repeat("  ", level)}${d.text_of(n.id)} ${if raw.is_some() { d.type_name(raw) } else { n.ty.name() }}"
+    let text = ""
+    let is_text = n.ty == .Text
+    if is_text {
+        let v = d.get(n.p, K_TEXT)
+        let spans = d.get(n.p, K_SPANS)
+        if v.is_some() { text = d.written(v) } else {
+            for i in 0..d.count(spans) {
+                let s = d.at(spans, i)
+                text.push(d.text_of(if s.tag == STR { s } else { d.get(s, K_TEXT) }))
+            }
+        }
+        text = shortened(text, 60)
+    }
+    let name = d.get(n.p, K_NAME)
+    // A name that only repeats the text or the component says nothing more.
+    if name.tag == STR {
+        let s = d.text_of(name)
+        let repeats = (of.tag == STR && d.text_of(of) == s) || (is_text && uncut(text) == uncut(shortened(s, 60)))
+        if !repeats { line.push(" \"$s\"") }
+    }
+    line.push(" ${whole_px(l.w)}×${whole_px(l.h)}")
+    if !flowed { line.push(" @${whole_px(ax)},${whole_px(ay)}") }
+    if d.get(n.p, K_COMPONENT).tag == STR { line.push(" [component ${d.word(n.p, K_COMPONENT)}]") }
+    if of.tag == STR {
+        line.push(" [instance of ${d.text_of(of)}")
+        for one in [("variant", d.get(raw, K_VARIANT)), ("props", d.get(raw, K_PROPS))] {
+            if one.1.tag != OBJ || one.1.len() == 0 { continue }
+            let v = d.compacted(one.1)
+            line.push(" ${one.0} ${d.json(v)}")
+        }
+        line.push("]")
+    }
+    if is_text { line.push(" \"$text\"") }
+    if o.props && raw.tag == OBJ {
+        let shown = o.authored(mut d, raw)
+        if shown.len() > 0 { line.push(" ${shortened(d.json(shown), 400)}") }
+    }
+    let deeper = level + 1 < o.depth && of.tag != STR
+    if !deeper && l.count > 0 && of.tag != STR { line.push(" … ${l.count} children") }
+    o.out.push(line)
+    o.out.push("\n")
+    if !deeper { return }
+    for i in l.first..l.first + l.count {
+        let c = g.kids[i.to_u64()]
+        o.node(g, mut d, c, ax + c.x, ay + c.y, level + 1, n.flow != .Free && !g.tree.nodes[c.node.to_u64()].absolute)
+    }
+}
+
+/// The props of a layer that its line does not say already.
+fn Outline.authored(o: Outline, mut d: Doc, raw: V) -> V {
+    let fields: Vec<(str, V)> = []
+    for i in raw.a..raw.a + raw.len() {
+        let e = d.entries[i]
+        let key = d.key_text(e.key).to_owned()
+        if ["id", "type", "name", "children", "text", "component", "of", "variant", "props"].any({ k => k == key }) || e.v.tag == NULL { continue }
+        // Positions are in "@x,y"; only constraints ("center", "50%") add something.
+        if (key == "x" || key == "y") && e.v.tag != STR { continue }
+        let v = if key == "overrides" { o.named_overrides(mut d, e.v) } else { d.compacted(e.v) }
+        fields.push((key, v))
+    }
+    let v = d.object_of(fields)
+    d.sorted(v, 1)
+}
+
+/// Overrides of layers named by their id in the component ("n525"), by layer name.
+fn Outline.named_overrides(o: Outline, mut d: Doc, v: V) -> V {
+    if v.tag != OBJ { return d.compacted(v) }
+    let fields: Vec<(str, V)> = []
+    for i in v.a..v.a + v.len() {
+        let e = d.entries[i]
+        let key = d.key_text(e.key).to_owned()
+        let name = d.get(o.p.find(d, key), K_NAME)
+        if name.tag == STR { key = d.text_of(name) }
+        let x = d.compacted(e.v)
+        // Of two layers of one name, the last.
+        if fields.find_index({ f => f.0 == key }) is .Some(at) { fields[at].1 = x } else { fields.push((key, x)) }
+    }
+    let out = d.object_of(fields)
+    d.sorted(out, 1)
+}
+
+/// `v` without nulls, whole numbers without decimals (16.0 → 16).
+fn Doc.compacted(mut d: Doc, v: V) -> V {
+    if v.tag == FLOAT {
+        let f = v.f64()
+        return if f.floor() == f && f.abs() < 1e15 { V.int(f.to_i64()) } else { v }
+    }
+    if v.tag == ARR {
+        let items: Vec<V> = []
+        for i in 0..v.len() { items.push(d.compacted(d.at(v, i))) }
+        return d.list_of(items)
+    }
+    if v.tag != OBJ { return v }
+    let fields: Vec<(str, V)> = []
+    for i in v.a..v.a + v.len() {
+        let e = d.entries[i]
+        if e.v.tag != NULL { fields.push((d.key_text(e.key).to_owned(), d.compacted(e.v))) }
+    }
+    d.object_of(fields)
+}
+
+/// A size or position in whole pixels: a tenth says nothing an agent acts on.
+fn whole_px(v: f32) -> str { "${v.round().to_i64()}" }

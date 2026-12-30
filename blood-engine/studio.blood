@@ -1,0 +1,311 @@
+namespace engine
+
+// Drawing any maquette: the fonts and icons loaded once, the tree and boxes of the last page or
+// layer laid out. The Rust engine's `render.rs`.
+
+struct Studio { g: Layout }
+
+/// Pages of one maquette being drawn, and what it takes: its images, its components, variables
+/// and styles as nodes are built with ([[Builder]]). A drawing adds values to the maquette's
+/// document; [[Scene.done]] drops them.
+struct Scene { b: Builder, end: Mark }
+
+/// `fonts` are the font folders besides the system's, `icons` the file of the icon set.
+fn Studio.open(fonts: Vec<str>, icons: str) -> Studio needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    let files = icon_files(icons)?
+    Studio.new(Fonts.load(fonts), move files)
+}
+
+fn Studio.new(move fonts: Fonts, move files: Files) -> Studio {
+    Studio { g: Layout { tree: Tree.new(), texts: Texts.new(move fonts), files, kids: [], open: [], known: [], known_of: [], block_of: [], warnings: Warnings.new() } }
+}
+
+/// The images of no maquette yet, and the icon set of the file `icons`.
+fn icon_files(icons: str) -> Files needs { std.sys.Fs } fails { Fail } {
+    Files.open("", icons) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot read $icons: ${io_text(kind)}" } }
+}
+
+/// Starts drawing maquette `p`, whose images are in the folder `assets`.
+fn Studio.scene(mut st: Studio, mut d: Doc, p: Project, assets: str) -> Scene {
+    d.rank_new_keys()
+    st.g.files.move_to(assets)
+    st.g.forget_warnings()
+    let b = Builder {
+        texts: d.named(p.styles, "text"), styles: [], checked: [], nesting: Nesting.new(), tree: Tree.new(), warnings: Warnings.new()
+        vars: Vars.new(d, p.variables), lib: p.library(d)
+    }
+    Scene { b, end: d.mark() }
+}
+
+/// Drops what drawing added to the document; the scene can draw again.
+fn Scene.done(sc: Scene, mut d: Doc) { d.reset(sc.end) }
+
+/// The main components of a maquette.
+fn Project.library(p: Project, d: Doc) -> Library {
+    let lists: Vec<V> = []
+    for pg in p.pages { lists.push(pg.children) }
+    Library.new(d, lists)
+}
+
+/// The tree of page `pg` with the layers `layers`: its root.
+fn Studio.build(mut st: Studio, mut sc: Scene, mut d: Doc, pg: Sheet, layers: V) -> u32 {
+    let modes = sc.b.vars.start_page(d, pg.kind, pg.modes)
+    sc.b.styles = page_styles(mut d, sc.b.texts, pg.kind)
+    sc.b.nesting = Nesting.new()
+    sc.b.tree = Tree.new()
+    // Warnings add up over a scene, those of nodes and of drawings in the order they come.
+    std.mem.swap(mut st.g.warnings, mut sc.b.warnings)
+    let root = sc.b.page(mut d, layers, modes)
+    std.mem.swap(mut st.g.warnings, mut sc.b.warnings)
+    std.mem.swap(mut st.g.tree, mut sc.b.tree)
+    root
+}
+
+/// The box of a tree just built.
+fn Studio.lay_out(mut st: Studio, d: Doc, root: u32) -> Laid needs { std.sys.Fs } {
+    st.g.start()
+    st.g.compute(d, root, .None, .None)
+}
+
+/// The box of page `at`, its top-level layers the children of the box.
+fn Studio.lay_out_page(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64) -> Laid needs { std.sys.Fs } {
+    let layers = st.layers(mut d, p, at)
+    let root = st.build(mut sc, mut d, p.pages[at], layers)
+    st.lay_out(d, root)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Boxes
+
+/// A box on a page.
+@derive(Copy, Eq)
+struct Box { x: f32, y: f32, w: f32, h: f32 }
+
+/// A layer laid out: its box in its parent, where it is and where its parent is on the page.
+@derive(Copy)
+struct Found { l: Laid, x: f32, y: f32, px: f32, py: f32 }
+
+fn Found.area(f: Found) -> Box { Box { x: f.x, y: f.y, w: f.l.w, h: f.l.h } }
+
+/// The first layer of this id in `l`, whose parent is at (px, py).
+fn Layout.find(g: Layout, d: Doc, l: Laid, id: [u8], px: f32, py: f32) -> Option<Found> {
+    let (x, y) = (px + l.x, py + l.y)
+    if std.bytes.eq(d.str(g.tree.nodes[l.node.to_u64()].id), id) { return .Some(Found { l, x, y, px, py }) }
+    for i in l.first..l.first + l.count { if g.find(d, g.kids[i.to_u64()], id, x, y) is .Some(f) { return .Some(f) } }
+    .None
+}
+
+/// Adds to `above` the boxes of `l` that hold `node`; whether it is in `l`.
+fn Layout.push_above(g: Layout, l: Laid, node: u32, mut above: Vec<u32>) -> bool {
+    if l.node == node { return true }
+    for i in l.first..l.first + l.count {
+        if g.push_above(g.kids[i.to_u64()], node, mut above) {
+            above.push(l.node)
+            return true
+        }
+    }
+    false
+}
+
+/// Fills in `found` the boxes of the layers it names, the first layer of an id winning.
+fn Layout.note_boxes(g: Layout, d: Doc, l: Laid, px: f32, py: f32, mut found: Map<str, Option<Box>>) {
+    let (x, y) = (px + l.x, py + l.y)
+    let id = d.str(g.tree.nodes[l.node.to_u64()].id)
+    if found.lookup_bytes(id) is .Some(known) { if known is .None { found.insert(std.text.from_utf8_lossy(id), .Some(Box { x, y, w: l.w, h: l.h })) } }
+    for i in l.first..l.first + l.count { g.note_boxes(d, g.kids[i.to_u64()], x, y, mut found) }
+}
+
+/// The boxes of the layers `ids` of page `at`, by id; those not laid out are left out.
+fn Studio.boxes(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64, ids: Vec<str>) -> Map<str, Box> needs { std.sys.Fs } {
+    let found: Map<str, Option<Box>> = Map.new()
+    for id in ids { found.insert(id.clone(), .None) }
+    let root = st.lay_out_page(mut sc, mut d, p, at)
+    st.g.note_boxes(d, root, 0.0, 0.0, mut found)
+    sc.done(mut d)
+    let out: Map<str, Box> = Map.new()
+    for (id, one) in found.entries() { if one is .Some(b) { out.insert(id.clone(), b) } }
+    out
+}
+
+/// The sizes of the layers `ids`, by id, each page laid out once.
+fn Studio.sizes(mut st: Studio, mut d: Doc, p: Project, assets: str, ids: Vec<str>) -> Map<str, Box> needs { std.sys.Fs } {
+    let sc = st.scene(mut d, p, assets)
+    let out: Map<str, Box> = Map.new()
+    for at in 0..p.pages.len() {
+        let here: Vec<str> = []
+        let there = d.ids_in(p.pages[at].children)
+        for id in ids { if there.contains(id) { here.push(id.clone()) } }
+        if here.len() == 0 { continue }
+        for (id, b) in st.boxes(mut sc, mut d, p, at, here).entries() { out.insert(id.clone(), b) }
+    }
+    out
+}
+
+/// The ids of `list` and of what it holds.
+fn Doc.ids_in(d: Doc, list: V) -> Set<str> {
+    let out: Set<str> = Set.new()
+    d.add_ids(list, mut out)
+    out
+}
+
+fn Doc.add_ids(d: Doc, list: V, mut out: Set<str>) {
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        if d.get(v, K_ID).tag == STR { let _ = out.insert(d.text_of(d.get(v, K_ID))) }
+        d.add_ids(d.get(v, K_CHILDREN), mut out)
+    }
+}
+
+/// The part of an id before its first "/": the instance on the page of a layer inside it.
+fn root_id(id: str) -> str { id[0..find(std.bytes.of_str(id), '/')].clone() }
+
+/// The page showing a layer: its own page, that of the instance it belongs to ("n12/n3" is a
+/// layer inside instance n12), or a page made of the maquette's data.
+fn Project.page_holding(p: Project, d: Doc, id: str) -> Option<u64> {
+    for wanted in [id.clone(), root_id(id)] {
+        for i in 0..p.pages.len() { if d.layer(p.pages[i].children, wanted).is_some() { return .Some(i) } }
+    }
+    .None
+}
+
+/// The layer at the top of page `at` that holds layer `id`, none when none does.
+fn Project.top_holding(p: Project, d: Doc, at: u64, id: str) -> V {
+    let path = d.path_to(p.pages[at].children, root_id(id))
+    if path.len() == 0 { V.none() } else { d.at(p.pages[at].children, path[0]) }
+}
+
+/// Builds the tree to lay out to find a layer: its root, and whether it holds only the top-level
+/// layer holding it. That one is alone when its box does not depend on the rest of the page: on
+/// a page of many screens, one is then laid out, not all of them.
+fn Studio.build_for(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64, id: str) -> (u32, bool) {
+    let top = p.top_holding(d, at, id)
+    if top.is_some() {
+        let one = d.list_of([top])
+        let root = st.build(mut sc, mut d, p.pages[at], one)
+        // Decided on the built layer: an instance takes its size and position from its main
+        // component when it sets none.
+        let n = st.g.tree.nodes[root.to_u64()]
+        if n.count == 1 && placed_alone(d, st.g.tree.nodes[st.g.tree.kids[n.first.to_u64()].to_u64()]) { return (root, true) }
+    }
+    let layers = st.g.files.made_holding(mut d, p, at, id)
+    if !layers.is_some() { layers = st.layers(mut d, p, at) }
+    (st.build(mut sc, mut d, p.pages[at], layers), false)
+}
+
+/// Whether a top-level layer gets the same box laid out alone. The page hugs its layers: one
+/// anchored to its right or bottom edge or its center, or sized as a share of it, depends on the
+/// others.
+fn placed_alone(d: Doc, n: Node) -> bool {
+    for k in [K_X, K_Y] {
+        let at = d.get(n.p, k)
+        if at.is_some() && !at.is_num() { return false }
+    }
+    if d.get(n.p, K_RIGHT).is_some() || d.get(n.p, K_BOTTOM).is_some() { return false }
+    (n.w.kind == .Fixed || n.w.kind == .Hug) && (n.h.kind == .Fixed || n.h.kind == .Hug)
+}
+
+fn Layout.has_backdrop(g: Layout, d: Doc) -> bool { g.tree.nodes.any({ n => d.num_or(n.p, K_BACKDROP_BLUR, 0.0) > 0.0 }) }
+
+/// The box of layer `id` on its page, none when it is not drawn.
+fn Studio.bounds(mut st: Studio, mut d: Doc, p: Project, assets: str, id: str) -> Option<Box> needs { std.sys.Fs } {
+    let at = st.page_holding(mut d, p, id) ?? return .None
+    let sc = st.scene(mut d, p, assets)
+    let (root, _) = st.build_for(mut sc, mut d, p, at, id)
+    let laid = st.lay_out(d, root)
+    let found = st.g.find(d, laid, id, 0.0, 0.0)
+    sc.done(mut d)
+    if found is .Some(f) { .Some(f.area()) } else { .None }
+}
+
+/// [[Studio.bounds]] in this maquette.
+fn Open.bounds(mut m: Open, mut st: Studio, id: str) -> Option<Box> needs { std.sys.Fs } { st.bounds(mut m.d, m.p, m.assets, id) }
+
+/// [[Studio.sizes]] in this maquette.
+fn Open.sizes(mut m: Open, mut st: Studio, ids: Vec<str>) -> Map<str, Box> needs { std.sys.Fs } { st.sizes(mut m.d, m.p, m.assets, ids) }
+
+/// [[Studio.scene]] of this maquette.
+fn Open.scene(mut m: Open, mut st: Studio) -> Scene { st.scene(mut m.d, m.p, m.assets) }
+
+// ---------------------------------------------------------------------------------------------
+// Drawings on their own
+
+/// A drawing as an SVG document, its box on the page, and what is wrong in it.
+struct Rendered { svg: std.bytes.Bytes, area: Box, warnings: Vec<str> }
+
+/// Layer `id` and what it holds, cropped to its box, its images as files ([[Emitter.use_files]]).
+fn Studio.draw_layer(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, id: str, copies: str, background: str) -> Rendered needs { std.sys.Fs } fails { Fail } {
+    let at = st.page_holding(mut d, p, id) ?? fail Fail { why: "node '$id' not found" }
+    let laid = st.lay_out_layer(mut sc, mut d, p, at, id)
+    st.draw_found(d, p.id, laid, id, .Some(copies.clone()), background)?
+}
+
+/// The boxes to draw layer `id` of page `at` from.
+fn Studio.lay_out_layer(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64, id: str) -> Laid needs { std.sys.Fs } {
+    let (root, alone) = st.build_for(mut sc, mut d, p, at, id)
+    // A backdrop blur shows what is below the layer, other top-level layers included.
+    if alone && st.g.has_backdrop(d) {
+        let layers = st.layers(mut d, p, at)
+        root = st.build(mut sc, mut d, p.pages[at], layers)
+    }
+    st.lay_out(d, root)
+}
+
+/// [[Studio.draw_layer]] in this maquette, over nothing.
+fn Open.draw(mut m: Open, mut st: Studio, mut sc: Scene, id: str, copies: str) -> Rendered needs { std.sys.Fs } fails { Fail } { st.draw_layer(mut sc, mut m.d, m.p, id, copies, "")? }
+
+/// Layer `id` of the tree laid out as `laid`; `copies`: its images are files, whose smaller copies
+/// are in this folder.
+fn Studio.draw_found(mut st: Studio, d: Doc, project: str, laid: Laid, id: str, copies: Option<str>, background: str) -> Rendered needs { std.sys.Fs } fails { Fail } {
+    let f = st.g.find(d, laid, id, 0.0, 0.0) ?? fail Fail { why: "node '$id' is not rendered (hidden or inside a hidden parent?)" }
+    let pen = Emitter.new(project, laid)
+    if copies is .Some(folder) { pen.use_files(st.g.files.dir, folder) }
+    st.g.push_above(laid, f.l.node, mut pen.above)
+    // The layer is drawn in its parent, itself at its place on the page.
+    pen.out.push_str("<g transform=\"translate(")
+    push_plain(mut pen.out, f.px)
+    pen.out.push_byte(' ')
+    push_plain(mut pen.out, f.py)
+    pen.out.push_str(")\">")
+    pen.emit(mut st.g, d, f.l, f.px, f.py)
+    pen.out.push_str("</g>")
+    let area = Box { x: f.x, y: f.y, w: max(f.l.w, 1.0), h: max(f.l.h, 1.0) }
+    Rendered { svg: pen.document(area, background), area, warnings: st.g.said() }
+}
+
+/// Page `at` with `pad` around it, its images as files.
+fn Studio.draw_page(mut st: Studio, mut sc: Scene, mut d: Doc, p: Project, at: u64, copies: str, pad: f32, background: str) -> Rendered needs { std.sys.Fs } {
+    let laid = st.lay_out_page(mut sc, mut d, p, at)
+    let pen = Emitter.new(p.id, laid)
+    pen.use_files(st.g.files.dir, copies)
+    pen.emit(mut st.g, d, laid, 0.0, 0.0)
+    let b = st.g.page_bounds(d, laid)
+    let area = Box { x: b[0] - pad, y: b[1] - pad, w: max(b[2], 1.0) + pad * 2.0, h: max(b[3], 1.0) + pad * 2.0 }
+    Rendered { svg: pen.document(area, background), area, warnings: st.g.said() }
+}
+
+/// What was drawn as an SVG document showing `area`, over `background` ("" for none).
+fn Emitter.document(e: Emitter, area: Box, background: str) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(e.out.len() + e.defs.len() + 400)
+    out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"")
+    push_attr_num(mut out, "width", area.w)
+    push_attr_num(mut out, "height", area.h)
+    out.push_str(" viewBox=\"")
+    for v in [area.x, area.y, area.w] {
+        push_num(mut out, v)
+        out.push_byte(' ')
+    }
+    push_num(mut out, area.h)
+    out.push_str("\"><defs>")
+    out.push_bytes(e.defs)
+    out.push_str("</defs>")
+    if background != "" {
+        out.push_str("<rect")
+        push_box_attrs(mut out, area.x, area.y, area.w, area.h)
+        out.push_str(" fill=\"")
+        push_escaped(mut out, background)
+        out.push_str("\"/>")
+    }
+    out.push_bytes(e.out)
+    out.push_str("</svg>")
+    out
+}

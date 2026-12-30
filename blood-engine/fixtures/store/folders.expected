@@ -1,0 +1,227 @@
+{"ok":"demo"}
+{"ok":null}
+{"ok":false}
+{"error":"maquette '..' not found (use projects action=list)"}
+{"error":"no maquette \"..\""}
+{"ok":false}
+{"error":"maquette '../demo' not found (use projects action=list)"}
+{"error":"no maquette \"../demo\""}
+{"ok":false}
+{"error":"maquette 'demo/..' not found (use projects action=list)"}
+{"error":"no maquette \"demo/..\""}
+{"ok":false}
+{"error":"maquette '.hidden' not found (use projects action=list)"}
+{"error":"no maquette \".hidden\""}
+{"ok":false}
+{"error":"maquette '' not found (use projects action=list)"}
+{"error":"no maquette \"\""}
+{"error":"bad image reference 'asset:../maquette.json'"}
+{"error":"bad image reference 'asset:sub/x.png'"}
+{"error":"bad image reference 'asset:.x'"}
+{"ok":"asset:0123.png"}
+{"ok":"placeholder"}
+{"error":"'ROOT' is not an image file under 30 MB"}
+{"error":"cannot read image 'ROOT/none.png': No such file or directory (os error 2)"}
+{"ok":"asset:bc64d22603671c51.png"}
+{"error":"only base64 data URIs are supported"}
+{"error":"'data:text/plain;base64,aGVsbG8=' is not a supported image (png, jpg, gif, webp, svg)"}
+{"ok":null}
+{"ok":"asset:6284e4d9a33675ee.svg"}
+{"ok":null}
+{"error":"'ROOT/not.svg' is not a supported image (png, jpg, gif, webp, svg)"}
+{"ok":null}
+{"error":"'ROOT/odd.bin' is not a supported image (png, jpg, gif, webp, svg)"}
+{"ok":null}
+{"error":"'ROOT/odd.bin' is not a supported image (png, jpg, gif, webp, svg)"}
+{"ok":null}
+{"error":"'ROOT/odd.bin' is not a supported image (png, jpg, gif, webp, svg)"}
+{"ok":null}
+{"error":"'ROOT/odd.bin' is not a supported image (png, jpg, gif, webp, svg)"}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":"kwitzy"}
+{"ok":"kwitzy"}
+{"ok":"ROOT/code/kwitzy"}
+{"ok":"ROOT/code/kwitzy"}
+{"ok":"kwitzy"}
+{"ok":""}
+{"ok":""}
+{"ok":"kwitzy"}
+{"ok":"kwitzy"}
+{"ok":"kwitzy-2"}
+{"ok":"fresh-idea"}
+{"ok":"fresh-idea-2"}
+{"ok":"t"}
+{"ok":"project"}
+{"ok":null}
+{"ok":true}
+{"ok":""}
+{"ok":"ROOT/ws/old"}
+{"ok":"old"}
+{"ok":"kwitzy"}
+{"error":"ROOT/ws is Botgma's folder of maquettes: open one of its maquettes, or a project's folder"}
+{"ok":["old","project","t","fresh-idea-2","fresh-idea","kwitzy-2","kwitzy","demo"]}
+{"ok":"src"}
+{"ok":"src"}
+{"ok":null}
+{"ok":"kwitzy"}
+{"ok":""}
+{"ok":null}
+{"ok":{"page":null,"project":"fresh-idea"}}
+{"ok":"fresh-idea"}
+{"ok":null}
+{"ok":{"page":"p1","project":"fresh-idea"}}
+{"ok":{"id":"fresh-idea-2","name":"Fresh idea","next_id":7,"pages":[{"children":[],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[],"id":"p3","kind":"icons","name":"Icons"},{"children":[],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"device":[768.0,1024.0],"id":"p5","kind":"tablet","name":"Tablet"},{"children":[],"device":[1440.0,900.0],"id":"p6","kind":"desktop","name":"Desktop"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{}},"variables":[]}}
+{"error":"maquette 'nothing' not found (use projects action=list)"}
+{"ok":null}
+{"ok":"demo-copy"}
+{"ok":{"id":"demo-copy","name":"Demo copy","next_id":7,"pages":[{"children":[{"id":"n1"}],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{}},"variables":[]}}
+{"ok":"ROOT/machine/trash/kwitzy-T"}
+{"ok":["demo-copy","old","project","t","fresh-idea-2","fresh-idea","kwitzy-2","demo"]}
+{"ok":[]}
+{"ok":"spokr"}
+{"ok":null}
+{"ok":"spokr-2"}
+{"ok":["spokr-2","demo-copy","old","project","t","fresh-idea-2","fresh-idea","kwitzy-2","demo"]}
+{"ok":null}
+{"error":"ROOT/machine/config.json is not a JSON object: fix or delete it (left as is)"}
+{"ok":["old"]}
+files
+code folder
+code/kwitzy folder
+code/kwitzy/README.md "# Kwitzy\n"
+code/kwitzy/src folder
+code/more folder
+code/spokr folder
+code/spokr/botgma folder
+code/spokr/botgma/maquette.json "{\n  \"id\": \"spokr-2\",\n  \"name\": \"spokr\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"Components\",\n      \"kind\": \"components\"\n    },\n    {\n      \"id\": \"p2\",\n      \"name\": \"Design system\",\n      \"kind\": \"design-system\"\n    },\n    {\n      \"id\": \"p3\",\n      \"name\": \"Icons\",\n      \"kind\": \"icons\"\n    },\n    {\n      \"id\": \"p4\",\n      \"name\": \"Mobile\",\n      \"kind\": \"mobile\",\n      \"device\": [\n        390.0,\n        844.0\n      ]\n    },\n    {\n      \"id\": \"p5\",\n      \"name\": \"Tablet\",\n      \"kind\": \"tablet\",\n      \"device\": [\n        768.0,\n        1024.0\n      ]\n    },\n    {\n      \"id\": \"p6\",\n      \"name\": \"Desktop\",\n      \"kind\": \"desktop\",\n      \"device\": [\n        1440.0,\n        900.0\n      ]\n    },\n    {\n      \"id\": \"p7\",\n      \"name\": \"Inspiration\",\n      \"kind\": \"inspiration\"\n    }\n  ],\n  \"next_id\": 7\n}\n"
+code/spokr/botgma/pages folder
+code/spokr/botgma/pages/p1.json "{\n  \"children\": []\n}\n"
+code/spokr/botgma/pages/p2.json "{\n  \"children\": []\n}\n"
+code/spokr/botgma/pages/p3.json "{\n  \"children\": []\n}\n"
+code/spokr/botgma/pages/p4.json "{\n  \"children\": []\n}\n"
+code/spokr/botgma/pages/p5.json "{\n  \"children\": []\n}\n"
+code/spokr/botgma/pages/p6.json "{\n  \"children\": []\n}\n"
+code/spokr/botgma/pages/p7.json "{\n  \"children\": []\n}\n"
+code/spokr/botgma/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"
+home folder
+machine folder
+machine/config.json "{\"projects\": {"
+machine/figma-cache folder
+machine/fonts folder
+machine/history folder
+machine/history/demo folder
+machine/history/demo/undo folder
+machine/history/demo/undo/00000001.json "{\"page_order\":[\"p1\",\"p2\",\"p3\",\"p4\",\"p5\",\"p6\",\"p7\"],\"pages\":{\"p1\":{\"nodes\":{},\"order\":[]},\"p3\":{\"header\":{\"background\":null,\"device\":null,\"kind\":\"icons\",\"modes\":{},\"name\":\"Icons\"}},\"p5\":{\"header\":{\"background\":null,\"device\":[768.0,1024.0],\"kind\":\"tablet\",\"modes\":{},\"name\":\"Tablet\"}},\"p6\":{\"header\":{\"background\":null,\"device\":[1440.0,900.0],\"kind\":\"desktop\",\"modes\":{},\"name\":\"Desktop\"}}}}"
+machine/inbox folder
+machine/state.json "{\n  \"page\": \"p1\",\n  \"project\": \"fresh-idea\"\n}\n"
+machine/thumbs folder
+machine/trash folder
+machine/trash/kwitzy-T folder
+machine/trash/kwitzy-T/maquette.json "{\n  \"id\": \"kwitzy\",\n  \"name\": \"kwitzy\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"Components\",\n      \"kind\": \"components\"\n    },\n    {\n      \"id\": \"p2\",\n      \"name\": \"Design system\",\n      \"kind\": \"design-system\"\n    },\n    {\n      \"id\": \"p3\",\n      \"name\": \"Icons\",\n      \"kind\": \"icons\"\n    },\n    {\n      \"id\": \"p4\",\n      \"name\": \"Mobile\",\n      \"kind\": \"mobile\",\n      \"device\": [\n        390.0,\n        844.0\n      ]\n    },\n    {\n      \"id\": \"p5\",\n      \"name\": \"Tablet\",\n      \"kind\": \"tablet\",\n      \"device\": [\n        768.0,\n        1024.0\n      ]\n    },\n    {\n      \"id\": \"p6\",\n      \"name\": \"Desktop\",\n      \"kind\": \"desktop\",\n      \"device\": [\n        1440.0,\n        900.0\n      ]\n    },\n    {\n      \"id\": \"p7\",\n      \"name\": \"Inspiration\",\n      \"kind\": \"inspiration\"\n    }\n  ],\n  \"next_id\": 7\n}\n"
+machine/trash/kwitzy-T/pages folder
+machine/trash/kwitzy-T/pages/p1.json "{\n  \"children\": []\n}\n"
+machine/trash/kwitzy-T/pages/p2.json "{\n  \"children\": []\n}\n"
+machine/trash/kwitzy-T/pages/p3.json "{\n  \"children\": []\n}\n"
+machine/trash/kwitzy-T/pages/p4.json "{\n  \"children\": []\n}\n"
+machine/trash/kwitzy-T/pages/p5.json "{\n  \"children\": []\n}\n"
+machine/trash/kwitzy-T/pages/p6.json "{\n  \"children\": []\n}\n"
+machine/trash/kwitzy-T/pages/p7.json "{\n  \"children\": []\n}\n"
+machine/trash/kwitzy-T/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"
+not.svg "<svgx/>"
+odd.bin "<svg�"
+other folder
+other/kwitzy folder
+other/kwitzy/botgma folder
+other/kwitzy/botgma/maquette.json "{\n  \"id\": \"kwitzy-2\",\n  \"name\": \"kwitzy\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"Components\",\n      \"kind\": \"components\"\n    },\n    {\n      \"id\": \"p2\",\n      \"name\": \"Design system\",\n      \"kind\": \"design-system\"\n    },\n    {\n      \"id\": \"p3\",\n      \"name\": \"Icons\",\n      \"kind\": \"icons\"\n    },\n    {\n      \"id\": \"p4\",\n      \"name\": \"Mobile\",\n      \"kind\": \"mobile\",\n      \"device\": [\n        390.0,\n        844.0\n      ]\n    },\n    {\n      \"id\": \"p5\",\n      \"name\": \"Tablet\",\n      \"kind\": \"tablet\",\n      \"device\": [\n        768.0,\n        1024.0\n      ]\n    },\n    {\n      \"id\": \"p6\",\n      \"name\": \"Desktop\",\n      \"kind\": \"desktop\",\n      \"device\": [\n        1440.0,\n        900.0\n      ]\n    },\n    {\n      \"id\": \"p7\",\n      \"name\": \"Inspiration\",\n      \"kind\": \"inspiration\"\n    }\n  ],\n  \"next_id\": 7\n}\n"
+other/kwitzy/botgma/pages folder
+other/kwitzy/botgma/pages/p1.json "{\n  \"children\": []\n}\n"
+other/kwitzy/botgma/pages/p2.json "{\n  \"children\": []\n}\n"
+other/kwitzy/botgma/pages/p3.json "{\n  \"children\": []\n}\n"
+other/kwitzy/botgma/pages/p4.json "{\n  \"children\": []\n}\n"
+other/kwitzy/botgma/pages/p5.json "{\n  \"children\": []\n}\n"
+other/kwitzy/botgma/pages/p6.json "{\n  \"children\": []\n}\n"
+other/kwitzy/botgma/pages/p7.json "{\n  \"children\": []\n}\n"
+other/kwitzy/botgma/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"
+pic.svg "﻿<?xml version=\"1.0\"?>\n<!-- c --><!DOCTYPE svg>\n<svg viewBox=\"0 0 1 1\"/>"
+ws folder
+ws/demo folder
+ws/demo-copy folder
+ws/demo-copy/botgma folder
+ws/demo-copy/botgma/assets folder
+ws/demo-copy/botgma/assets/6284e4d9a33675ee.svg "﻿<?xml version=\"1.0\"?>\n<!-- c --><!DOCTYPE svg>\n<svg viewBox=\"0 0 1 1\"/>"
+ws/demo-copy/botgma/assets/bc64d22603671c51.png "�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0001\b\u0006\u0000\u0000\u0000\u001f\u0015ĉ\u0000\u0000\u0000\rIDATx�cd��P\u000f\u0000\u0003�\u0001�Z4}k\u0000\u0000\u0000\u0000IEND�B`�"
+ws/demo-copy/botgma/assets/linked.svg "﻿<?xml version=\"1.0\"?>\n<!-- c --><!DOCTYPE svg>\n<svg viewBox=\"0 0 1 1\"/>"
+ws/demo-copy/botgma/maquette.json "{\n  \"id\": \"demo-copy\",\n  \"name\": \"Demo copy\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"Components\",\n      \"kind\": \"components\"\n    },\n    {\n      \"id\": \"p2\",\n      \"name\": \"Design system\",\n      \"kind\": \"design-system\"\n    },\n    {\n      \"id\": \"p4\",\n      \"name\": \"Mobile\",\n      \"kind\": \"mobile\",\n      \"device\": [\n        390.0,\n        844.0\n      ]\n    },\n    {\n      \"id\": \"p7\",\n      \"name\": \"Inspiration\",\n      \"kind\": \"inspiration\"\n    }\n  ],\n  \"next_id\": 7\n}\n"
+ws/demo-copy/botgma/pages folder
+ws/demo-copy/botgma/pages/p1.json "{\n  \"children\": [\n    {\n      \"id\": \"n1\"\n    }\n  ]\n}\n"
+ws/demo-copy/botgma/pages/p2.json "{\n  \"children\": []\n}\n"
+ws/demo-copy/botgma/pages/p4.json "{\n  \"children\": []\n}\n"
+ws/demo-copy/botgma/pages/p7.json "{\n  \"children\": []\n}\n"
+ws/demo-copy/botgma/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"
+ws/demo/botgma folder
+ws/demo/botgma/assets folder
+ws/demo/botgma/assets/6284e4d9a33675ee.svg "﻿<?xml version=\"1.0\"?>\n<!-- c --><!DOCTYPE svg>\n<svg viewBox=\"0 0 1 1\"/>"
+ws/demo/botgma/assets/bc64d22603671c51.png "�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0001\b\u0006\u0000\u0000\u0000\u001f\u0015ĉ\u0000\u0000\u0000\rIDATx�cd��P\u000f\u0000\u0003�\u0001�Z4}k\u0000\u0000\u0000\u0000IEND�B`�"
+ws/demo/botgma/maquette.json "{\n  \"id\": \"demo\",\n  \"name\": \"Demo\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"Components\",\n      \"kind\": \"components\"\n    },\n    {\n      \"id\": \"p2\",\n      \"name\": \"Design system\",\n      \"kind\": \"design-system\"\n    },\n    {\n      \"id\": \"p4\",\n      \"name\": \"Mobile\",\n      \"kind\": \"mobile\",\n      \"device\": [\n        390.0,\n        844.0\n      ]\n    },\n    {\n      \"id\": \"p7\",\n      \"name\": \"Inspiration\",\n      \"kind\": \"inspiration\"\n    }\n  ],\n  \"next_id\": 7\n}\n"
+ws/demo/botgma/pages folder
+ws/demo/botgma/pages/notes.txt "keep"
+ws/demo/botgma/pages/p1.json "{\n  \"children\": [\n    {\n      \"id\": \"n1\"\n    }\n  ]\n}\n"
+ws/demo/botgma/pages/p2.json "{\n  \"children\": []\n}\n"
+ws/demo/botgma/pages/p4.json "{\n  \"children\": []\n}\n"
+ws/demo/botgma/pages/p7.json "{\n  \"children\": []\n}\n"
+ws/demo/botgma/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"
+ws/fresh-idea folder
+ws/fresh-idea-2 folder
+ws/fresh-idea-2/botgma folder
+ws/fresh-idea-2/botgma/maquette.json "{\n  \"id\": \"fresh-idea-2\",\n  \"name\": \"Fresh idea\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"Components\",\n      \"kind\": \"components\"\n    },\n    {\n      \"id\": \"p2\",\n      \"name\": \"Design system\",\n      \"kind\": \"design-system\"\n    },\n    {\n      \"id\": \"p3\",\n      \"name\": \"Icons\",\n      \"kind\": \"icons\"\n    },\n    {\n      \"id\": \"p4\",\n      \"name\": \"Mobile\",\n      \"kind\": \"mobile\",\n      \"device\": [\n        390.0,\n        844.0\n      ]\n    },\n    {\n      \"id\": \"p5\",\n      \"name\": \"Tablet\",\n      \"kind\": \"tablet\",\n      \"device\": [\n        768.0,\n        1024.0\n      ]\n    },\n    {\n      \"id\": \"p6\",\n      \"name\": \"Desktop\",\n      \"kind\": \"desktop\",\n      \"device\": [\n        1440.0,\n        900.0\n      ]\n    },\n    {\n      \"id\": \"p7\",\n      \"name\": \"Inspiration\",\n      \"kind\": \"inspiration\"\n    }\n  ],\n  \"next_id\": 7\n}\n"
+ws/fresh-idea-2/botgma/pages folder
+ws/fresh-idea-2/botgma/pages/p1.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea-2/botgma/pages/p2.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea-2/botgma/pages/p3.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea-2/botgma/pages/p4.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea-2/botgma/pages/p5.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea-2/botgma/pages/p6.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea-2/botgma/pages/p7.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea-2/botgma/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"
+ws/fresh-idea/botgma folder
+ws/fresh-idea/botgma/maquette.json "{\n  \"id\": \"fresh-idea\",\n  \"name\": \"Fresh idea\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"Components\",\n      \"kind\": \"components\"\n    },\n    {\n      \"id\": \"p2\",\n      \"name\": \"Design system\",\n      \"kind\": \"design-system\"\n    },\n    {\n      \"id\": \"p3\",\n      \"name\": \"Icons\",\n      \"kind\": \"icons\"\n    },\n    {\n      \"id\": \"p4\",\n      \"name\": \"Mobile\",\n      \"kind\": \"mobile\",\n      \"device\": [\n        390.0,\n        844.0\n      ]\n    },\n    {\n      \"id\": \"p5\",\n      \"name\": \"Tablet\",\n      \"kind\": \"tablet\",\n      \"device\": [\n        768.0,\n        1024.0\n      ]\n    },\n    {\n      \"id\": \"p6\",\n      \"name\": \"Desktop\",\n      \"kind\": \"desktop\",\n      \"device\": [\n        1440.0,\n        900.0\n      ]\n    },\n    {\n      \"id\": \"p7\",\n      \"name\": \"Inspiration\",\n      \"kind\": \"inspiration\"\n    }\n  ],\n  \"next_id\": 7\n}\n"
+ws/fresh-idea/botgma/pages folder
+ws/fresh-idea/botgma/pages/p1.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea/botgma/pages/p2.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea/botgma/pages/p3.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea/botgma/pages/p4.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea/botgma/pages/p5.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea/botgma/pages/p6.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea/botgma/pages/p7.json "{\n  \"children\": []\n}\n"
+ws/fresh-idea/botgma/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"
+ws/old folder
+ws/old/maquette.json "{\"id\": \"old\", \"name\": \"Old\", \"pages\": []}"
+ws/project folder
+ws/project/botgma folder
+ws/project/botgma/maquette.json "{\n  \"id\": \"project\",\n  \"name\": \"***\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"Components\",\n      \"kind\": \"components\"\n    },\n    {\n      \"id\": \"p2\",\n      \"name\": \"Design system\",\n      \"kind\": \"design-system\"\n    },\n    {\n      \"id\": \"p3\",\n      \"name\": \"Icons\",\n      \"kind\": \"icons\"\n    },\n    {\n      \"id\": \"p4\",\n      \"name\": \"Mobile\",\n      \"kind\": \"mobile\",\n      \"device\": [\n        390.0,\n        844.0\n      ]\n    },\n    {\n      \"id\": \"p5\",\n      \"name\": \"Tablet\",\n      \"kind\": \"tablet\",\n      \"device\": [\n        768.0,\n        1024.0\n      ]\n    },\n    {\n      \"id\": \"p6\",\n      \"name\": \"Desktop\",\n      \"kind\": \"desktop\",\n      \"device\": [\n        1440.0,\n        900.0\n      ]\n    },\n    {\n      \"id\": \"p7\",\n      \"name\": \"Inspiration\",\n      \"kind\": \"inspiration\"\n    }\n  ],\n  \"next_id\": 7\n}\n"
+ws/project/botgma/pages folder
+ws/project/botgma/pages/p1.json "{\n  \"children\": []\n}\n"
+ws/project/botgma/pages/p2.json "{\n  \"children\": []\n}\n"
+ws/project/botgma/pages/p3.json "{\n  \"children\": []\n}\n"
+ws/project/botgma/pages/p4.json "{\n  \"children\": []\n}\n"
+ws/project/botgma/pages/p5.json "{\n  \"children\": []\n}\n"
+ws/project/botgma/pages/p6.json "{\n  \"children\": []\n}\n"
+ws/project/botgma/pages/p7.json "{\n  \"children\": []\n}\n"
+ws/project/botgma/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"
+ws/t folder
+ws/t/botgma folder
+ws/t/botgma/maquette.json "{\n  \"id\": \"t\",\n  \"name\": \"« ÉTÉ » !\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"Components\",\n      \"kind\": \"components\"\n    },\n    {\n      \"id\": \"p2\",\n      \"name\": \"Design system\",\n      \"kind\": \"design-system\"\n    },\n    {\n      \"id\": \"p3\",\n      \"name\": \"Icons\",\n      \"kind\": \"icons\"\n    },\n    {\n      \"id\": \"p4\",\n      \"name\": \"Mobile\",\n      \"kind\": \"mobile\",\n      \"device\": [\n        390.0,\n        844.0\n      ]\n    },\n    {\n      \"id\": \"p5\",\n      \"name\": \"Tablet\",\n      \"kind\": \"tablet\",\n      \"device\": [\n        768.0,\n        1024.0\n      ]\n    },\n    {\n      \"id\": \"p6\",\n      \"name\": \"Desktop\",\n      \"kind\": \"desktop\",\n      \"device\": [\n        1440.0,\n        900.0\n      ]\n    },\n    {\n      \"id\": \"p7\",\n      \"name\": \"Inspiration\",\n      \"kind\": \"inspiration\"\n    }\n  ],\n  \"next_id\": 7\n}\n"
+ws/t/botgma/pages folder
+ws/t/botgma/pages/p1.json "{\n  \"children\": []\n}\n"
+ws/t/botgma/pages/p2.json "{\n  \"children\": []\n}\n"
+ws/t/botgma/pages/p3.json "{\n  \"children\": []\n}\n"
+ws/t/botgma/pages/p4.json "{\n  \"children\": []\n}\n"
+ws/t/botgma/pages/p5.json "{\n  \"children\": []\n}\n"
+ws/t/botgma/pages/p6.json "{\n  \"children\": []\n}\n"
+ws/t/botgma/pages/p7.json "{\n  \"children\": []\n}\n"
+ws/t/botgma/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"

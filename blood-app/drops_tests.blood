@@ -1,0 +1,35 @@
+namespace app.drops
+
+test "a dropped file keeps its name, without its folders" {
+    assert name_of("app://main/__drop?name=Logo%20%C3%A9.fig") == .Some("Logo é.fig")
+    assert name_of("app://main/__drop?name=..%2F..%2Fetc%2Fpasswd") == .Some("passwd")
+    for url in ["app://main/__drop", "app://main/__drop?name=", "app://main/__drop?name=..", "app://main/__drop?name=a%2F", "app://main/__drop?name=%ZZ"] { assert name_of(url) == .None }
+}
+
+test "a drop is kept, then forgotten with its folder only" {
+    provide { std.sys.MemFs } {
+        let mine = root("/tmp", 42)
+        let path = keep(mine, "1", "a.fig", [1, 2])?
+        assert path == "/tmp/botgma-blood-drops-42/1/a.fig"
+        assert std.sys.Fs.read(path)? == [1, 2]
+        let other = keep(mine, "2", "b.fig", [3])?
+        std.sys.Fs.make_dir_all("/home")?
+        std.sys.Fs.write("/home/mine.fig", [9])?
+        forget(mine, [path, "/home/mine.fig", "/tmp/botgma-blood-drops-42/../x", "", "a"])
+        assert !std.sys.Fs.exists("/tmp/botgma-blood-drops-42/1")?
+        assert std.sys.Fs.exists(other)?
+        assert std.sys.Fs.exists("/home/mine.fig")?
+    }
+}
+
+test "the drops of earlier processes go, this one's stay" {
+    provide { std.sys.MemFs } {
+        let old = keep(root("/tmp", 1), "1", "a.fig", [1])?
+        let mine = keep(root("/tmp", 2), "1", "b.fig", [1])?
+        std.sys.Fs.write("/tmp/notes.txt", [1])?
+        clear_old("/tmp", root("/tmp", 2))
+        assert !std.sys.Fs.exists(old)?
+        assert std.sys.Fs.exists(mine)?
+        assert std.sys.Fs.exists("/tmp/notes.txt")?
+    }
+}

@@ -1,0 +1,880 @@
+namespace engine
+
+// Characters to placed glyphs: what `rustybuzz` (HarfBuzz) does for the Rust engine, step by step,
+// for texts written left to right or right to left. The shapers of Indic scripts, Khmer, Myanmar
+// and those of the "universal" one are not here: these texts show the glyphs their font gives with
+// the features every script has.
+
+/// A character, then the glyph that draws it.
+@derive(Copy)
+struct Letter {
+    /// The character until glyphs replace it, then the glyph.
+    c: u32
+    glyph: u32
+    /// The features it takes.
+    mask: u32
+    /// The first character it comes from.
+    cluster: u32
+    /// Its class (`KIND_BASE`…), what was done to it, and in the high byte its class of mark.
+    kind: u32
+    /// The ligature it is in: an id (3 bits), whether it is the ligature itself, and its part.
+    lig: u32
+    /// Its category, and for a mark its order among others; for a space the kind of space.
+    cat: u32
+    order: u32
+    /// `IGNORABLE`…
+    flags: u32
+    /// Arabic: how it joins.
+    act: u32
+}
+
+const KIND_BASE: u32 = 0x02
+const KIND_LIGATURE: u32 = 0x04
+const KIND_MARK: u32 = 0x08
+const REPLACED: u32 = 0x10
+const LIGATED: u32 = 0x20
+const MULTIPLIED: u32 = 0x40
+
+const IGNORABLE: u32 = 0x01
+const HIDDEN: u32 = 0x02
+/// It goes with the character before it.
+const CONTINUES: u32 = 0x04
+const JOINER: u32 = 0x08
+const NON_JOINER: u32 = 0x10
+
+/// The glyph of what a `morx` table deletes.
+const DELETED: u32 = 0xFFFF
+
+/// Where a glyph is drawn, in font units: `x`, `y` from where the text is, which then moves by
+/// `advance`. One attached to another (`chain` glyphs away) moves with it.
+@derive(Copy)
+struct GlyphPlace { advance: i64, x: i64, y: i64, chain: i64, tie: Tie }
+
+@derive(Copy, Eq)
+enum Tie { None, Mark, Cursive }
+
+const NO_GLYPH_PLACE: GlyphPlace = GlyphPlace { advance: 0, x: 0, y: 0, chain: 0, tie: .None }
+
+/// A text being shaped: `list` from `at` on is to come, `out` is done when `writing`.
+struct Letters {
+    list: Vec<Letter>
+    out: Vec<Letter>
+    writing: bool
+    at: u64
+    places: Vec<GlyphPlace>
+    backward: bool
+    /// What it may still do, and hold: a font can loop.
+    budget: i64
+    most: u64
+    ligatures: u32
+    /// What the text has.
+    beyond_ascii: bool
+    ignorables: bool
+    joined: bool
+    spaces: bool
+    attached: bool
+    /// The lookup being applied.
+    look: Lookup
+}
+
+/// A glyph placed: from `cluster` on, the characters it draws.
+@derive(Copy)
+struct Shaped { id: u32, cluster: u32, advance: i64, x: i64, y: i64 }
+
+@inline
+fn is_mark(l: Letter) -> bool { l.cat >= NONSPACING && l.cat <= ENCLOSING }
+
+/// The order of a mark among others, 0 for what is not one.
+@inline
+fn mark_rank(l: Letter) -> u32 { if is_mark(l) { l.order } else { 0 } }
+
+@inline
+fn is_skippable(l: Letter) -> bool { l.flags & IGNORABLE != 0 && l.kind & REPLACED == 0 }
+
+@inline
+fn lig_id(l: Letter) -> u32 { l.lig >> 5 }
+
+/// Its part of a ligature, 0 for the ligature itself.
+@inline
+fn lig_part(l: Letter) -> u32 { if l.lig & 0x10 != 0 { 0 } else { l.lig & 15 } }
+
+/// How many parts a glyph has.
+@inline
+fn lig_parts(l: Letter) -> u32 { if l.kind & KIND_LIGATURE != 0 && l.lig & 0x10 != 0 { l.lig & 15 } else { 1 } }
+
+// ---------------------------------------------------------------------------------------------
+// The text being shaped
+
+/// The letter as its character says, its glyph and features kept.
+fn Letters.described(mut r: Letters, l: Letter) -> Letter {
+    if l.c < 0x80 { return Letter { cat: 0, order: 0, flags: 0, ..l } }
+    r.beyond_ascii = true
+    let flags: u32 = 0
+    if is_ignorable(l.c) {
+        flags = IGNORABLE
+        r.ignorables = true
+        if l.c == 0x200C { flags |= NON_JOINER }
+        if l.c == 0x200D { flags |= JOINER }
+        if (l.c >= 0x180B && l.c <= 0x180F && l.c != 0x180E) || (l.c >= 0xE0020 && l.c <= 0xE007F) || l.c == 0x034F { flags |= HIDDEN }
+        if l.c == 0x034F { r.joined = true }
+    }
+    let cat = category(l.c)
+    let out = Letter { cat, order: 0, flags, ..l }
+    if is_mark(out) {
+        out.flags |= CONTINUES
+        out.order = mark_order(l.c)
+    }
+    out
+}
+
+/// Starts writing a new list.
+fn Letters.begin(mut r: Letters) {
+    r.writing = true
+    r.at = 0
+    r.out.clear()
+}
+
+/// The new list becomes the list.
+fn Letters.end(mut r: Letters) {
+    while r.at < r.list.len() { r.next() }
+    let done = std.mem.take(mut r.out)
+    r.out = std.mem.take(mut r.list)
+    r.out.clear()
+    r.list = done
+    r.writing = false
+    r.at = 0
+}
+
+@inline
+fn Letters.next(mut r: Letters) {
+    if r.writing { r.write(r.list[r.at]) }
+    r.at += 1
+}
+
+fn Letters.write(mut r: Letters, l: Letter) {
+    if r.out.len() < r.most { r.out.push(l) } else { r.budget = 0 }
+}
+
+/// Writes a glyph for the letter to come, which is still to come.
+fn Letters.add(mut r: Letters, glyph: u32) {
+    if r.at < r.list.len() { r.write(Letter { c: glyph, ..r.list[r.at] }) } else if r.out.len() > 0 { r.write(Letter { c: glyph, ..r.out[r.out.len() - 1] }) }
+}
+
+fn Letters.replace(mut r: Letters, glyph: u32) {
+    r.list[r.at].c = glyph
+    r.next()
+}
+
+/// A letter still to come; 0: none.
+fn Letters.char_at(r: Letters, i: u64) -> u32 { if i < r.list.len() { r.list[i].c } else { 0 } }
+
+/// How many letters are done.
+@inline
+fn Letters.done(r: Letters) -> u64 { if r.writing { r.out.len() } else { r.at } }
+
+/// Goes to a place among what is done and what is to come.
+fn Letters.go(mut r: Letters, to: u64) {
+    if !r.writing {
+        r.at = std.num.min(to, r.list.len())
+        return
+    }
+    while r.out.len() < to && r.at < r.list.len() { r.next() }
+    while r.out.len() > to {
+        let l = r.out.pop() ?? return
+        if r.at > 0 {
+            r.at -= 1
+            r.list[r.at] = l
+        } else {
+            r.list.insert_copy(0, l) catch { std.NotFound => return }
+        }
+    }
+}
+
+/// Makes one cluster of the letters `from..to`.
+fn Letters.merge(mut r: Letters, from: u64, to: u64) {
+    if to < from + 2 || to > r.list.len() { return }
+    let low = r.list[from].cluster
+    for i in from + 1..to { low = std.num.min(low, r.list[i].cluster) }
+    let end = to
+    if low != r.list[end - 1].cluster {
+        while end < r.list.len() && r.list[end].cluster == r.list[end - 1].cluster { end += 1 }
+    }
+    if r.at == from && r.list[from].cluster != low {
+        let i = r.out.len()
+        while i > 0 && r.out[i - 1].cluster == r.list[from].cluster {
+            r.out[i - 1].cluster = low
+            i -= 1
+        }
+    }
+    for i in from..end { r.list[i].cluster = low }
+}
+
+/// [[Letters.merge]] among what is written.
+fn Letters.merge_done(mut r: Letters, from: u64, to: u64) {
+    if to < from + 2 || to > r.out.len() { return }
+    let low = r.out[from].cluster
+    for i in from + 1..to { low = std.num.min(low, r.out[i].cluster) }
+    let start = from
+    let end = to
+    while start > 0 && r.out[start - 1].cluster == r.out[start].cluster { start -= 1 }
+    while end < r.out.len() && r.out[end].cluster == r.out[end - 1].cluster { end += 1 }
+    if end == r.out.len() {
+        let i = r.at
+        while i < r.list.len() && r.list[i].cluster == r.out[end - 1].cluster {
+            r.list[i].cluster = low
+            i += 1
+        }
+    }
+    for i in start..end { r.out[i].cluster = low }
+}
+
+/// Leaves out the letter to come; another one takes its characters.
+fn Letters.drop(mut r: Letters) {
+    let cluster = r.list[r.at].cluster
+    let last = r.out.len()
+    if last > 0 {
+        let old = r.out[last - 1].cluster
+        while cluster < old && last > 0 && r.out[last - 1].cluster == old {
+            r.out[last - 1].cluster = cluster
+            last -= 1
+        }
+    } else if r.at + 1 < r.list.len() && r.list[r.at + 1].cluster != cluster {
+        r.merge(r.at, r.at + 2)
+    }
+    r.at += 1
+}
+
+/// Takes glyphs away with their places: the deleted ones, or those nobody sees.
+fn Letters.sweep(mut r: Letters, deleted: bool) {
+    let kept: u64 = 0
+    let count = r.list.len()
+    r.at = 0
+    for i in 0..count {
+        let l = r.list[i]
+        if if deleted { l.c == DELETED } else { is_skippable(l) } {
+            if i + 1 < count && l.cluster == r.list[i + 1].cluster { continue }
+            if kept > 0 {
+                let old = r.list[kept - 1].cluster
+                let k = kept
+                while l.cluster < old && k > 0 && r.list[k - 1].cluster == old {
+                    r.list[k - 1].cluster = l.cluster
+                    k -= 1
+                }
+            } else {
+                r.merge(i, i + 2)
+            }
+            continue
+        }
+        r.list[kept] = l
+        if i < r.places.len() { r.places[kept] = r.places[i] }
+        kept += 1
+    }
+    r.list.truncate(kept)
+    r.places.truncate(kept)
+}
+
+fn Letters.reverse(mut r: Letters) {
+    r.list.reverse()
+    r.places.reverse()
+}
+
+/// Turns the text around, what goes together kept in order.
+fn Letters.turn(mut r: Letters) {
+    let out: Vec<Letter> = Vec.with_capacity(r.list.len())
+    let end = r.list.len()
+    while end > 0 {
+        let from = end - 1
+        while from > 0 && r.list[from].flags & CONTINUES != 0 { from -= 1 }
+        for i in from..end { out.push(r.list[i]) }
+        end = from
+    }
+    r.list = out
+    r.backward = !r.backward
+}
+
+// ---------------------------------------------------------------------------------------------
+// The steps
+
+/// Shapes `chars`, all in one direction, the first one being character `first` of its text.
+fn Typeface.shape(mut t: Typeface, composed: Map<u64, u32>, chars: [u32], first: u64, backward: bool, caps: bool, kerning: bool) -> Vec<Shaped> needs { std.sys.Fs } {
+    let script: u32 = 0
+    for c in chars { if script == 0 { script = script_of(c) } }
+    let plan = t.plan(script, backward, caps, kerning)
+    let r = t.shaped(plan, composed, chars, first, backward)
+    if t.plans[plan].fallback_marks && r.list.any({ l => is_mark(l) }) {
+        if !t.ready { t.get_ready() }
+        t.place_marks(mut r, t.plans[plan].adjust && !r.backward)
+    }
+    if r.backward { r.reverse() }
+    if t.plans[plan].morx && !t.plans[plan].gpos { r.sweep(true) }
+    t.hide(mut r)
+    let out: Vec<Shaped> = Vec.with_capacity(r.list.len())
+    for i in 0..r.list.len() {
+        let l = r.list[i]
+        let at = r.places[i]
+        out.push(Shaped { id: l.c, cluster: l.cluster, advance: at.advance, x: at.x, y: at.y })
+    }
+    out
+}
+
+/// All of it but marks placed without the font's help.
+fn Typeface.shaped(t: Typeface, plan_at: u64, composed: Map<u64, u32>, chars: [u32], first: u64, backward: bool) -> Letters {
+    let r = Letters {
+        list: Vec.with_capacity(chars.len()), out: [], writing: false, at: 0, places: [], backward
+        budget: std.num.max(chars.len().to_i64() * 1024, 16384), most: std.num.max(chars.len() * 64, 16384), ligatures: 0
+        beyond_ascii: false, ignorables: false, joined: false, spaces: false, attached: false, look: NO_LOOK
+    }
+    let p = t.plans.get_view(plan_at) ?? return r
+    let cluster = first.to_u32()
+    for c in chars {
+        let l = Letter { c, glyph: 0, mask: p.whole, cluster, kind: 0, lig: 0, cat: 0, order: 0, flags: 0, act: 0 }
+        r.list.push(r.described(l))
+        cluster += 1
+    }
+    if r.beyond_ascii { r.join_graphemes() }
+    if p.script != 0 && backward != r.native(p.script) { r.turn() }
+    if p.manner == .Thai { r.split_sara_am() }
+    if p.manner == .Hangul { t.join_jamo(mut r) }
+    if backward { t.mirror(mut r, p.mirror) }
+    t.normalize(p, composed, mut r)
+    r.mark_fractions(p)
+    if p.manner == .Arabic { r.join_arabic(p) }
+    if p.fallback_marks { for i in 0..r.list.len() { if r.list[i].cat == NONSPACING { r.list[i].order = placed_order(r.list[i]) } } }
+    let classes = be16(t.gdef, 4) != 0
+    for i in 0..r.list.len() {
+        let l = r.list[i]
+        let kind = if classes { t.kind(l.glyph) } else if l.cat == NONSPACING && !is_skippable(l) { KIND_MARK } else { KIND_BASE }
+        r.list[i] = Letter { c: l.glyph, kind, lig: 0, ..l }
+    }
+    if p.morx {
+        t.apply_morx(p, mut r)
+        if p.gpos { r.sweep(true) }
+    } else {
+        t.apply_steps(p.substitutions, false, mut r)
+    }
+    t.position(p, mut r)
+    r
+}
+
+/// Marks what goes with the character before it, and gives it its cluster.
+fn Letters.join_graphemes(mut r: Letters) {
+    let count = r.list.len()
+    let i: u64 = 0
+    while i < count {
+        let l = r.list[i]
+        if l.c >= 0x1F3FB && l.c <= 0x1F3FF {
+            r.list[i].flags |= CONTINUES
+        } else if is_flag_letter(l.c) {
+            if i > 0 && is_flag_letter(r.list[i - 1].c) && r.list[i - 1].flags & CONTINUES == 0 { r.list[i].flags |= CONTINUES }
+        } else if l.flags & JOINER != 0 {
+            r.list[i].flags |= CONTINUES
+            if i + 1 < count && is_pictographic(r.list[i + 1].c) {
+                i += 1
+                r.list[i].flags |= CONTINUES
+            }
+        } else if (l.c >= 0xFF9E && l.c <= 0xFF9F) || (l.c >= 0xE0020 && l.c <= 0xE007F) {
+            r.list[i].flags |= CONTINUES
+        }
+        i += 1
+    }
+    let from: u64 = 0
+    for k in 1..count + 1 {
+        if k < count && r.list[k].flags & CONTINUES != 0 { continue }
+        r.merge(from, k)
+        from = k
+    }
+}
+
+/// The letters whose pairs are flags.
+@inline
+fn is_flag_letter(c: u32) -> bool { c >= 0x1F1E6 && c <= 0x1F1FF }
+
+/// Whether the text is written backward: numbers of an Arabic text are not.
+fn Letters.native(r: Letters, script: u32) -> bool {
+    if !is_backward(script) { return false }
+    if r.backward { return true }
+    let number = false
+    for l in r.list {
+        if is_decimal(l.c) || is_flag_letter(l.c) { number = true } else if l.cat == 0 && std.text.is_alphabetic(to_char(l.c)) { return true }
+    }
+    !number
+}
+
+fn is_decimal(c: u32) -> bool {
+    if c < 0x80 { return c >= 48 && c <= 57 }
+    for zero in DIGIT_ZEROS { if c >= zero && c <= zero + 9 { return true } }
+    false
+}
+
+/// Parentheses and such are drawn turned in a text read from the right.
+fn Typeface.mirror(t: Typeface, mut r: Letters, mask: u32) {
+    for i in 0..r.list.len() {
+        let c = mirrored(r.list[i].c)
+        if c != r.list[i].c && t.glyph(c) != 0 { r.list[i].c = c } else { r.list[i].mask |= mask }
+    }
+}
+
+/// Digits around a fraction slash take the features of a fraction.
+fn Letters.mark_fractions(mut r: Letters, p: GlyphPlan) {
+    if !r.beyond_ascii || !(p.fraction != 0 || (p.above != 0 && p.below != 0)) { return }
+    let above = p.above | p.fraction
+    let below = p.below | p.fraction
+    if r.backward {
+        above = p.below | p.fraction
+        below = p.above | p.fraction
+    }
+    let i: u64 = 0
+    while i < r.list.len() {
+        let slash = i
+        i += 1
+        if r.list[slash].c != 0x2044 { continue }
+        let from = slash
+        let to = slash + 1
+        while from > 0 && is_decimal(r.list[from - 1].c) { from -= 1 }
+        while to < r.list.len() && is_decimal(r.list[to].c) { to += 1 }
+        if from == slash || to == slash + 1 { continue }
+        for k in from..slash { r.list[k].mask |= above }
+        r.list[slash].mask |= p.fraction
+        for k in slash + 1..to { r.list[k].mask |= below }
+        i = to
+    }
+}
+
+/// Ignorable characters draw nothing: a space without width.
+fn Typeface.hide(t: Typeface, mut r: Letters) {
+    if !r.ignorables { return }
+    let space = t.glyph(32)
+    if space == 0 {
+        r.sweep(false)
+        return
+    }
+    for i in 0..r.list.len() { if is_skippable(r.list[i]) { r.list[i].c = space } }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Characters to glyphs
+
+/// Gives each character its glyph: characters the font lacks are split, marks are put in order,
+/// and letters joined with their marks when the font has the whole.
+fn Typeface.normalize(t: Typeface, p: GlyphPlan, composed: Map<u64, u32>, mut r: Letters) {
+    let whole = p.manner == .Hangul
+    let simple = true
+    let count = r.list.len()
+    r.begin()
+    while r.at < count {
+        let end = r.at + 1
+        while end < count && !is_mark(r.list[end]) { end += 1 }
+        // The letter before a mark goes with it.
+        if end < count { end -= 1 }
+        while r.at < end {
+            let g = t.glyph(r.list[r.at].c)
+            if g == 0 { t.split(mut r, true) } else { r.take(g) }
+        }
+        if r.at >= count { break }
+        simple = false
+        end = r.at + 1
+        while end < count && is_mark(r.list[end]) { end += 1 }
+        t.split_marked(mut r, end, whole)
+    }
+    r.end()
+    if simple { return }
+    r.sort_marks(p)
+    if r.joined { r.show_joiners() }
+    if !whole { t.compose(p, composed, mut r) }
+}
+
+@inline
+fn Letters.take(mut r: Letters, glyph: u32) {
+    r.list[r.at].glyph = glyph
+    r.next()
+}
+
+/// The letter to come and its marks, up to `end`.
+fn Typeface.split_marked(t: Typeface, mut r: Letters, end: u64, whole: bool) {
+    let varied = false
+    for i in r.at..end { if is_variation(r.list[i].c) { varied = true } }
+    if !varied {
+        while r.at < end { t.split(mut r, whole) }
+        return
+    }
+    while r.at < end {
+        let c = r.list[r.at].c
+        if r.at + 1 >= end || !is_variation(r.list[r.at + 1].c) {
+            r.take(t.glyph(c))
+            continue
+        }
+        if t.variant(c, r.list[r.at + 1].c) is .Some(g) {
+            r.merge(r.at, r.at + 2)
+            r.write(Letter { glyph: g, ..r.list[r.at] })
+            r.at += 2
+        } else {
+            r.take(t.glyph(c))
+            r.list[r.at].cat = FORMAT
+            r.take(t.glyph(r.list[r.at].c))
+        }
+        while r.at < end && is_variation(r.list[r.at].c) { r.take(t.glyph(r.list[r.at].c)) }
+    }
+}
+
+/// The letter to come, in parts when `whole` is false or the font lacks it.
+fn Typeface.split(t: Typeface, mut r: Letters, whole: bool) {
+    let c = r.list[r.at].c
+    let g = t.glyph(c)
+    if (!whole || g == 0) && t.write_parts(mut r, c, whole) {
+        r.at += 1
+        return
+    }
+    if g != 0 {
+        r.take(g)
+        return
+    }
+    let space = t.glyph(32)
+    let kind = space_kind(c)
+    if kind != 0 && space != 0 {
+        r.list[r.at].order = kind
+        r.spaces = true
+        r.take(space)
+        return
+    }
+    // A hyphen that does not break is a hyphen.
+    r.take(if c == 0x2011 { t.glyph(0x2010) } else { 0 })
+}
+
+/// Writes the parts of a character; false when the font lacks one.
+fn Typeface.write_parts(t: Typeface, mut r: Letters, c: u32, whole: bool) -> bool {
+    let .Some(parts) = split_char(c) else { return false }
+    let a = t.glyph(parts.0)
+    let b = if parts.1 != 0 { t.glyph(parts.1) } else { 0 }
+    if parts.1 != 0 && b == 0 { return false }
+    if (whole && a != 0) || !t.write_parts(mut r, parts.0, whole) {
+        if a == 0 { return false }
+        r.write_char(parts.0, a)
+    }
+    if parts.1 != 0 { r.write_char(parts.1, b) }
+    true
+}
+
+fn Letters.write_char(mut r: Letters, c: u32, glyph: u32) {
+    let l = r.described(Letter { c, glyph, ..r.list[r.at] })
+    r.write(l)
+}
+
+/// What a space the font lacks is as wide as: a part of the size, or 17 to 21.
+fn space_kind(c: u32) -> u32 {
+    match c {
+        0x2001 | 0x2003 | 0x3000 => 1
+        0x2000 | 0x2002 => 2
+        0x2004 => 3
+        0x2005 => 4
+        0x2009 => 5
+        0x2006 => 6
+        0x200A => 16
+        0x205F => 17
+        0xA0 => 18
+        0x2007 => 19
+        0x2008 => 20
+        0x202F => 21
+        _ => 0
+    }
+}
+
+fn Letters.sort_marks(mut r: Letters, p: GlyphPlan) {
+    let i: u64 = 0
+    while i < r.list.len() {
+        let end = i
+        while end < r.list.len() && mark_rank(r.list[end]) != 0 { end += 1 }
+        if end > i && end - i <= 32 {
+            for k in i + 1..end { r.sink(i, k) }
+            if p.manner == .Hebrew { r.order_hebrew(i, end) }
+            if p.manner == .Arabic { r.order_arabic(i, end) }
+        }
+        i = end + 1
+    }
+}
+
+/// Moves the mark at `k` before those from `from` on that come after it.
+fn Letters.sink(mut r: Letters, from: u64, k: u64) {
+    let to = k
+    while to > from && mark_rank(r.list[to - 1]) > mark_rank(r.list[k]) { to -= 1 }
+    if to == k { return }
+    r.merge(to, k + 1)
+    let moved = r.list[k]
+    let i = k
+    while i > to {
+        r.list[i] = r.list[i - 1]
+        i -= 1
+    }
+    r.list[to] = moved
+}
+
+/// A grapheme joiner that keeps no mark in its place is ignored.
+fn Letters.show_joiners(mut r: Letters) {
+    for i in 1..std.num.max(r.list.len(), 2) - 1 {
+        if r.list[i].c != 0x034F { continue }
+        let after = mark_rank(r.list[i + 1])
+        if after == 0 || mark_rank(r.list[i - 1]) <= after { r.list[i].flags &= ~HIDDEN }
+    }
+}
+
+/// Joins letters and marks into the characters the font has for them.
+fn Typeface.compose(t: Typeface, p: GlyphPlan, composed: Map<u64, u32>, mut r: Letters) {
+    let count = r.list.len()
+    let start: u64 = 0
+    r.begin()
+    r.next()
+    while r.at < count {
+        let mark = r.list[r.at]
+        let last = r.out.len() - 1
+        if is_mark(mark) && (start == last || mark_rank(r.out[last]) < mark_rank(mark)) {
+            let c = compose_chars(composed, r.out[start].c, mark.c)
+            if c == 0 && p.manner == .Hebrew && !p.places_marks { c = compose_hebrew(r.out[start].c, mark.c) }
+            let g = if c == 0 { 0 } else { t.glyph(c) }
+            if g != 0 {
+                r.next()
+                r.merge_done(start, r.out.len())
+                let _ = r.out.pop() ?? mark
+                let l = r.described(Letter { c, glyph: g, ..r.out[start] })
+                r.out[start] = l
+                continue
+            }
+        }
+        r.next()
+        if mark_rank(r.out[r.out.len() - 1]) == 0 { start = r.out.len() - 1 }
+    }
+    r.end()
+}
+
+fn compose_chars(composed: Map<u64, u32>, a: u32, b: u32) -> u32 {
+    let c = compose_hangul(a, b)
+    if c != 0 { c } else { composed.lookup((a.to_u64() << 32) | b.to_u64()) ?? 0 }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Places
+
+fn Typeface.position(t: Typeface, p: GlyphPlan, mut r: Letters) {
+    r.places = Vec.with_capacity(r.list.len())
+    for l in r.list { r.places.push(GlyphPlace { advance: t.advance(l.c).to_i64(), ..NO_GLYPH_PLACE }) }
+    if r.spaces { t.size_spaces(mut r) }
+    if p.zero_marks && p.early { r.flatten_marks(p.adjust && !r.backward) }
+    if p.gpos { t.apply_steps(p.positions, true, mut r) } else if p.kerx { t.apply_kerx(p, mut r) }
+    if p.kern { t.apply_kern(p, mut r) }
+    if p.zero_marks && !p.early { r.flatten_marks(p.adjust && !r.backward) }
+    for i in 0..r.list.len() {
+        let l = r.list[i]
+        if is_skippable(l) || (p.morx && l.c == DELETED) { r.places[i] = GlyphPlace { advance: 0, x: 0, y: 0, ..r.places[i] } }
+    }
+    if r.attached { r.follow_ties() }
+}
+
+/// Marks take no width; `back`: they stay over the letter before.
+fn Letters.flatten_marks(mut r: Letters, back: bool) {
+    for i in 0..r.list.len() {
+        if r.list[i].kind & KIND_MARK == 0 { continue }
+        if back { r.places[i].x -= r.places[i].advance }
+        r.places[i].advance = 0
+    }
+}
+
+/// Spaces the font lacks take the width Unicode gives them.
+fn Typeface.size_spaces(t: Typeface, mut r: Letters) {
+    let upem = t.measures.upem.to_i64()
+    for i in 0..r.list.len() {
+        let l = r.list[i]
+        if l.cat != SPACE || l.kind & LIGATED != 0 { continue }
+        let kind = l.order.to_i64()
+        let width = r.places[i].advance
+        if kind >= 1 && kind <= 16 { width = (upem + kind / 2) / kind }
+        if kind == 17 { width = upem * 4 / 18 }
+        if kind == 19 {
+            for i in 0..10 {
+                let g = t.glyph(48 + i.to_u32())
+                if g != 0 {
+                    width = t.advance(g).to_i64()
+                    break
+                }
+            }
+        }
+        if kind == 20 {
+            let g = if t.glyph(46) != 0 { t.glyph(46) } else { t.glyph(44) }
+            if g != 0 { width = t.advance(g).to_i64() }
+        }
+        if kind == 21 { width /= 2 }
+        r.places[i].advance = width
+    }
+}
+
+/// Glyphs attached to others follow them.
+fn Letters.follow_ties(mut r: Letters) {
+    let path: Vec<(u64, u64)> = []
+    for i in 0..r.places.len() {
+        let k = i
+        while r.places[k].chain != 0 {
+            let to = k.to_i64() + r.places[k].chain
+            r.places[k].chain = 0
+            if to < 0 || to >= r.places.len().to_i64() { break }
+            path.push((k, to.to_u64()))
+            k = to.to_u64()
+        }
+        while path.len() > 0 {
+            let link = path.pop() ?? break
+            r.follow(link.0, link.1)
+        }
+    }
+}
+
+fn Letters.follow(mut r: Letters, i: u64, other: u64) {
+    if r.places[i].tie == .None { return }
+    r.places[i].y += r.places[other].y
+    if r.places[i].tie == .Cursive || other >= i { return }
+    let x = r.places[i].x + r.places[other].x
+    if r.backward {
+        for k in other + 1..i + 1 { x += r.places[k].advance }
+    } else {
+        for k in other..i { x -= r.places[k].advance }
+    }
+    r.places[i].x = x
+}
+
+/// The box of a glyph: left, top, width, height (down).
+@derive(Copy)
+struct Extent { x: i64, y: i64, width: i64, height: i64 }
+
+/// The box its font gives a glyph, none for a font of cubic curves.
+fn Typeface.extent(t: Typeface, g: u32) -> Option<Extent> {
+    if t.glyf.len() == 0 || t.colr.len() > 0 { return .None }
+    let d = t.glyph_data(g)
+    let x = signed(be16(d, 2))
+    let y = signed(be16(d, 8))
+    .Some(Extent { x, y, width: signed(be16(d, 6)) - x, height: signed(be16(d, 4)) - y })
+}
+
+/// Places marks over and under their letters, for a font that does not say where.
+fn Typeface.place_marks(t: Typeface, mut r: Letters, adjust: bool) {
+    let i: u64 = 0
+    while i < r.list.len() {
+        let end = i + 1
+        while end < r.list.len() && is_mark(r.list[end]) { end += 1 }
+        if end > i + 1 && !is_mark(r.list[i]) { t.place_around(mut r, i, end, adjust) }
+        i = end
+    }
+}
+
+fn Typeface.place_around(t: Typeface, mut r: Letters, at: u64, end: u64, adjust: bool) {
+    let letter = r.list[at]
+    let .Some(base) = t.extent(letter.c) else {
+        for i in at + 1..end {
+            if r.list[i].cat != NONSPACING { continue }
+            if adjust { r.places[i].x -= r.places[i].advance }
+            r.places[i].advance = 0
+        }
+        return
+    }
+    base = Extent { x: 0, y: base.y + r.places[at].y, width: t.advance(letter.c).to_i64(), height: base.height }
+    let parts = lig_parts(letter).to_i64()
+    let x = if r.backward { 0 } else { 0 - r.places[at].advance }
+    let last_part: i64 = 0 - 1
+    let last_order: u32 = 255
+    let whole = base
+    let box = base
+    for i in at + 1..end {
+        let l = r.list[i]
+        if mark_rank(l) == 0 {
+            x += if r.backward { r.places[i].advance } else { 0 - r.places[i].advance }
+            continue
+        }
+        if parts > 1 {
+            let part = lig_part(l).to_i64() - 1
+            if lig_id(letter) == 0 || lig_id(letter) != lig_id(l) || part >= parts { part = parts - 1 }
+            if last_part != part {
+                last_part = part
+                last_order = 255
+                whole = Extent { x: base.x + (if r.backward { parts - 1 - part } else { part }) * base.width / parts, width: base.width / parts, ..base }
+            }
+        }
+        if last_order != l.order {
+            last_order = l.order
+            box = whole
+        }
+        let to = r.places[i]
+        if t.extent(l.c) is .Some(mark) {
+            let placed = place_mark(mut box, mark, l.order, t.measures.upem.to_i64() / 16, r.backward)
+            to = GlyphPlace { x: placed.0, y: placed.1, ..to }
+        }
+        r.places[i] = GlyphPlace { advance: 0, x: to.x + x, ..to }
+    }
+}
+
+/// Where a mark goes on what is in `box`, which grows with it.
+fn place_mark(mut box: Extent, mark: Extent, order: u32, gap: i64, backward: bool) -> (i64, i64) {
+    let x = match order {
+        233 | 234 => box.x + (if backward { 0 } else { box.width }) - mark.width / 2 - mark.x
+        200 | 218 | 228 => box.x - mark.x
+        216 | 222 | 232 => box.x + box.width - mark.width - mark.x
+        _ => box.x + (box.width - mark.width) / 2 - mark.x
+    }
+    let tied = order == 200 || order == 202 || order == 214 || order == 216
+    match order {
+        200 | 202 | 218 | 220 | 222 | 233 => {
+            if !tied { box.height -= gap }
+            let y = box.y + box.height - mark.y
+            // Never up into the letter.
+            if (gap > 0) == (y > 0) {
+                box.height -= y
+                y = 0
+            }
+            box.height += mark.height
+            (x, y)
+        }
+        214 | 216 | 228 | 230 | 232 | 234 => {
+            if !tied {
+                box.y += gap
+                box.height -= gap
+            }
+            let y = box.y - (mark.y + mark.height)
+            // Nor down into it, but half of the way.
+            if (gap > 0) != (y > 0) {
+                let lift = (0 - y) / 2
+                box.y += lift
+                box.height -= lift
+                y += lift
+            }
+            box.y -= mark.height
+            box.height += mark.height
+            (x, y)
+        }
+        _ => (x, 0)
+    }
+}
+
+/// The order of a mark as a place around its letter: Thai and Lao marks, then Hebrew points by
+/// their new numbers (`RENUMBERED`), Arabic ones, and those of Thai, Lao and Tibetan.
+fn placed_order(l: Letter) -> u32 {
+    if l.order == 0 {
+        return match l.c {
+            0x0E31 | 0x0E34 | 0x0E35 | 0x0E36 | 0x0E37 | 0x0E47 | 0x0E4C | 0x0E4D | 0x0E4E => 232
+            0x0EB1 | 0x0EB4 | 0x0EB5 | 0x0EB6 | 0x0EB7 | 0x0EBB | 0x0ECC | 0x0ECD => 230
+            0x0EBC => 220
+            _ => 0
+        }
+    }
+    if l.c == 0x0E3A && l.order < 200 { return 222 }
+    match l.order {
+        22 | 15 | 16 | 17 | 23 | 18 | 19 | 20 | 21 | 24 | 25 | 30 | 33 | 118 | 129 | 131 => 220
+        26 | 27 | 28 | 29 | 31 | 32 | 34 | 35 | 36 | 122 | 132 => 230
+        13 => 214
+        10 | 107 => 232
+        11 | 14 => 228
+        3 => 222
+        _ => l.order
+    }
+}
+
+/// Where digits start.
+const DIGIT_ZEROS: [u32; 64] = [
+    0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0, 0xF20, 0x1040, 0x1090,
+    0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50,
+    0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650, 0x116C0, 0x11730,
+    0x118E0, 0x11950, 0x11C50, 0x11D50, 0x11DA0, 0x16A60, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0,
+    0x1E950, 0x1FBF0,
+]

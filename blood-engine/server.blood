@@ -1,0 +1,482 @@
+namespace engine
+
+// What an agent's session works with, and how its tool calls run: the maquette each works on, its
+// lock, the activity the app shows. The Rust command's `mcp/mod.rs`; the tools are in
+// `layer_tools.blood`, `style_tools.blood`, `project_tools.blood`, `note_tools.blood` and
+// `export_tools.blood`.
+
+/// Part of an answer.
+enum Part { Text(str), Image(Vec<u8>) }
+
+/// What a tool answers; `data` says it again as fields for code mode's scripts (none for no
+/// field), in the document of the call.
+struct Answer { parts: Vec<Part>, data: V }
+
+fn said(text: str) -> Answer { Answer { parts: [Part.Text(text.clone())], data: V.none() } }
+
+struct Server {
+    store: Store
+    studio: Studio
+    /// The folder of the texts and icons the server gives.
+    resources: str
+    /// The agent's name, as the app shows it.
+    agent: str
+    /// When this server started (ms).
+    started: u64
+    /// For each maquette (by folder), the time of the user's newest note or reply when this agent
+    /// last read them.
+    read: Map<str, u64>
+    /// The last image of each render the agent received: the same one is not sent again.
+    sent: Map<str, u64>
+    /// Renders of the call being answered, sent once the answer reaches the agent.
+    pending: Vec<(str, u64)>
+}
+
+/// Longest tool text: beyond it the agent pays for output it cannot use well.
+const MAX_TEXT: u64 = 24000
+
+/// Tools that read a maquette, change it and save it: they hold its lock.
+const WRITES: [str; 13] = ["pages", "add", "update", "delete", "move", "duplicate", "variables", "styles", "components", "history", "brief", "versions", "annotations"]
+
+/// Tools that work on no maquette, create one, or run other tools (code mode): the activity
+/// names no maquette for them.
+const NO_PROJECT: [str; 9] = ["workspace", "projects", "icons", "fonts", "skills", "reference", "import_figma", "search", "execute"]
+
+fn is_projectless(tool: str) -> bool { NO_PROJECT.any({ t => t == tool }) }
+
+/// The server on `store`, whose texts and icon set are in the folder `resources`.
+fn Server.open(move store: Store, resources: str) -> Server needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { Fail } {
+    let studio = Studio.open(store.font_dirs(), std.path.join(resources, "lucide-icons.tsv")) catch { Fail { why } => {
+        store.close()
+        fail Fail { why }
+    } }
+    Server { store, studio, resources: resources.clone(), agent: "Agent", started: now_ms(), read: Map.new(), sent: Map.new(), pending: [] }
+}
+
+/// The fonts of the machine folder, then the older folder of the maquettes'.
+fn Store.font_dirs(s: Store) -> Vec<str> { [std.path.join(s.root, "fonts"), std.path.join(s.workspace, "fonts")] }
+
+/// Reads the fonts again: a folder of them changed.
+fn Server.load_fonts(mut s: Server) needs { std.sys.Env, std.sys.Fs } { s.studio.g.texts = Texts.new(Fonts.load(s.store.font_dirs())) }
+
+// ---------------------------------------------------------------------------------------------
+// Arguments
+
+/// An argument, none when missing or null.
+fn Call.arg(c: Call, name: str) -> V { c.d.named(c.args, name).or_none() }
+
+/// A text argument, none when missing or empty.
+fn Call.given(c: Call, name: str) -> Option<str> { if c.text(name) == "" { .None } else { .Some(c.text(name)) } }
+
+fn Call.is_true(c: Call, name: str) -> bool { c.arg(name).is_true() }
+
+/// The texts of argument `name`: a list (what is no text skipped), or one text read as a list
+/// between commas (agents often send `"names": "a"`); none when it is neither.
+fn Call.strings(c: Call, name: str) -> Option<Vec<str>> {
+    let v = c.arg(name)
+    let out: Vec<str> = []
+    if v.tag == STR {
+        for one in std.text.split(c.d.text_of(v), ",") { if trimmed(one) != "" { out.push(trimmed(one)) } }
+        return .Some(out)
+    }
+    if v.tag != ARR { return .None }
+    for i in 0..v.len() { if c.d.at(v, i).tag == STR { out.push(c.d.text_of(c.d.at(v, i))) } }
+    .Some(out)
+}
+
+/// The `ids` of a call: a list or one id; agents often give one as `id`, taken too.
+fn Call.id_list(c: Call) -> Vec<str> fails { Fail } {
+    let ids = c.strings(if c.arg("ids").is_some() { "ids" } else { "id" }) ?? []
+    if ids.len() == 0 { fail Fail { why: "'ids' is required" } }
+    ids
+}
+
+/// A text argument that the tool cannot do without.
+fn Call.need(c: Call, name: str) -> str fails { Fail } {
+    let text = c.text(name)
+    if text == "" { fail Fail { why: "'$name' is required" } }
+    text
+}
+
+/// Refuses an argument the action does not read: on a destructive action, a misspelt one would
+/// otherwise widen what it destroys.
+fn Call.only(c: Call, known: [str]) fails { Fail } {
+    let unknown: Vec<str> = []
+    for i in c.args.a..c.args.a + c.args.len() {
+        let e = c.d.entries[i]
+        let key = c.d.key_text(e.key).to_owned()
+        // A client may send every property of the schema, null when unused.
+        if e.v.tag != NULL && !known.any({ k => k == key }) { unknown.push("'$key'") }
+    }
+    if unknown.len() == 0 { return }
+    let reads: Vec<str> = []
+    for k in known { reads.push(k.clone()) }
+    fail Fail { why: "unknown argument ${commas(unknown)} (this action reads: ${commas(reads)}): nothing done" }
+}
+
+fn unknown_action(action: str) -> Fail { Fail { why: "unknown action '$action'" } }
+
+/// The text with "Warnings:" and one line per warning, when there are any.
+fn with_warnings(text: str, warnings: Vec<str>) -> str { if warnings.len() == 0 { text.clone() } else { "$text\nWarnings:\n- ${std.text.join(warnings, "\n- ")}" } }
+
+/// Text cut at [[MAX_TEXT]] bytes on a line end, saying how to ask for less.
+fn capped(text: str, hint: str) -> str {
+    if text.len() <= MAX_TEXT { return text.clone() }
+    let end = char_floor(text, MAX_TEXT)
+    let line = rfind(text[0..end], '\n')
+    if line < end { end = line }
+    let more: u64 = 0
+    for l in std.text.lines(text[end..text.len()].clone()) { if l.len() > 0 { more += 1 } }
+    "${text[0..end]}\n… $more more lines cut: $hint"
+}
+
+/// The last character boundary of `text` at or before `at`.
+fn char_floor(text: str, at: u64) -> u64 {
+    if at >= text.len() { return text.len() }
+    let end = at
+    while end > 0 && (text.byte(end) & 0xC0) == 0x80 { end -= 1 }
+    end
+}
+
+/// `s` between quotes, as Rust's `{:?}` writes a text.
+fn debug_text(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_byte('"')
+    for c in std.bytes.of_str(s) {
+        match c {
+            '"' => out.push_str("\\\"")
+            '\\' => out.push_str("\\\\")
+            '\n' => out.push_str("\\n")
+            '\r' => out.push_str("\\r")
+            '\t' => out.push_str("\\t")
+            0 => out.push_str("\\0")
+            _ => if c < 0x20 || c == 0x7F { out.push_str("\\u{${std.text.fmt_hex_u64(c.to_u64(), 1)}}") } else { out.push_byte(c) }
+        }
+    }
+    out.push_byte('"')
+    std.text.from_utf8_lossy(out)
+}
+
+fn debug_list(list: Vec<str>) -> str {
+    let out: Vec<str> = []
+    for one in list { out.push(debug_text(one)) }
+    "[${commas(out)}]"
+}
+
+// ---------------------------------------------------------------------------------------------
+// The maquette of a call
+
+/// The maquette a call works on: its `project`, else the one this session opened or worked on,
+/// else the maquette of the folder the agent works in, else the last used.
+fn Server.project_id(mut s: Server, c: Call) -> str needs { std.sys.Fs } fails { Fail } {
+    let named = c.text("project")
+    if named != "" { return s.named_project(named)? }
+    let chosen = s.store.chosen_project()
+    if chosen != "" { return chosen }
+    let here = s.store.project_at(".")
+    if here != "" { return here }
+    let active = s.store.state_text("project")
+    if active != "" && s.store.exists(active) { return active }
+    for one in s.store.ids() {
+        let i = s.store.load(one.0) catch { Fail => continue }
+        return s.store.open[i].id.clone()
+    }
+    fail Fail { why: "no project yet: create one with projects action=create" }
+}
+
+/// A maquette by its id or name, or by a folder (the project's, or its botgma/). An absolute path
+/// (or ~) is looked up as a folder first: a name is found by reading every maquette. A relative
+/// one ("web/admin") is a name first: as a folder, it would depend on where the agent runs.
+fn Server.named_project(mut s: Server, named: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let from_root = named.starts_with("/") || named.starts_with("~")
+    if !from_root && !named.contains("/") { return named.clone() }
+    let folder = s.store.expanded(named)
+    let found = if from_root { s.store.project_at(folder) } else { s.maquette_called(named) }
+    if found == "" { found = if from_root { s.maquette_called(named) } else { s.store.project_at(folder) } }
+    if found == "" { fail Fail { why: "no maquette for the folder $named: open it first (projects action=open folder=\"$named\"), or pass the project's id" } }
+    found
+}
+
+fn Server.maquette_called(mut s: Server, name: str) -> str needs { std.sys.Fs } {
+    let i = s.store.load(name) catch { Fail => return "" }
+    s.store.open[i].id.clone()
+}
+
+/// The maquette of a call, in memory: its rank.
+fn Server.maquette(mut s: Server, c: Call) -> u64 needs { std.sys.Fs } fails { Fail } { s.store.load(s.project_id(c)?)? }
+
+/// The page of a call: its `page`, else the page this session works on in this maquette, else the
+/// app's page when it shows it, else the first page.
+fn Server.page_of_call(mut s: Server, c: Call, i: u64) -> u64 needs { std.sys.Fs } fails { Fail } {
+    let id = s.store.open[i].id.clone()
+    let given = c.text("page")
+    if given != "" { return s.store.open[i].p.page_index(s.store.open[i].d, given)? }
+    let known: Vec<str> = []
+    if s.store.session_pages.lookup(id) is .Some(page) { known.push(page.clone()) }
+    let state = object_file(s.store.state_path())
+    if state.d.is(state.d.named(state.v, "project"), id) && state.d.named(state.v, "page").tag == STR { known.push(state.d.text_of(state.d.named(state.v, "page"))) }
+    for page in known {
+        if page == "" { continue }
+        return s.store.open[i].p.page_index(s.store.open[i].d, page) catch { Fail => continue }
+    }
+    s.store.open[i].p.page_index(s.store.open[i].d, "")?
+}
+
+/// The page of a layer, one inside an instance ("n12/n3", as notes name it) included: that layer
+/// must still be in the instance's component.
+fn Project.page_of_layer(p: Project, d: Doc, id: str) -> u64 fails { Fail } {
+    let at = p.page_holding(d, id) ?? fail Fail { why: "node '$id' not found" }
+    let cut = rfind(id, '/')
+    if cut == id.len() { return at }
+    let path = id[0..cut].clone()
+    let instance = last_part(path)
+    if !p.is_in_instance(d, instance, id[cut + 1..id.len()].clone()) { fail Fail { why: "node '$id' not found" } }
+    at
+}
+
+/// Whether layer `inner` is in the component (any variant) that layer `instance` is of.
+fn Project.is_in_instance(p: Project, d: Doc, instance: str, inner: str) -> bool {
+    let of = d.get(p.find(d, instance), K_OF)
+    if of.tag != STR { return false }
+    let lib = p.library(d)
+    for main in lib.mains_of(d.text_of(lib.component_of(d, of))) {
+        if d.is(d.get(main, K_ID), inner) || d.layer(d.get(main, K_CHILDREN), inner).is_some() { return true }
+    }
+    false
+}
+
+/// Saves a change of maquette `i` from `before`, after moving apart the top-level layers it made
+/// overlap (a screen grown into the scenario below it); `notes` gets what moved.
+fn Server.save(mut s: Server, i: u64, before: Project, mut notes: Vec<str>) needs { std.sys.Fs } fails { Fail } {
+    notes.append_move(s.store.open[i].keep_apart(mut s.studio, before))
+    s.store.save(i, before)?
+}
+
+/// Saves a change and answers `text`, followed by what moved.
+fn Server.saved(mut s: Server, i: u64, before: Project, text: str) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let notes: Vec<str> = []
+    s.save(i, before, mut notes)?
+    said(with_warnings(text, notes))
+}
+
+/// Makes `m` the session's maquette, and the one the app opens and shows, at its first page.
+fn Server.open_in_app(mut s: Server, i: u64) needs { std.sys.Clock, std.sys.Fs } {
+    let id = s.store.open[i].id.clone()
+    let first = if s.store.open[i].p.pages.len() > 0 { s.store.open[i].p.pages[0].id.clone() } else { "" }
+    s.store.set_active(id, .Some(first.clone()))
+    if first != "" { s.store.work_on(id, first) }
+    let d = Doc.new()
+    let project = d.new_str(id)
+    let page = if first == "" { V.null() } else { d.new_str(first) }
+    let show = d.object_of([("project", project), ("page", page), ("t", V.number(now_ms()))])
+    s.store.set_state(d, [("show", show)])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Running a tool
+
+/// Runs one tool for the agent; the app shows it as working, on what the call targets. A change
+/// reads the maquette, changes it and saves it as one step: the app and other agents' servers wait
+/// for it rather than overwrite it (or have it overwrite theirs).
+fn Server.call(mut s: Server, tool: str, mut c: Call) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    s.store.drop_heavy()
+    if !is_projectless(tool) && c.text("project") != "" {
+        // The maquette named (by id, name or folder) is the session's from now on, whatever the
+        // app opens next.
+        if (try s.maquette(c)) is .Ok(i) {
+            let id = s.store.open[i].id.clone()
+            let key = c.d.key("project")
+            let v = c.d.new_str(id)
+            c.args = c.d.with(c.args, key, v)
+            s.store.chosen = id
+        }
+    }
+    s.set_agent(tool, c, true)
+    let (locked, id) = ("", "")
+    if WRITES.any({ t => t == tool }) {
+        // No such maquette: the tool says so.
+        if (try s.maquette(c)) is .Ok(i) {
+            id = s.store.open[i].id.clone()
+            locked = s.store.lock(id)?
+        }
+    }
+    let out = try s.run_tool(tool, mut c)
+    // What a tool changed before it failed is not kept: the maquette is read again.
+    if locked != "" {
+        if out is .Err(_) { s.store.forget(id) }
+        s.store.release(locked)
+    }
+    // A version created or switched to is the one its next edits go to: say it now.
+    if tool == "versions" { s.set_agent(tool, c, false) }
+    out?
+}
+
+fn Server.run_tool(mut s: Server, tool: str, mut c: Call) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    match tool {
+        "workspace" => s.tool_workspace(c)?
+        "projects" => s.tool_projects(mut c)?
+        "pages" => s.tool_pages(c)?
+        "get_tree" => s.tool_get_tree(c)?
+        "add" => s.tool_add(mut c)?
+        "find" => s.tool_find(mut c)?
+        "update" => s.tool_update(mut c)?
+        "delete" => s.tool_delete(c)?
+        "move" => s.tool_move(c)?
+        "duplicate" => s.tool_duplicate(mut c)?
+        "variables" => s.tool_variables(c)?
+        "styles" => s.tool_styles(c)?
+        "components" => s.tool_components(mut c)?
+        "icons" => s.tool_icons(c)
+        "fonts" => s.tool_fonts(c)?
+        "history" => s.tool_history(c)?
+        "versions" => s.tool_versions(c)?
+        "show" => s.tool_show(c)?
+        "audit" => {
+            let i = s.maquette(c)?
+            said(s.store.open[i].audit(mut s.studio))
+        }
+        "skills" => s.tool_skills(c)?
+        "annotations" => s.tool_annotations(c)?
+        "brief" => s.tool_brief(mut c)?
+        "selection" => s.tool_selection()?
+        "reference" => s.tool_reference(c)?
+        "code" => s.tool_code(c)?
+        "import_figma" => s.tool_import_figma(c)?
+        "render" | "export" => s.tool_image(tool, c)?
+        "export_tokens" => s.tool_export_tokens(c)?
+        _ => fail Fail { why: "unknown tool '$tool'" }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The activity the app shows
+
+/// The agent working now, for the activity button of the app: its name, the tool it calls, what
+/// the call works on ([[Server.focus]]) and how many operations it has run (`calls`, one more for
+/// a `new_call`; code mode's `search` and `execute` count the operations they run, not themselves).
+fn Server.set_agent(mut s: Server, tool: str, c: Call, new_call: bool) needs { std.sys.Clock, std.sys.Fs } {
+    let state = object_file(s.store.state_path())
+    let last = state.d.named(state.v, "agent")
+    let calls: u64 = if state.d.is(state.d.named(last, "name"), s.agent) { state.d.named(last, "calls").count_of() ?? 0 } else { 0 }
+    let d = Doc.new()
+    let fields = s.focus(tool, c, mut d)
+    fields.push(("calls", V.number(if new_call { calls + 1 } else { calls })))
+    fields.push(("name", d.new_str(s.agent)))
+    fields.push(("tool", d.new_str(tool)))
+    fields.push(("t", V.number(now_ms())))
+    let agent = d.object_of(fields)
+    s.store.set_state(d, [("agent", agent)])
+}
+
+/// What a tool call works on, as fields of `d`: the maquette (`project`), its `page` and `screen`
+/// when the arguments name a layer or a page, the `note` an `annotations` call is about, the `doc`
+/// a `brief` call reads or writes, and the call's `action`. Read before the call, so a layer it
+/// deletes is still named.
+fn Server.focus(mut s: Server, tool: str, c: Call, mut d: Doc) -> Vec<(str, V)> needs { std.sys.Fs } {
+    let out: Vec<(str, V)> = []
+    if c.text("action") != "" { out.push(("action", d.new_str(c.text("action")))) }
+    // The document as the brief tool names it ("project" is project.md).
+    if tool == "brief" && c.text("name") != "" { if (try document_name(c.text("name"))) is .Ok(doc) { out.push(("doc", d.new_str(doc))) } }
+    if is_projectless(tool) { return out }
+    let i = s.maquette(c) catch { Fail => return out }
+    let id = s.store.open[i].id.clone()
+    out.push(("project", d.new_str(id)))
+    // The version its edits go to: the maquette's current one.
+    if (try s.store.versions(id)) is .Ok(index) { out.push(("version", V.number(index.current))) }
+    let first_id = ""
+    if (try c.id_list()) is .Ok(ids) { first_id = ids[0].clone() }
+    // The layer the call targets: an annotations call names notes, and a note its layer.
+    let (node, page) = (c.text("id"), c.text("page"))
+    let is_note = false
+    if tool == "annotations" {
+        if first_id != "" { if (try s.store.find_notes(id, [first_id.clone()])) is .Ok(found) { if found.len() > 0 {
+            is_note = true
+            out.push(("note", d.new_str(first_id)))
+            node = (found[0].node ?? "").clone()
+            page = (found[0].page ?? "").clone()
+        } } }
+        // A note added on a layer or at a spot of a page; without either it is on the whole
+        // maquette, whatever the page.
+        if !is_note && node == "" && !c.d.named(c.args, "x").is_some() { page = "" }
+    } else {
+        // What `move` moves, not where to; where `add` adds.
+        if node == "" && tool != "move" { node = c.text("parent") }
+        if node == "" { node = first_id }
+        if node == "" {
+            let updates = c.arg("updates")
+            if c.d.count(updates) > 0 { node = c.d.word(c.d.at(updates, 0), K_ID) }
+        }
+    }
+    // A layer inside an instance is `instance/layer`: the instance is the one on the page.
+    let node = root_id(node)
+    let at: Option<u64> = if node == "" { .None } else { s.store.open[i].p.page_of(s.store.open[i].d, node) }
+    if at is .None && page != "" { if (try s.store.open[i].p.page_index(s.store.open[i].d, page)) is .Ok(n) { at = .Some(n) } }
+    // These default to the page open in the app.
+    if at is .None && ["add", "render", "get_tree"].any({ t => t == tool }) { if (try s.page_of_call(c, i)) is .Ok(n) { at = .Some(n) } }
+    let n = at ?? return out
+    let pg = s.store.open[i].p.pages[n].clone()
+    out.push(("page", d.new_str(pg.id)))
+    let name = ""
+    if node != "" { name = s.store.open[i].d.word(s.store.open[i].d.screen_holding(pg, node), K_NAME) } else if tool == "add" {
+        // A screen added on the page.
+        let nodes = c.arg("nodes")
+        if c.d.count(nodes) > 0 { name = c.d.word(c.d.at(nodes, 0), K_NAME) }
+    }
+    if name != "" { out.push(("screen", d.new_str(name))) }
+    out
+}
+
+/// The screen of a page holding layer `id`, or that is it.
+fn Doc.screen_holding(d: Doc, pg: Sheet, id: str) -> V {
+    for one in d.screens(pg) { if d.is(d.get(one, K_ID), id) || d.layer(d.get(one, K_CHILDREN), id).is_some() { return one } }
+    V.none()
+}
+
+/// When the maquette a call worked on is not the one the user's app shows, says so (the user may
+/// open another maquette at any time); "" when it is.
+fn Server.elsewhere(mut s: Server, worked: str) -> str needs { std.sys.Fs } {
+    let shown = s.store.state_text("project")
+    if shown == "" || shown == worked || !s.store.exists(shown) { "" } else { "(you work on $worked; the user's app shows $shown)" }
+}
+
+/// The user wrote notes or replies on `project` that the agent has not read: said after every
+/// call, so it hears of them without the user asking it to look; "" for none.
+fn Server.unread_notes(mut s: Server, project: str) -> str needs { std.sys.Fs } {
+    let since = s.read.lookup(s.store.project_dir(project)) ?? s.started
+    let (count, _) = s.store.from_user_since(project, since)
+    if count == 0 { "" } else { "(the user wrote $count new note(s) or replies on $project: read them with `annotations`)" }
+}
+
+/// Agents the app names by a word of their MCP client name. The first match wins (Cursor's client
+/// name may also say VS Code; VS Code's own client is Copilot).
+const AGENTS: [(str, str); 8] = [("codex", "Codex"), ("cursor", "Cursor"), ("gemini", "Gemini"), ("windsurf", "Windsurf"), ("copilot", "GitHub Copilot"), ("visual studio code", "GitHub Copilot"), ("zed", "Zed"), ("", "")]
+
+/// The agent's name in the app, from its MCP client name. A Claude client is never named after
+/// another agent.
+fn agent_named(client: str) -> str {
+    let low = lowercase(client)
+    if low == "claude-code" || low == "claude" { return "Claude Code" }
+    if low == "claude-ai" { return "Claude" }
+    if !low.starts_with("claude") {
+        for (key, label) in AGENTS {
+            if key == "" { continue }
+            if key.contains(" ") { if low.contains(key) { return label.clone() } } else if holds_word_starting(low, key) { return label.clone() }
+        }
+    }
+    let words: Vec<str> = []
+    for w in std.text.split_whitespace(client.replace("-", " ").replace("_", " ")) { words.push(w.clone()) }
+    if words.len() == 0 { return "Agent" }
+    let out = std.bytes.Bytes.new()
+    push_transformed(mut out, std.text.join(words, " "), "capitalize")
+    std.text.from_utf8_lossy(out)
+}
+
+/// Whether a word of `s` (letters and digits) starts with `key`.
+fn holds_word_starting(s: str, key: str) -> bool {
+    let at: u64 = 0
+    while (try std.text.find_from(s, key, at)) is .Ok(i) {
+        if i == 0 || !(is_letter(s.byte(i - 1)) || is_digit(s.byte(i - 1)) || s.byte(i - 1) >= 0x80) { return true }
+        at = i + 1
+    }
+    false
+}

@@ -1,0 +1,130 @@
+namespace engine
+
+// Where things are drawn: boxes that hold them, a bit too large at times, never too small. What is
+// outside a picture is not drawn, and a group drawn apart takes only the pixels it needs.
+
+const NO_FRAME: Frame = Frame { x0: std.f32.INFINITY, y0: std.f32.INFINITY, x1: std.f32.NEG_INFINITY, y1: std.f32.NEG_INFINITY }
+
+fn Frame.is_empty(a: Frame) -> bool { !(a.x0 <= a.x1 && a.y0 <= a.y1) }
+
+fn Frame.join(a: Frame, b: Frame) -> Frame { Frame { x0: min(a.x0, b.x0), y0: min(a.y0, b.y0), x1: max(a.x1, b.x1), y1: max(a.y1, b.y1) } }
+
+fn Frame.meet(a: Frame, b: Frame) -> Frame { Frame { x0: max(a.x0, b.x0), y0: max(a.y0, b.y0), x1: min(a.x1, b.x1), y1: min(a.y1, b.y1) } }
+
+fn Frame.outset(a: Frame, by: f32) -> Frame { Frame { x0: a.x0 - by, y0: a.y0 - by, x1: a.x1 + by, y1: a.y1 + by } }
+
+/// The box of a box once transformed.
+fn Frame.through(a: Frame, m: Matrix) -> Frame {
+    if a.is_empty() { return NO_FRAME }
+    let out = NO_FRAME
+    for q in [m.to(pt(a.x0, a.y0)), m.to(pt(a.x1, a.y0)), m.to(pt(a.x0, a.y1)), m.to(pt(a.x1, a.y1))] {
+        out = out.hold(q)
+    }
+    out
+}
+
+fn frame_of(box: [f32; 4]) -> Frame { Frame { x0: box[0], y0: box[1], x1: box[0] + box[2], y1: box[1] + box[3] } }
+
+/// The part of a layer to draw, in whole pixels; none when it is empty.
+fn Frame.part(layer: Frame, part: Frame) -> Option<Place> {
+    let kept = Frame { x0: part.x0.floor(), y0: part.y0.floor(), x1: part.x1.ceil(), y1: part.y1.ceil() }.meet(layer)
+    let (w, h, all_w, all_h) = (kept.x1 - kept.x0, kept.y1 - kept.y0, layer.x1 - layer.x0, layer.y1 - layer.y0)
+    if !(w >= 1.0 && h >= 1.0 && w * h <= 1000000000.0 && all_w < 1000000000.0 && all_h < 1000000000.0) { return .None }
+    .Some(Place { x: (kept.x0 - layer.x0).to_u64(), y: (kept.y0 - layer.y0).to_u64(), w: w.to_u64(), h: h.to_u64(), all_w: all_w.to_u64(), all_h: all_h.to_u64() })
+}
+
+fn Frame.meets(a: Frame, b: Frame) -> bool { a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1 }
+
+/// The box of an item, in the space of its parent.
+fn Painter.box_of(mut b: Painter, p: Painting, i: u32) -> Frame {
+    let at = i.to_u64()
+    if b.measured[at] { return b.boxes[at] }
+    let item = p.items[at]
+    let box = match item.kind {
+        .Path => b.path_box(p, item)
+        .Picture => Frame { x0: 0.0, y0: 0.0, x1: p.pictures[item.picture.to_u64()].width.to_f32(), y1: p.pictures[item.picture.to_u64()].height.to_f32() }
+        _ => b.group_box(p, item).through(item.m).with_surface()
+    }
+    b.boxes[at] = box
+    b.measured[at] = true
+    box
+}
+
+/// The box, none when it is flat: so far away, a number cannot say how wide a thing is. `usvg` leaves
+/// it out of the group that holds it.
+fn Frame.with_surface(a: Frame) -> Frame { if a.x0 < a.x1 && a.y0 < a.y1 { a } else { NO_FRAME } }
+
+/// The box of what a group shows: of its filters, when it has some.
+fn Painter.group_box(mut b: Painter, p: Painting, item: Item) -> Frame {
+    let out = NO_FRAME
+    if item.effects > 0 {
+        for i in item.effect..item.effect + item.effects { out = out.join(frame_of(p.effects[i].box)) }
+        return out
+    }
+    let i = item.first
+    while i != NOWHERE {
+        out = out.join(b.box_of(p, i))
+        i = p.items[i.to_u64()].next
+    }
+    out
+}
+
+/// The box of a path, its stroke included but not its dashes: `usvg` measures it so.
+fn Painter.path_box(mut b: Painter, p: Painting, item: Item) -> Frame {
+    let _ = b.shape.load(p, item.path)
+    let .Some(pen) = item.pen else { return b.shape.bounds() }
+    b.stroker.outline(b.shape, pen, 1.0)
+    let box = b.stroker.outer.bounds()
+    if box.is_empty() { b.shape.bounds() } else { box }
+}
+
+/// The box of what a path draws, not of the points that bend its curves.
+fn Track.bounds(t: Track) -> Frame {
+    let (out, here, at): (Frame, Pt, u64) = (NO_FRAME, ORIGIN, 0)
+    let p = t.points.view_of()
+    for verb in t.verbs {
+        let n = verb_points(verb)
+        if n == 0 { continue }
+        match verb {
+            QUAD => {
+                let q = [here, p[at], p[at + 1]]
+                if unit_divide(q[0].x - q[1].x, q[0].x - q[1].x - q[1].x + q[2].x) is .Some(t) { out = out.hold(quad_at(q, t)) }
+                if unit_divide(q[0].y - q[1].y, q[0].y - q[1].y - q[1].y + q[2].y) is .Some(t) { out = out.hold(quad_at(q, t)) }
+            }
+            CUBIC => {
+                let q = [here, p[at], p[at + 1], p[at + 2]]
+                for cuts in [cubic_tops(q[0].x, q[1].x, q[2].x, q[3].x), cubic_tops(q[0].y, q[1].y, q[2].y, q[3].y)] {
+                    for i in 0..cuts.n { out = out.hold(cubic_at(q, cuts.t[i])) }
+                }
+            }
+            _ => {}
+        }
+        at += n
+        here = p[at - 1]
+        out = out.hold(here)
+    }
+    out
+}
+
+@inline
+fn Frame.hold(a: Frame, q: Pt) -> Frame { Frame { x0: min(a.x0, q.x), y0: min(a.y0, q.y), x1: max(a.x1, q.x), y1: max(a.y1, q.y) } }
+
+/// The box of what a clip keeps; `m`: from what is clipped to the pixels.
+fn Painter.clip_box(mut b: Painter, p: Painting, clip: u32, m: Matrix) -> Frame {
+    let c = p.clips[clip.to_u64()]
+    let (out, i) = (NO_FRAME, c.first)
+    while i != NOWHERE {
+        out = out.join(b.box_of(p, i))
+        i = p.items[i.to_u64()].next
+    }
+    out = out.through(m.after(c.m))
+    if c.clip == NOWHERE { out } else { out.meet(b.clip_box(p, c.clip, m)) }
+}
+
+/// The box of what a mask may show.
+fn Painting.veil_box(p: Painting, mask: u32, m: Matrix) -> Frame {
+    let v = p.masks[mask.to_u64()]
+    if v.first == NOWHERE { return NO_FRAME }
+    let out = frame_of(v.box).through(m)
+    if v.mask == NOWHERE { out } else { out.meet(p.veil_box(v.mask, m)) }
+}

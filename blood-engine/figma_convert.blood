@@ -1,0 +1,871 @@
+namespace engine
+
+// Layers of Figma, as its REST API gives them, turned into maquette layers. Auto-layout, sizing
+// modes, text styles, paints, strokes and effects become props, so the result stays editable;
+// vector shapes keep Figma's exact geometry. The conversion of the Rust engine's `figma.rs`.
+
+/// Where the children of a layer are placed: frames define a space of their own, groups and
+/// boolean operations keep their parent's (relativeTransform is relative to the nearest frame).
+@derive(Copy)
+struct Around {
+    /// The origin of the maquette parent, in the space of the children's transforms.
+    x: f64
+    y: f64
+    /// Its place on the page, for layers without a relativeTransform.
+    page_x: f64
+    page_y: f64
+    /// `Free` for a parent without auto-layout.
+    flow: Flow
+    /// Inside a main component: property references become "{prop}" placeholders.
+    in_main: bool
+    /// Inside an instance: its content comes from its main component.
+    in_instance: bool
+}
+
+fn Around.top(flow: Flow) -> Around { Around { x: 0.0, y: 0.0, page_x: 0.0, page_y: 0.0, flow, in_main: false, in_instance: false } }
+
+/// A main component of the file: its props with their defaults, by name.
+struct FigmaMain { name: str, variant: V, props: V }
+
+/// An instance converted, to link to its main once every page is.
+struct Site {
+    id: str
+    main: str
+    variant: V
+    props: V
+    /// Instances of a .fig carry their overrides, not their layers.
+    overrides: V
+    /// In a main, straight; or in an instance that is itself in a main.
+    in_main: bool
+    deep_in_main: bool
+    /// The property of the component around that chooses its main.
+    swap: Option<str>
+}
+
+struct Conv {
+    /// The folder of the maquette's images.
+    assets: str
+    /// From a .fig file: images and names of variables come from it.
+    is_fig: bool
+    fig_images: Map<str, Vec<u8>>
+    var_names: Map<str, str>
+    key: str
+    token: str
+    /// Where Figma serves the images of the file, once asked.
+    image_urls: Option<Map<str, str>>
+    images: Map<str, str>
+    fonts: Set<str>
+    warnings: Vec<str>
+    nodes: u64
+    /// Layers around the one being converted.
+    depth: u64
+    /// Figma's node id -> the maquette's.
+    ids: Map<str, str>
+    next_id: u64
+    mains: Map<str, FigmaMain>
+    sites: Vec<Site>
+    style_names: Map<str, str>
+    style_vars: Map<str, V>
+    bound_vars: Map<str, V>
+    text_styles: Map<str, V>
+}
+
+fn Conv.new(assets: str, key: str, token: str) -> Conv {
+    Conv {
+        assets: assets.clone(), is_fig: false, fig_images: Map.new(), var_names: Map.new(), key: key.clone(), token: token.clone(), image_urls: .None, images: Map.new(), fonts: Set.new()
+        warnings: [], nodes: 0, depth: 0, ids: Map.new(), next_id: 0, mains: Map.new(), sites: [], style_names: Map.new(), style_vars: Map.new()
+        bound_vars: Map.new(), text_styles: Map.new()
+    }
+}
+
+fn Conv.warn(mut c: Conv, why: str) { if c.warnings.len() < 40 && !c.warnings.contains(why) { c.warnings.push(why.clone()) } }
+
+fn Conv.new_id(mut c: Conv) -> str {
+    c.next_id += 1
+    "n${c.next_id}"
+}
+
+/// Whether Figma shows a layer, a paint or an effect.
+fn Doc.shows(d: Doc, v: V) -> bool { d.named(v, "visible").tag != FALSE }
+
+/// The size of a node, before its rotation.
+fn Doc.figma_size(d: Doc, n: V) -> (f64, f64) {
+    let size = d.named(n, "size")
+    if size.is_some() { return (d.named(size, "x").or_zero(), d.named(size, "y").or_zero()) }
+    let area = d.named(n, "absoluteBoundingBox")
+    (d.named(area, "width").or_zero(), d.named(area, "height").or_zero())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Paints
+
+/// The maquette's image for one of Figma's, "" when it cannot be had.
+fn Conv.image(mut c: Conv, name: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    if c.images.lookup(name) is .Some(known) { return known }
+    let asset = c.new_image(name) catch { Fail { why } => {
+        c.warn("image $name: $why")
+        return ""
+    } }
+    if asset != "" { c.images.insert(name.clone(), asset.clone()) }
+    asset
+}
+
+fn Conv.new_image(mut c: Conv, name: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    if c.is_fig {
+        let bytes = c.fig_images.lookup(name) ?? return ""
+        return store_image(c.assets, bytes, "image")?
+    }
+    if c.image_urls.is_none() { c.image_urls = .Some(c.listed_images()) }
+    let urls = c.image_urls ?? return ""
+    let url = urls.lookup(name) ?? return ""
+    store_image(c.assets, downloaded_image(url)?, url)?
+}
+
+/// Where the images of the file are. Never cached: these are signed links that expire.
+fn Conv.listed_images(mut c: Conv) -> Map<str, str> needs { std.sys.Fs, std.sys.Process } {
+    let out: Map<str, str> = Map.new()
+    if c.key == "local" || c.token == "" {
+        c.warn("image fills need the file's Figma link and a token: import the link to get them")
+        return out
+    }
+    let d = Doc.new()
+    let v = d.get_json("$API/files/${c.key}/images", c.token) catch { Fail { why } => {
+        c.warn("image list unavailable: $why")
+        return out
+    } }
+    let images = d.named(d.named(v, "meta"), "images").or(d.named(v, "images"))
+    for e in d.fields(images).list { if e.v.tag == STR { out.insert(d.key_text(e.key).to_owned(), d.text_of(e.v)) } }
+    out
+}
+
+/// A paint of Figma as a maquette's fill, none for one that is hidden or unknown.
+fn Conv.paint(mut c: Conv, mut d: Doc, p: V, w: f64, h: f64) -> V needs { std.sys.Fs, std.sys.Process } {
+    if !d.shows(p) { return V.none() }
+    let opacity = d.number_in(p, "opacity", 1.0)
+    let ty = d.text_in(p, "type")
+    if ty == "SOLID" {
+        let color = d.named(p, "color")
+        return if color.is_some() { d.new_str(hex(d, color, opacity)) } else { color }
+    }
+    if ty == "IMAGE" { return c.image_paint(mut d, p, opacity) }
+    let handles: Vec<(f64, f64)> = []
+    for v in d.items_in(p, "gradientHandlePositions") { handles.push((d.named(v, "x").or_zero(), d.named(v, "y").or_zero())) }
+    if ty == "GRADIENT_LINEAR" && handles.len() >= 2 { return d.linear_paint(p, opacity, handles, w, h) }
+    let round = ty == "GRADIENT_RADIAL" || ty == "GRADIENT_DIAMOND" || ty == "GRADIENT_ANGULAR"
+    if !round || handles.len() == 0 {
+        c.warn("unsupported paint $ty skipped")
+        return V.none()
+    }
+    if ty != "GRADIENT_RADIAL" { c.warn("$ty gradients are approximated as radial") }
+    let (center, edge) = (handles[0], if handles.len() > 1 { handles[1] } else { (1.0f64, 0.5f64) })
+    let r = ((edge.0 - center.0) * (edge.0 - center.0) + (edge.1 - center.1) * (edge.1 - center.1)).sqrt()
+    let stops = d.color_stops(p, opacity, 0.0, 1.0)
+    d.object_of([("type", d.new_str("radial")), ("cx", V.rounded(center.0)), ("cy", V.rounded(center.1)), ("r", V.rounded(std.f64.max(r, 0.01))), ("stops", stops)])
+}
+
+fn Doc.linear_paint(mut d: Doc, p: V, opacity: f64, handles: Vec<(f64, f64)>, w: f64, h: f64) -> V {
+    let (vx, vy) = ((handles[1].0 - handles[0].0) * w, (handles[1].1 - handles[0].1) * h)
+    let a = std.f64.atan2(vx, -vy)
+    let (dx, dy) = (a.sin(), -a.cos())
+    let len = std.f64.max((w * a.sin()).abs() + (h * a.cos()).abs(), 0.0001)
+    let along: Vec<f64> = []
+    for i in 0..2 { along.push(((handles[i].0 * w - w / 2.0) * dx + (handles[i].1 * h - h / 2.0) * dy) / len + 0.5) }
+    let stops = d.color_stops(p, opacity, along[0], along[1])
+    d.object_of([("type", d.new_str("linear")), ("angle", V.rounded(degrees(a))), ("stops", stops)])
+}
+
+fn degrees(radians: f64) -> f64 { radians * (180.0 / std.f64.PI) }
+
+/// The stops of a gradient whose own start and end are at these places of the maquette's.
+fn Doc.color_stops(mut d: Doc, p: V, opacity: f64, start: f64, end: f64) -> V {
+    let out: Vec<V> = []
+    for s in d.items_in(p, "gradientStops") {
+        let color = d.new_str(hex(d, d.named(s, "color"), opacity))
+        let at = start + d.named(s, "position").or_zero() * (end - start)
+        out.push(d.list_of([color, V.rounded(std.f64.clamp(at, 0.0, 1.0))]))
+    }
+    d.list_of(out)
+}
+
+fn Conv.image_paint(mut c: Conv, mut d: Doc, p: V, opacity: f64) -> V needs { std.sys.Fs, std.sys.Process } {
+    let name = d.named(p, "imageRef")
+    if name.tag != STR { return V.none() }
+    let src = c.image(d.text_of(name))
+    if src == "" { return V.none() }
+    let fit = match d.text_in(p, "scaleMode") {
+        "FIT" => "contain"
+        "TILE" => "tile"
+        "STRETCH" => "fill"
+        _ => "cover"
+    }
+    d.object_of([("type", d.new_str("image")), ("src", d.new_str(src)), ("fit", d.new_str(fit)), ("opacity", V.rounded(opacity))])
+}
+
+fn Conv.paints(mut c: Conv, mut d: Doc, n: V, name: str, w: f64, h: f64) -> Vec<V> needs { std.sys.Fs, std.sys.Process } {
+    let out: Vec<V> = []
+    for p in d.items_in(n, name) {
+        let v = c.paint(mut d, p, w, h)
+        if v.is_some() { out.push(v) }
+    }
+    out
+}
+
+/// The value of a `fill`: one paint alone, several as a list, none without any.
+fn Doc.fill_of(mut d: Doc, paints: Vec<V>) -> V { if paints.len() == 0 { V.none() } else if paints.len() == 1 { paints[0] } else { d.list_of(paints) } }
+
+// ---------------------------------------------------------------------------------------------
+// Layers
+
+const NOT_DRAWN: [str; 7] = ["SLICE", "CONNECTOR", "WIDGET", "EMBED", "LINK_UNFURL", "STAMP", "WASHI_TAPE"]
+
+/// A layer of Figma as one of a maquette; none for one that has no drawing.
+fn Conv.convert(mut c: Conv, mut d: Doc, n: V, parent: Around) -> V needs { std.sys.Fs, std.sys.Process } {
+    let ty = d.text_in(n, "type")
+    for t in NOT_DRAWN { if t == ty { return V.none() } }
+    c.nodes += 1
+    let (w, h) = d.figma_size(n)
+    let o = Fields.new()
+    let id = c.ids.lookup(d.text_in(n, "id")) ?? c.new_id()
+    d.put_text(mut o, "id", id)
+    let name = d.named(n, "name")
+    if name.tag == STR { o.put(K_NAME, name) }
+    let at = d.put_place(mut o, n, w, h, parent)
+    if c.ids.lookup(d.text_in(n, "transitionNodeID")) is .Some(target) { d.put_text(mut o, "link", target) }
+    d.put_common(mut o, n)
+    match ty {
+        "VECTOR" | "BOOLEAN_OPERATION" | "STAR" | "REGULAR_POLYGON" => if !c.vector(mut d, n, mut o, w, h) { return V.none() }
+        "TEXT" => c.text(mut d, n, mut o, w, h, parent)
+        "ELLIPSE" => if d.has_arc(n) { if !c.vector(mut d, n, mut o, w, h) { return V.none() } } else { c.shape(mut d, n, mut o, w, h, parent, "ellipse") }
+        "RECTANGLE" => c.shape(mut d, n, mut o, w, h, parent, "rect")
+        "LINE" => c.line(mut d, n, mut o, w, h)
+        "GROUP" => {
+            d.put_text(mut o, "type", "group")
+            let (page_x, page_y) = d.page_place(n)
+            o.put(K_CHILDREN, d.list_of(c.children(mut d, n, Around { x: parent.x + at.0, y: parent.y + at.1, page_x, page_y, flow: .Free, ..parent })))
+        }
+        _ => c.frame(mut d, n, mut o, w, h, parent, ty)
+    }
+    if parent.in_main && !parent.in_instance { d.put_placeholders(mut o, n) }
+    c.apply_tokens(mut d, n, mut o)
+    d.built(move o)
+}
+
+/// Most layers one in the other an import keeps: a maquette's files are read back up to about 60
+/// ([[Open.write_pages]]), and its pages can put screens in sections.
+const MAX_IMPORT_DEPTH: u64 = 50
+
+fn Conv.children(mut c: Conv, mut d: Doc, n: V, here: Around) -> Vec<V> needs { std.sys.Fs, std.sys.Process } {
+    let out: Vec<V> = []
+    let kids = d.items_in(n, "children")
+    if c.depth == MAX_IMPORT_DEPTH && kids.len() > 0 {
+        c.warn("'${d.text_or(n, "name", "a layer")}' is $MAX_IMPORT_DEPTH layers deep: what it holds is left out")
+        return out
+    }
+    c.depth += 1
+    for k in kids {
+        let v = c.convert(mut d, k, here)
+        if v.is_some() { out.push(v) }
+    }
+    c.depth -= 1
+    out
+}
+
+/// Where a node is on its page.
+fn Doc.page_place(d: Doc, n: V) -> (f64, f64) {
+    let area = d.named(n, "absoluteBoundingBox")
+    (d.named(area, "x").or_zero(), d.named(area, "y").or_zero())
+}
+
+/// Position, rotation and flip; the position, in its parent.
+fn Doc.put_place(mut d: Doc, mut o: Fields, n: V, w: f64, h: f64, parent: Around) -> (f64, f64) {
+    let m = d.named(n, "relativeTransform")
+    let (x, y) = d.page_place(n)
+    x -= parent.page_x
+    y -= parent.page_y
+    let rotation = 0.0f64
+    let flip = false
+    if d.count(m) == 2 {
+        let (r0, r1) = (d.at(m, 0), d.at(m, 1))
+        let (a, k, e) = (d.nth_number(r0, 0), d.nth_number(r0, 1), d.nth_number(r0, 2))
+        let (b, l, f) = (d.nth_number(r1, 0), d.nth_number(r1, 1), d.nth_number(r1, 2))
+        x = e + a * w / 2.0 + k * h / 2.0 - w / 2.0 - parent.x
+        y = f + b * w / 2.0 + l * h / 2.0 - h / 2.0 - parent.y
+        flip = a * l - b * k < 0.0
+        rotation = degrees(if flip { std.f64.atan2(-b, -a) } else { std.f64.atan2(b, a) })
+    }
+    let absolute = d.says(n, "layoutPositioning", "ABSOLUTE")
+    if parent.flow == .Free || absolute {
+        o.put(K_X, V.rounded(x))
+        o.put(K_Y, V.rounded(y))
+    }
+    if absolute && parent.flow != .Free { o.put(K_ABSOLUTE, V.bool(true)) }
+    if rotation.abs() > 0.01 && (rotation.abs() - 360.0).abs() > 0.01 { o.put(K_ROTATION, V.rounded(rotation)) }
+    if flip { o.put(K_FLIP_X, V.bool(true)) }
+    (x, y)
+}
+
+/// Number `i` of a list, 0 without one.
+fn Doc.nth_number(d: Doc, list: V, i: u64) -> f64 { if i < d.count(list) { d.at(list, i).or_zero() } else { 0.0 } }
+
+/// Visibility, opacity, blending, mask and effects.
+fn Doc.put_common(mut d: Doc, mut o: Fields, n: V) {
+    if !d.shows(n) { o.put(K_VISIBLE, V.bool(false)) }
+    let opacity = d.named(n, "opacity")
+    if opacity.is_num() && opacity.f64() < 0.999 { o.put(K_OPACITY, V.rounded(opacity.f64())) }
+    if d.named(n, "blendMode").tag == STR {
+        let blend = std.text.ascii_lower_str(d.text_in(n, "blendMode")).replace("_", "-")
+        if blend != "pass-through" && blend != "normal" && blend != "linear-burn" && blend != "linear-dodge" { d.put_text(mut o, "blend", blend) }
+    }
+    if d.flag(n, "isMask") { o.put(K_MASK, V.bool(true)) }
+    let shadows: Vec<V> = []
+    for e in d.items_in(n, "effects") {
+        if !d.shows(e) { continue }
+        let radius = d.named(e, "radius").or_zero()
+        match d.text_in(e, "type") {
+            "DROP_SHADOW" => shadows.push(d.shadow_value(e, radius, false))
+            "INNER_SHADOW" => shadows.push(d.shadow_value(e, radius, true))
+            "LAYER_BLUR" => o.put(K_BLUR, V.rounded(radius))
+            "BACKGROUND_BLUR" => o.put(K_BACKDROP_BLUR, V.rounded(radius))
+            _ => {}
+        }
+    }
+    if shadows.len() > 0 { o.put(K_SHADOW, d.list_of(shadows)) }
+}
+
+fn Doc.shadow_value(mut d: Doc, e: V, radius: f64, inset: bool) -> V {
+    let offset = d.named(e, "offset")
+    let color = d.new_str(hex(d, d.named(e, "color"), 1.0))
+    d.object_of([
+        ("x", V.rounded(d.named(offset, "x").or_zero())), ("y", V.rounded(d.named(offset, "y").or_zero())), ("blur", V.rounded(radius))
+        ("spread", V.rounded(d.named(e, "spread").or_zero())), ("color", color), ("inset", V.bool(inset))
+    ])
+}
+
+/// A rectangle or an ellipse.
+fn Conv.shape(mut c: Conv, mut d: Doc, n: V, mut o: Fields, w: f64, h: f64, parent: Around, ty: str) needs { std.sys.Fs, std.sys.Process } {
+    d.put_text(mut o, "type", ty)
+    d.put_sizing(mut o, n, w, h, parent, false)
+    c.box_style(mut d, n, mut o, w, h)
+}
+
+fn Conv.line(mut c: Conv, mut d: Doc, n: V, mut o: Fields, w: f64, h: f64) needs { std.sys.Fs, std.sys.Process } {
+    d.put_text(mut o, "type", "line")
+    o.put(K_W, V.rounded(std.f64.max(w, 0.01)))
+    o.put(K_STROKE, c.stroke(mut d, n, w, h))
+    let cap = d.text_in(n, "strokeCap")
+    if cap.starts_with("ARROW") || cap.starts_with("TRIANGLE") { d.put_text(mut o, "arrow", "end") }
+}
+
+fn Conv.frame(mut c: Conv, mut d: Doc, n: V, mut o: Fields, w: f64, h: f64, parent: Around, ty: str) needs { std.sys.Fs, std.sys.Process } {
+    d.put_text(mut o, "type", if ty == "SECTION" { "section" } else { "frame" })
+    match ty {
+        "COMPONENT" => c.put_main(mut d, n, mut o)
+        "INSTANCE" => if c.mains.lookup(d.text_in(n, "componentId")) is .Some(main) { d.put_text(mut o, "note", "Figma instance of ${main.name}") }
+        "FRAME" | "COMPONENT_SET" | "INSTANCE_SET" | "SECTION" => {}
+        _ => c.warn("$ty layers imported as frames")
+    }
+    let mode = d.text_in(n, "layoutMode")
+    let flow = flow_of(mode)
+    d.put_sizing(mut o, n, w, h, parent, flow != .Free)
+    c.box_style(mut d, n, mut o, w, h)
+    if !d.flag(n, "clipsContent") { o.put(K_CLIP, V.bool(false)) }
+    if flow != .Free { d.put_flow(mut o, n, flow) }
+    // Children of frames are placed in the frame's own space.
+    let (page_x, page_y) = d.page_place(n)
+    let here = Around { x: 0.0, y: 0.0, page_x, page_y, flow, in_main: parent.in_main || ty == "COMPONENT", in_instance: parent.in_instance || ty == "INSTANCE" }
+    let kids = c.children(mut d, n, here)
+    if d.flag(n, "itemReverseZIndex") { kids.reverse() }
+    if kids.len() > 0 { o.put(K_CHILDREN, d.list_of(kids)) }
+    if ty == "INSTANCE" { c.record_site(mut d, n, o, parent) }
+}
+
+/// The auto-layout that Figma's `layoutMode` (or `stackMode`) names.
+fn flow_of(mode: str) -> Flow {
+    match mode {
+        "HORIZONTAL" => .Row
+        "VERTICAL" => .Column
+        "GRID" => .Grid
+        _ => .Free
+    }
+}
+
+/// What makes a layer a main component: its name, its variant, its props.
+fn Conv.put_main(c: Conv, mut d: Doc, n: V, mut o: Fields) {
+    let main = c.mains.lookup(d.text_in(n, "id")) ?? FigmaMain { name: d.text_or(n, "name", "Component"), variant: V.none(), props: V.none() }
+    d.put_text(mut o, "component", main.name)
+    if main.variant.n > 0 { o.put(K_VARIANT, main.variant) }
+    if main.props.n > 0 { o.put(K_PROPS, main.props) }
+}
+
+/// The auto-layout of a frame.
+fn Doc.put_flow(mut d: Doc, mut o: Fields, n: V, flow: Flow) {
+    d.put_text(mut o, "layout", if flow == .Row { "row" } else if flow == .Column { "column" } else { "grid" })
+    let gap = d.named(n, "itemSpacing").or_zero()
+    if gap != 0.0 { o.put(K_GAP, V.rounded(gap)) }
+    if flow == .Grid {
+        let columns = d.named(n, "gridColumnCount")
+        if columns.is_num() { o.put(K_COLUMNS, V.int(columns.f64().to_i64())) }
+        d.put_rounded(mut o, K_ROW_GAP, n, "gridRowGap")
+        d.put_rounded(mut o, K_COL_GAP, n, "gridColumnGap")
+    }
+    d.put_padding(mut o, n)
+    let justify = match d.text_in(n, "primaryAxisAlignItems") {
+        "CENTER" => "center"
+        "MAX" => "end"
+        "SPACE_BETWEEN" => "between"
+        _ => ""
+    }
+    if justify != "" { d.put_text(mut o, "justify", justify) }
+    let align = match d.text_in(n, "counterAxisAlignItems") {
+        "CENTER" => "center"
+        "MAX" => "end"
+        _ => ""
+    }
+    if align != "" { d.put_text(mut o, "align", align) }
+    if d.says(n, "layoutWrap", "WRAP") {
+        o.put(K_WRAP, V.bool(true))
+        d.put_rounded(mut o, if flow == .Row { K_ROW_GAP } else { K_COL_GAP }, n, "counterAxisSpacing")
+    }
+}
+
+/// Copies the number of field `name`, if it has one.
+fn Doc.put_rounded(d: Doc, mut o: Fields, key: u32, n: V, name: str) {
+    let v = d.named(n, name)
+    if v.is_num() { o.put(key, V.rounded(v.f64())) }
+}
+
+const SIDES: [str; 4] = ["top", "right", "bottom", "left"]
+
+fn Doc.put_padding(mut d: Doc, mut o: Fields, n: V) {
+    let pad: Vec<f64> = []
+    for k in ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] { pad.push(d.named(n, k).or_zero()) }
+    // "Strokes included in layout": the border takes room as padding does.
+    if d.flag(n, "strokesIncludedInLayout") && d.items_in(n, "strokes").any({ p => d.shows(p) }) {
+        let weight = d.number_in(n, "strokeWeight", 1.0)
+        for i in 0..4 { pad[i] += d.number_in(d.named(n, "individualStrokeWeights"), SIDES[i], weight) }
+    }
+    if !pad.any({ p => p != 0.0 }) { return }
+    let list: Vec<V> = []
+    for p in pad { list.push(V.rounded(p)) }
+    o.put(K_PADDING, d.list_of(list))
+}
+
+/// Remembers an instance, to link it to its main once every page is converted: the main may come
+/// later in the file.
+fn Conv.record_site(mut c: Conv, mut d: Doc, n: V, o: Fields, parent: Around) {
+    let main = d.named(n, "componentId")
+    if main.tag != STR { return }
+    let (variant, props) = (Fields.new(), Fields.new())
+    for e in d.fields(d.named(n, "componentProperties")).list {
+        let name = prop_name(d.key_text(e.key).to_owned())
+        let value = d.named(e.v, "value").or(V.null())
+        match d.text_in(e.v, "type") {
+            "VARIANT" => d.put(mut variant, name, value)
+            "INSTANCE_SWAP" => if c.mains.lookup(d.text_of(value)) is .Some(m) { d.put_text(mut props, name, m.name) }
+            "TEXT" | "BOOLEAN" => d.put(mut props, name, value)
+            _ => {}
+        }
+    }
+    let in_main = parent.in_main && !parent.in_instance
+    let swap = d.named(d.named(n, "componentPropertyReferences"), "mainComponent")
+    c.sites.push(Site {
+        id: d.text_of(o.get(K_ID)), main: d.text_of(main), variant: d.built(move variant), props: d.built(move props), overrides: d.named(n, "figOverrides")
+        in_main, deep_in_main: parent.in_main && parent.in_instance, swap: if in_main && swap.tag == STR { .Some(prop_name(d.text_of(swap))) } else { .None }
+    })
+}
+
+/// How a layer takes its size in one direction.
+@derive(Copy)
+enum Sizing { Fixed, Hug, Fill }
+
+/// w and h from Figma's sizing modes. `stacked`: the node itself has an auto-layout.
+fn Doc.put_sizing(mut d: Doc, mut o: Fields, n: V, w: f64, h: f64, parent: Around, stacked: bool) {
+    let in_layout = parent.flow != .Free && !d.says(n, "layoutPositioning", "ABSOLUTE")
+    let (across, down) = (d.named(n, "layoutSizingHorizontal"), d.named(n, "layoutSizingVertical"))
+    let (hs, vs) = (sizing_of(d.text_of(across)), sizing_of(d.text_of(down)))
+    // Older files: the modes come from the settings of the axes.
+    if across.tag != STR && down.tag != STR {
+        let main_hug = stacked && d.text_or(n, "primaryAxisSizingMode", "AUTO") == "AUTO"
+        let cross_hug = stacked && d.text_or(n, "counterAxisSizingMode", "AUTO") == "AUTO"
+        let row = d.says(n, "layoutMode", "HORIZONTAL")
+        let (fill_w, fill_h) = d.fills_parent(n, parent)
+        hs = axis_sizing(in_layout && fill_w, if row { main_hug } else { cross_hug })
+        vs = axis_sizing(in_layout && fill_h, if row { cross_hug } else { main_hug })
+    }
+    d.put_side(mut o, K_W, hs, w, in_layout)
+    d.put_side(mut o, K_H, vs, h, in_layout)
+    d.put_rounded(mut o, K_MIN_W, n, "minWidth")
+    d.put_rounded(mut o, K_MAX_W, n, "maxWidth")
+    d.put_rounded(mut o, K_MIN_H, n, "minHeight")
+    d.put_rounded(mut o, K_MAX_H, n, "maxHeight")
+}
+
+fn sizing_of(mode: str) -> Sizing {
+    match mode {
+        "FILL" => .Fill
+        "HUG" => .Hug
+        _ => .Fixed
+    }
+}
+
+fn axis_sizing(fill: bool, hug: bool) -> Sizing { if fill { .Fill } else if hug { .Hug } else { .Fixed } }
+
+/// Whether a child of an auto-layout fills its parent's width and height, from `layoutGrow` (along
+/// it) and `layoutAlign` (across it).
+fn Doc.fills_parent(d: Doc, n: V, parent: Around) -> (bool, bool) {
+    let grow = d.named(n, "layoutGrow").or_zero() > 0.0
+    let stretch = d.says(n, "layoutAlign", "STRETCH")
+    if parent.flow == .Row { (grow, stretch) } else { (stretch, grow) }
+}
+
+fn Doc.put_side(mut d: Doc, mut o: Fields, key: u32, mode: Sizing, v: f64, in_layout: bool) {
+    if mode is .Hug { return }
+    o.put(key, if in_layout && mode is .Fill { d.new_str("fill") } else { V.rounded(v) })
+}
+
+/// Fill, stroke and corners.
+fn Conv.box_style(mut c: Conv, mut d: Doc, n: V, mut o: Fields, w: f64, h: f64) needs { std.sys.Fs, std.sys.Process } {
+    o.put(K_FILL, d.fill_of(c.paints(mut d, n, "fills", w, h)))
+    o.put(K_STROKE, c.stroke(mut d, n, w, h))
+    if d.named(n, "rectangleCornerRadii").tag != ARR {
+        let radius = d.named(n, "cornerRadius").or_zero()
+        if radius > 0.0 { o.put(K_RADIUS, V.rounded(radius)) }
+        return
+    }
+    let radii: Vec<V> = []
+    for r in d.items_in(n, "rectangleCornerRadii") { if r.is_num() { radii.push(V.float(r.f64())) } }
+    if radii.any({ r => r.f64() > 0.0 }) { o.put(K_RADIUS, d.list_of(radii)) }
+}
+
+/// The stroke of a node, none without one.
+fn Conv.stroke(mut c: Conv, mut d: Doc, n: V, w: f64, h: f64) -> V needs { std.sys.Fs, std.sys.Process } {
+    let paints = c.paints(mut d, n, "strokes", w, h)
+    if paints.len() == 0 { return V.none() }
+    let width = d.number_in(n, "strokeWeight", 1.0)
+    let s = Fields.new()
+    let weights = d.named(n, "individualStrokeWeights")
+    if weights.is_some() {
+        width = 0.0
+        let on: Vec<str> = []
+        for side in SIDES {
+            let v = d.named(weights, side).or_zero()
+            width = std.f64.max(width, v)
+            if v > 0.0 { on.push(side.clone()) }
+        }
+        if on.len() < 4 { s.put(K_SIDES, d.text_list(on)) }
+    }
+    if width <= 0.0 { return V.none() }
+    s.put(K_WIDTH, V.rounded(width))
+    s.put(K_COLOR, paints[paints.len() - 1])
+    if d.named(n, "strokeAlign").tag == STR { d.put_text(mut s, "align", std.text.ascii_lower_str(d.text_in(n, "strokeAlign"))) }
+    if d.count(d.named(n, "strokeDashes")) > 0 { s.put(K_DASH, d.named(n, "strokeDashes")) }
+    match d.text_in(n, "strokeCap") {
+        "ROUND" => d.put_text(mut s, "cap", "round")
+        "SQUARE" => d.put_text(mut s, "cap", "square")
+        _ => {}
+    }
+    if d.named(n, "strokeJoin").tag == STR && !d.says(n, "strokeJoin", "MITER") { d.put_text(mut s, "join", std.text.ascii_lower_str(d.text_in(n, "strokeJoin"))) }
+    d.built(move s)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vectors
+
+fn Doc.has_arc(d: Doc, n: V) -> bool {
+    let arc = d.named(n, "arcData")
+    if !arc.is_some() { return false }
+    d.named(arc, "innerRadius").or_zero() > 0.0
+        || (d.number_in(arc, "endingAngle", std.f64.TAU) - d.named(arc, "startingAngle").or_zero()).abs() < std.f64.TAU - 0.001
+}
+
+/// The path data of a geometry, and whether it fills by the even-odd rule.
+fn Doc.path_data(d: Doc, n: V, name: str) -> (str, bool) {
+    let parts: Vec<str> = []
+    let even_odd = false
+    for p in d.items_in(n, name) {
+        if d.named(p, "path").tag == STR { parts.push(d.text_in(p, "path")) }
+        even_odd = even_odd || d.says(p, "windingRule", "EVENODD")
+    }
+    (std.text.join(parts, " "), even_odd)
+}
+
+/// Adds a vector shape to `o`; false for one with nothing to draw.
+fn Conv.vector(mut c: Conv, mut d: Doc, n: V, mut o: Fields, w: f64, h: f64) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let (vw, vh) = (std.f64.max(w, 0.01), std.f64.max(h, 0.01))
+    let fills = c.paints(mut d, n, "fills", w, h)
+    let strokes = c.paints(mut d, n, "strokes", w, h)
+    let (fill, even_odd) = d.path_data(n, "fillGeometry")
+    let (stroke, _) = d.path_data(n, "strokeGeometry")
+    let has_fill = fills.len() > 0 && fill != ""
+    let has_stroke = strokes.len() > 0 && stroke != "" && d.number_in(n, "strokeWeight", 1.0) > 0.0
+    if has_fill && has_stroke {
+        // Stroke geometry is already the outlined stroke: a filled path drawn on top.
+        let below = d.path_fields(fill, even_odd, fills, vw, vh)
+        let above = d.path_fields(stroke, false, strokes, vw, vh)
+        for k in [K_X, K_Y] {
+            below.put(k, V.int(0))
+            above.put(k, V.int(0))
+        }
+        d.put_text(mut o, "type", "group")
+        let parts: Vec<V> = [d.built(move below), d.built(move above)]
+        o.put(K_CHILDREN, d.list_of(parts))
+        return true
+    }
+    if fill == "" && stroke == "" { return false }
+    let shape = if has_fill {
+        d.path_fields(fill, even_odd, fills, vw, vh)
+    } else if has_stroke {
+        d.path_fields(stroke, false, strokes, vw, vh)
+    } else {
+        d.path_fields(if fill == "" { stroke } else { fill }, even_odd, [], vw, vh)
+    }
+    shape.put_all(o)
+    o = move shape
+    true
+}
+
+fn Doc.path_fields(mut d: Doc, data: str, even_odd: bool, paints: Vec<V>, w: f64, h: f64) -> Fields {
+    let p = Fields.new()
+    d.put_text(mut p, "type", "path")
+    d.put_text(mut p, "d", data)
+    p.put(K_W, V.rounded(w))
+    p.put(K_H, V.rounded(h))
+    p.put(K_VIEW_BOX, d.list_of([V.int(0), V.int(0), V.rounded(w), V.rounded(h)]))
+    if even_odd { d.put_text(mut p, "fillRule", "evenodd") }
+    p.put(K_FILL, d.fill_of(paints))
+    p
+}
+
+// ---------------------------------------------------------------------------------------------
+// Texts
+
+fn Conv.text(mut c: Conv, mut d: Doc, n: V, mut o: Fields, w: f64, h: f64, parent: Around) needs { std.sys.Fs, std.sys.Process } {
+    d.put_text(mut o, "type", "text")
+    let style = d.named(n, "style")
+    // The node's own fills carry the color of its text.
+    let fills = d.named(n, "fills")
+    if style.tag == OBJ && fills.is_some() { style = d.with(style, d.key("fills"), fills) }
+    c.text_props(mut d, style, mut o, w, h, true)
+    let lines = d.named(n, "maxLines").or_zero()
+    if lines > 0.0 { o.put(K_MAX_LINES, V.int(lines.to_i64())) }
+    o.put(K_STROKE, c.stroke(mut d, n, w, h))
+    d.put_text_size(mut o, n, w, h, parent)
+    let characters = d.text_in(n, "characters")
+    if d.items_in(n, "characterStyleOverrides").any({ v => (v.count_of() ?? 0) != 0 }) { o.put(K_SPANS, c.spans(mut d, n, characters, w, h)) } else { d.put_text(mut o, "text", characters) }
+}
+
+fn Doc.put_text_size(mut d: Doc, mut o: Fields, n: V, w: f64, h: f64, parent: Around) {
+    let resize = d.text_in(n, "textAutoResize")
+    if d.named(n, "layoutSizingHorizontal").is_some() {
+        d.put_sizing(mut o, n, w, h, parent, false)
+        // A text of fixed width that grows in height.
+        if resize == "HEIGHT" && o.get(K_H).is_num() { o.put(K_H, V.none()) }
+        return
+    }
+    if resize != "WIDTH_AND_HEIGHT" { o.put(K_W, V.rounded(w)) }
+    if resize != "WIDTH_AND_HEIGHT" && resize != "HEIGHT" { o.put(K_H, V.rounded(h)) }
+    // .fig files only say "fill" through layoutGrow and layoutAlign.
+    if parent.flow == .Free || d.says(n, "layoutPositioning", "ABSOLUTE") { return }
+    let (fill_w, fill_h) = d.fills_parent(n, parent)
+    if fill_w { d.put_text(mut o, "w", "fill") }
+    if fill_h { d.put_text(mut o, "h", "fill") }
+}
+
+/// The parts of a text by their style: Figma gives a style to each UTF-16 unit.
+fn Conv.spans(mut c: Conv, mut d: Doc, n: V, characters: str, w: f64, h: f64) -> V needs { std.sys.Fs, std.sys.Process } {
+    let styles = d.items_in(n, "characterStyleOverrides")
+    let table = d.named(n, "styleOverrideTable")
+    let spans: Vec<V> = []
+    let (at, start, unit) = (0u64, 0u64, 0u64)
+    let last: u64 = 0
+    let bytes = std.bytes.of_str(characters)
+    while at <= bytes.len() {
+        let id = if at < bytes.len() && unit < styles.len() { styles[unit].count_of() ?? 0 } else { 0 }
+        if at > start && (at == bytes.len() || id != last) {
+            let span = Fields.new()
+            d.put_text(mut span, "text", characters[start..at].clone())
+            let style = d.named(table, "$last")
+            if last != 0 && style.is_some() { c.text_props(mut d, style, mut span, w, h, false) }
+            spans.push(d.built(move span))
+            start = at
+        }
+        if at == bytes.len() { break }
+        last = id
+        let len = char_len(bytes[at])
+        // Past the first 65536 characters of Unicode: two units.
+        unit += if len == 4 { 2 } else { 1 }
+        at += len
+    }
+    d.list_of(spans)
+}
+
+/// Text props of a Figma style. `whole`: of a whole text, not of a part of one.
+fn Conv.text_props(mut c: Conv, mut d: Doc, s: V, mut o: Fields, w: f64, h: f64, whole: bool) needs { std.sys.Fs, std.sys.Process } {
+    let family = d.named(s, "fontFamily")
+    if family.tag == STR {
+        let _ = c.fonts.insert(d.text_of(family))
+        o.put(K_FONT, family)
+    }
+    d.put_rounded(mut o, K_SIZE, s, "fontSize")
+    let weight = d.named(s, "fontWeight")
+    if weight.is_num() && (weight.f64() != 400.0 || !whole) { o.put(K_WEIGHT, V.int(weight.f64().to_i64())) }
+    if d.flag(s, "italic") { o.put(K_ITALIC, V.bool(true)) }
+    let spacing = d.named(s, "letterSpacing").or_zero()
+    if spacing.abs() > 0.001 { o.put(K_LETTER_SPACING, V.rounded(spacing)) }
+    match d.text_in(s, "textDecoration") {
+        "UNDERLINE" => d.put_text(mut o, "decoration", "underline")
+        "STRIKETHROUGH" => d.put_text(mut o, "decoration", "line-through")
+        _ => {}
+    }
+    match d.text_in(s, "textCase") {
+        "UPPER" => d.put_text(mut o, "transform", "uppercase")
+        "LOWER" => d.put_text(mut o, "transform", "lowercase")
+        "TITLE" => d.put_text(mut o, "transform", "capitalize")
+        _ => {}
+    }
+    if whole { d.put_paragraph(mut o, s) }
+    let paints = c.paints(mut d, s, "fills", w, h)
+    if paints.len() == 0 { return }
+    let last = paints[paints.len() - 1]
+    o.put(if last.tag == STR { K_COLOR } else { K_FILL }, last)
+}
+
+/// Line height and alignment.
+fn Doc.put_paragraph(mut d: Doc, mut o: Fields, s: V) {
+    // lineHeightPx is the line height Figma found, also for "auto": texts keep their height.
+    let (percent, px) = (d.named(s, "lineHeightPercentFontSize"), d.named(s, "lineHeightPx"))
+    if percent.is_num() && d.says(s, "lineHeightUnit", "FONT_SIZE_%") {
+        o.put(K_LINE_HEIGHT, V.rounded(percent.f64() / 100.0))
+    } else if px.is_num() {
+        d.put_text(mut o, "lineHeight", "${shown(hundredths(px.f64()))}px")
+    }
+    match d.text_in(s, "textAlignHorizontal") {
+        "CENTER" => d.put_text(mut o, "align", "center")
+        "RIGHT" => d.put_text(mut o, "align", "right")
+        _ => {}
+    }
+    match d.text_in(s, "textAlignVertical") {
+        "CENTER" => d.put_text(mut o, "valign", "center")
+        "BOTTOM" => d.put_text(mut o, "valign", "bottom")
+        _ => {}
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Variables, text styles and props
+
+/// Inside a main component, layers bound to its properties get "{prop}" values.
+fn Doc.put_placeholders(mut d: Doc, mut o: Fields, n: V) {
+    let refs = d.named(n, "componentPropertyReferences")
+    let (characters, visible) = (d.named(refs, "characters"), d.named(refs, "visible"))
+    if characters.tag == STR {
+        o.put(K_SPANS, V.none())
+        d.put_text(mut o, "text", "{${prop_name(d.text_of(characters))}}")
+    }
+    if visible.tag == STR { d.put_text(mut o, "visible", "{${prop_name(d.text_of(visible))}}") }
+}
+
+/// Links fills, strokes, effects, text styles and bound variables to variables and text styles of
+/// the maquette. One is only used where its value is the same: the modes are not known.
+fn Conv.apply_tokens(mut c: Conv, mut d: Doc, n: V, mut o: Fields) {
+    let is_text = d.is(o.get(K_TYPE), "text")
+    let color_key = if is_text { K_COLOR } else { K_FILL }
+    if c.color_variable(d, n, "fill", o.get(color_key)) is .Some(name) { o.put(color_key, d.new_str("$$$name")) }
+    let stroke = o.get(K_STROKE)
+    if c.color_variable(d, n, "stroke", d.get(stroke, K_COLOR)) is .Some(name) { o.put(K_STROKE, d.with(stroke, K_COLOR, d.new_str("$$$name"))) }
+    let (effect, shadows) = (d.style_used(n, "effect"), o.get(K_SHADOW))
+    if effect.tag == STR && shadows.tag == ARR {
+        let css: Vec<str> = []
+        for i in 0..shadows.len() { css.push(shadow_css(d, d.at(shadows, i))) }
+        if c.style_variable(d, effect, "shadow", d.new_str(commas(css))) is .Some(name) { d.put_text(mut o, "shadow", "$$$name") }
+    }
+    // Numbers bound to variables.
+    let bound = d.named(n, "boundVariables")
+    let (gap, radius) = (o.get(K_GAP), o.get(K_RADIUS))
+    if gap.is_some() { if c.bound_variable(d, d.named(d.named(bound, "itemSpacing"), "id"), "space", gap) is .Some(name) { d.put_text(mut o, "gap", "$$$name") } }
+    if radius.is_num() {
+        let id = d.named(d.named(bound, "cornerRadius"), "id")
+        if id.tag != STR { id = d.named(d.named(bound, "topLeftRadius"), "id") }
+        if c.bound_variable(d, id, "radius", radius) is .Some(name) { d.put_text(mut o, "radius", "$$$name") }
+    }
+    let style = d.style_used(n, "text")
+    if is_text && style.tag == STR { c.use_text_style(mut d, style, mut o) }
+}
+
+/// The id of the style that a node uses for its `kind`.
+fn Doc.style_used(d: Doc, n: V, kind: str) -> V {
+    let styles = d.named(n, "styles")
+    d.named(styles, kind).or(d.named(styles, "${kind}s"))
+}
+
+/// The variable for the color `value` of a node's fill or stroke: that of its named style, else
+/// the one bound to its first visible paint.
+fn Conv.color_variable(mut c: Conv, d: Doc, n: V, kind: str, value: V) -> Option<str> {
+    if value.tag != STR { return .None }
+    let style = d.style_used(n, kind)
+    if style.tag == STR { return c.style_variable(d, style, "color", value) }
+    c.bound_variable(d, d.bound_color(n, "${kind}s"), "color", value)
+}
+
+/// The id of the variable bound to the first visible paint of `n`.
+fn Doc.bound_color(d: Doc, n: V, name: str) -> V {
+    for p in d.items_in(n, name) {
+        if !d.shows(p) { continue }
+        let own = d.named(d.named(p, "boundVariables"), "color")
+        let list = d.named(d.named(n, "boundVariables"), name)
+        if !own.is_some() && d.count(list) > 0 { own = d.at(list, 0) }
+        return d.named(own, "id")
+    }
+    V.none()
+}
+
+fn Conv.style_variable(mut c: Conv, d: Doc, style: V, kind: str, value: V) -> Option<str> {
+    let name = c.style_names.lookup(d.text_of(style)) ?? return .None
+    known_or_new(mut c.style_vars, d, "$kind.${token_name(name)}", value)
+}
+
+fn Conv.bound_variable(mut c: Conv, d: Doc, id: V, kind: str, value: V) -> Option<str> {
+    if id.tag != STR { return .None }
+    let left = d.text_of(id)
+    if c.var_names.lookup(left) is .Some(name) { return .Some(name) }
+    while left.starts_with("VariableID:") { left = left[11..left.len()].clone() }
+    let name = std.bytes.Bytes.new()
+    for b in std.bytes.of_str(left) {
+        if is_letter(b) || is_digit(b) { name.push_byte(b) } else if b & 0xC0 != 0x80 { name.push_byte('-') }
+    }
+    known_or_new(mut c.bound_vars, d, "$kind.var-${std.text.from_utf8_lossy(trim_dashes(name))}", value)
+}
+
+fn trim_dashes(s: [u8]) -> [u8] from { s } {
+    let (from, end) = (0u64, s.len())
+    while r#from < end && s[r#from] == '-' { r#from += 1 }
+    while end > r#from && s[end - 1] == '-' { end -= 1 }
+    s[r#from..end]
+}
+
+/// `name` when it is new or already has this value, none when it has another.
+fn known_or_new(mut vars: Map<str, V>, d: Doc, name: str, value: V) -> Option<str> {
+    if vars.lookup(name) is .Some(known) { return if d.equal(known, value) { .Some(name.clone()) } else { .None } }
+    vars.insert(name.clone(), value)
+    .Some(name.clone())
+}
+
+const TEXT_STYLE_KEYS: [u32; 8] = [K_FONT, K_SIZE, K_WEIGHT, K_ITALIC, K_LETTER_SPACING, K_LINE_HEIGHT, K_TRANSFORM, K_DECORATION]
+
+/// Moves the typography of a text to a named text style: it keeps what differs only.
+fn Conv.use_text_style(mut c: Conv, mut d: Doc, id: V, mut o: Fields) {
+    let name = c.style_names.lookup(d.text_of(id)) ?? return
+    let style = c.text_styles.lookup(name) ?? V.none()
+    if !style.is_some() {
+        let props = Fields.new()
+        for k in TEXT_STYLE_KEYS { props.put(k, o.get(k)) }
+        style = d.built(move props)
+        c.text_styles.insert(name.clone(), style)
+    }
+    for k in TEXT_STYLE_KEYS {
+        let (shared, own) = (d.get(style, k), o.get(k))
+        if shared.is_some() && own.is_some() && d.equal(shared, own) { o.put(k, V.none()) }
+        if shared.is_some() && !own.is_some() && k == K_WEIGHT { o.put(k, V.int(400)) }
+    }
+    d.put_text(mut o, "textStyle", name)
+}

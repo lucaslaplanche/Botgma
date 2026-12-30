@@ -1,0 +1,51 @@
+{"do": "create", "name": "Demo"}
+{"do": "versions", "project": "demo"}
+{"do": "save", "project": "demo", "maquette": {"id": "demo", "name": "Demo", "variables": [], "styles": {"text": {}}, "pages": [{"id": "p1", "name": "Components", "kind": "components", "children": []}, {"id": "p2", "name": "Design system", "kind": "design-system", "children": []}, {"id": "p4", "name": "Mobile", "kind": "mobile", "children": [{"id": "t1", "type": "text", "text": "First"}], "device": [390.0, 844.0]}, {"id": "p7", "name": "Inspiration", "kind": "inspiration", "children": []}], "next_id": 7}}
+{"do": "create_version", "project": "demo", "from": 0, "description": "Bolder  look\nwith **strong *colors and [a link](https://example.com/very/long path) `code of more"}
+{"do": "save", "project": "demo", "maquette": {"id": "demo", "name": "Demo", "variables": [], "styles": {"text": {}}, "pages": [{"id": "p1", "name": "Components", "kind": "components", "children": []}, {"id": "p2", "name": "Design system", "kind": "design-system", "children": []}, {"id": "p4", "name": "Mobile", "kind": "mobile", "children": [{"id": "t1", "type": "text", "text": "Second"}], "device": [390.0, 844.0]}, {"id": "p7", "name": "Inspiration", "kind": "inspiration", "children": []}], "next_id": 7}}
+{"do": "create_version", "project": "demo", "from": 0, "description": ""}
+{"do": "save", "project": "demo", "maquette": {"id": "demo", "name": "Demo", "variables": [], "styles": {"text": {}}, "pages": [{"id": "p1", "name": "Components", "kind": "components", "children": []}, {"id": "p2", "name": "Design system", "kind": "design-system", "children": []}, {"id": "p4", "name": "Mobile", "kind": "mobile", "children": [{"id": "t1", "type": "text", "text": "Third"}], "device": [390.0, 844.0]}, {"id": "p7", "name": "Inspiration", "kind": "inspiration", "children": []}], "next_id": 7}}
+{"do": "versions", "project": "demo"}
+{"do": "switch_version", "project": "demo", "version": 0}
+{"do": "load", "project": "demo"}
+{"do": "undo", "project": "demo"}
+{"do": "switch_version", "project": "demo", "version": 1}
+{"do": "load", "project": "demo"}
+{"do": "create_version", "project": "demo", "from": 9, "description": ""}
+{"do": "switch_version", "project": "demo", "version": 9}
+{"do": "versions", "project": "nothing"}
+{"do": "describe_version", "project": "demo", "version": 2, "description": "  Calmer "}
+{"do": "describe_version", "project": "demo", "version": 0, "description": "The one"}
+{"do": "add_note", "project": "demo", "text": "On 1"}
+{"do": "switch_version", "project": "demo", "version": 2}
+{"do": "add_note", "project": "demo", "text": "On 2"}
+{"do": "add_note", "project": "demo", "text": "Done on 2"}
+{"do": "resolve_notes", "project": "demo", "ids": ["a3"]}
+{"do": "switch_version", "project": "demo", "version": 0}
+{"do": "add_note", "project": "demo", "text": "On 0"}
+{"do": "set_default_version", "project": "demo", "version": 2}
+{"do": "versions", "project": "demo"}
+{"do": "notes", "project": "demo"}
+{"do": "done_notes", "project": "demo"}
+{"do": "load", "project": "demo"}
+{"do": "switch_version", "project": "demo", "version": 1}
+{"do": "set_default_version", "project": "demo", "version": 1}
+{"do": "versions", "project": "demo"}
+{"do": "notes", "project": "demo"}
+{"do": "set_default_version", "project": "demo", "version": 2}
+{"do": "versions", "project": "demo"}
+{"do": "set_default_version", "project": "demo", "version": 0}
+{"do": "delete_version", "project": "demo", "version": 0}
+{"do": "delete_version", "project": "demo", "version": 1}
+{"do": "load", "project": "demo"}
+{"do": "versions", "project": "demo"}
+{"do": "remove", "path": "ROOT/ws/demo/botgma/versions/index.json"}
+{"do": "versions", "project": "demo"}
+{"do": "delete_version", "project": "demo", "version": 2}
+{"do": "versions", "project": "demo"}
+{"do": "notes", "project": "demo"}
+{"do": "create_version", "project": "demo", "from": 0, "description": "x"}
+{"do": "remove", "path": "ROOT/ws/demo/botgma/versions/default.json"}
+{"do": "switch_version", "project": "demo", "version": 0}
+{"do": "delete_version", "project": "demo", "version": 1}
+{"do": "load", "project": "demo"}

@@ -1,0 +1,633 @@
+namespace engine
+
+// The tables of Apple's own fonts: `morx` changes glyphs, `kerx` places them, both by small state
+// machines; and the `kern` table of older fonts. As `rustybuzz` reads them.
+
+const NO_VALUE: u32 = 0xFFFFFFFF
+
+/// A table of states at the start of `s`: the class of a glyph and the state say what to do.
+@derive(Copy)
+struct Machine { classes: u64, lookup: u64, states: u64, entries: u64, glyphs: u32 }
+
+fn read_machine(s: [u8], glyphs: u32) -> Machine {
+    Machine { classes: be32(s, 0).to_u64(), lookup: be32(s, 4).to_u64(), states: be32(s, 8).to_u64(), entries: be32(s, 12).to_u64(), glyphs }
+}
+
+/// The class of the letter to come: 0 at the end of the text, 2 for a deleted glyph.
+fn Letters.class_in(r: Letters, s: [u8], m: Machine) -> u64 {
+    if r.at >= r.list.len() { return 0 }
+    let g = r.list[r.at].c
+    if g == DELETED { return 2 }
+    let class = lookup_value(s, m.lookup, g, m.glyphs)
+    if class == NO_VALUE { 1 } else { class.to_u64() }
+}
+
+/// What to do in a state for a class: where it is written in `s`, [[NO_BASE]] when nowhere.
+fn Machine.entry(m: Machine, s: [u8], state: u64, class: u64, size: u64) -> u64 {
+    let at = m.states + (state * m.classes + (if class >= m.classes { 1 } else { class })) * 2
+    if at + 2 > s.len() { return NO_BASE }
+    let entry = m.entries + be16(s, at).to_u64() * size
+    if entry + size > s.len() { NO_BASE } else { entry }
+}
+
+/// The value of a glyph in the lookup at `at`, [[NO_VALUE]] when it has none.
+fn lookup_value(s: [u8], at: u64, g: u32, glyphs: u32) -> u32 {
+    let format = be16(s, at)
+    if format == 0 { return if g < glyphs { be16(s, at + 2 + g.to_u64() * 2) } else { NO_VALUE } }
+    if format == 8 || format == 10 {
+        let head = if format == 8 { at + 2 } else { at + 4 }
+        let first = be16(s, head)
+        if g < first || g - first >= be16(s, head + 2) { return NO_VALUE }
+        let i = (g - first).to_u64()
+        let size = if format == 8 { 2 } else { be16(s, at + 2) }
+        return match size {
+            1 => be16(s, head + 3 + i) & 0xFF
+            2 => be16(s, head + 4 + i * 2)
+            4 => be16(s, head + 6 + i * 4)
+            _ => NO_VALUE
+        }
+    }
+    if format != 2 && format != 4 && format != 6 { return NO_VALUE }
+    let size: u64 = if format == 6 { 4 } else { 6 }
+    let low: u64 = 0
+    let high = lookup_rows(s, at, size)
+    while low < high {
+        let mid = (low + high) / 2
+        let row = at + 12 + mid * size
+        let last = be16(s, row)
+        let first = if format == 6 { last } else { be16(s, row + 2) }
+        if g < first {
+            high = mid
+        } else if g > last {
+            low = mid + 1
+        } else {
+            let value = be16(s, row + size - 2)
+            return if format == 4 { be16(s, at + value.to_u64() + (g - first).to_u64() * 2) } else { value }
+        }
+    }
+    NO_VALUE
+}
+
+/// How many rows a sorted lookup has, its last mark aside.
+fn lookup_rows(s: [u8], at: u64, size: u64) -> u64 {
+    let rows = be16(s, at + 4).to_u64()
+    if rows == 0 || be16(s, at + 2).to_u64() != size || at + 12 + rows * size > s.len() { return 0 }
+    let last = at + 12 + (rows - 1) * size
+    if be16(s, last) == 0xFFFF && (size == 4 || be16(s, last + 2) == 0xFFFF) { rows - 1 } else { rows }
+}
+
+/// Whether a lookup says something: `rustybuzz` stops at a subtable whose does not.
+fn is_lookup(s: [u8], at: u64) -> bool {
+    match be16(s, at) {
+        0 | 8 | 10 => at + 2 <= s.len()
+        2 | 4 => lookup_rows(s, at, 6) > 0
+        6 => lookup_rows(s, at, 4) > 0
+        _ => false
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// `morx`
+
+const REARRANGE: u32 = 0
+const CONTEXTUAL: u32 = 1
+const LIGATURES: u32 = 2
+const PLAIN_LOOKUP: u32 = 4
+const INSERTION: u32 = 5
+
+/// The features on in each chain; small capitals when asked for and the font names them.
+fn Typeface.morx_flags(t: Typeface, caps: bool) -> Vec<u32> {
+    let s = t.morx
+    let small = caps && (t.names_feature(37) || t.names_feature(3))
+    let out: Vec<u32> = []
+    let at: u64 = 8
+    for _ in 0..be32(s, 4).to_u64() {
+        if at + 16 > s.len() { break }
+        let flags = be32(s, at)
+        for i in 0..be32(s, at + 8).to_u64() {
+            let row = at + 16 + i * 12
+            if row + 12 > s.len() { break }
+            let kind = be16(s, row)
+            let setting = be16(s, row + 2)
+            // "Lower case: small capitals", or its old name.
+            if small && ((kind == 37 && setting == 1) || (kind == 3 && setting == 3)) { flags = (flags & be32(s, row + 8)) | be32(s, row + 4) }
+        }
+        out.push(flags)
+        at += std.num.max(be32(s, at + 4).to_u64(), 16)
+    }
+    out
+}
+
+/// Whether the font names settings of a feature.
+fn Typeface.names_feature(t: Typeface, kind: u32) -> bool {
+    for i in 0..be16(t.feat, 4).to_u64() {
+        if be16(t.feat, 12 + i * 12) == kind { return be16(t.feat, 14 + i * 12) > 0 }
+    }
+    false
+}
+
+fn Typeface.apply_morx(t: Typeface, p: GlyphPlan, mut r: Letters) {
+    let s = t.morx
+    let at: u64 = 8
+    for on in p.chains {
+        let end = std.num.min(at + be32(s, at + 4).to_u64(), s.len())
+        let next = at + 16 + be32(s, at + 8).to_u64() * 12
+        for _ in 0..be32(s, at + 12).to_u64() {
+            if next + 12 > end { break }
+            let len = be32(s, next).to_u64()
+            if len < 12 || next + len > end { break }
+            let how = s[next + 4]
+            let kind = be16(s, next + 6) & 0xFF
+            let table = s.view_range(next + 12, next + len)
+            if kind == 3 || kind > INSERTION || !is_lookup(table, if kind == PLAIN_LOOKUP { 0 } else { be32(table, 4).to_u64() }) { break }
+            let wanted = be32(s, next + 8) & on != 0 && (how & 0x20 != 0 || how & 0x80 == 0)
+            next += len
+            if !wanted { continue }
+            // In the order of the text, or as it is drawn.
+            let turned = if how & 0x10 != 0 { how & 0x40 != 0 } else { (how & 0x40 != 0) != r.backward }
+            if turned { r.list.reverse() }
+            if kind == PLAIN_LOOKUP { t.replace_all(mut r, table) } else { t.run_machine(mut r, table, kind) }
+            if turned { r.list.reverse() }
+        }
+        at = end
+    }
+}
+
+fn Typeface.replace_all(t: Typeface, mut r: Letters, s: [u8]) {
+    for i in 0..r.list.len() {
+        let g = lookup_value(s, 0, r.list[i].c, t.glyphs)
+        if g != NO_VALUE { t.change(mut r, i, g, i) }
+    }
+}
+
+/// Letter `i` becomes `g`; `noted` is the one that takes its class.
+fn Typeface.change(t: Typeface, mut r: Letters, i: u64, g: u32, noted: u64) {
+    r.list[i].c = g
+    if be16(t.gdef, 4) != 0 { r.list[noted].kind = t.kind(g) }
+}
+
+/// What a machine remembers: a range, a mark, and the parts of a ligature (their places in what
+/// is written, in turn).
+struct Memory { from: u64, to: u64, mark: u64, marked: bool, parts: [u64; 64], count: u64 }
+
+const NOT_FORWARD: u32 = 0x4000
+
+fn Typeface.run_machine(t: Typeface, mut r: Letters, s: [u8], kind: u32) {
+    let m = read_machine(s, t.glyphs)
+    let size: u64 = match kind { REARRANGE => 4, LIGATURES => 6, _ => 8 }
+    let memory = Memory { from: 0, to: 0, mark: 0, marked: false, parts: [0; 64], count: 0 }
+    let writes = kind == LIGATURES || kind == INSERTION
+    if r.list.len() == 0 { return }
+    r.at = 0
+    if writes { r.begin() }
+    let state: u64 = 0
+    loop {
+        let entry = m.entry(s, state, r.class_in(s, m), size)
+        if entry == NO_BASE { break }
+        let flags = be16(s, entry + 2)
+        match kind {
+            REARRANGE => r.rearrange(mut memory, flags)
+            CONTEXTUAL => t.change_in_context(mut r, mut memory, s, entry, flags)
+            LIGATURES => r.ligate(mut memory, s, be16(s, entry + 4), flags)
+            _ => r.insert(mut memory, s, entry, flags)
+        }
+        state = be16(s, entry).to_u64()
+        if r.at >= r.list.len() { break }
+        if flags & NOT_FORWARD == 0 || r.budget <= 0 { r.next() }
+        if flags & NOT_FORWARD != 0 { r.budget -= 1 }
+    }
+    if writes { r.end() }
+}
+
+/// How each verb moves the ends of a range: how many letters of its start go to its end (high
+/// digit) and of its end to its start (low digit); 3: two, turned around.
+const MOVES: [u32; 16] = [0x00, 0x10, 0x01, 0x11, 0x20, 0x30, 0x02, 0x03, 0x12, 0x13, 0x21, 0x31, 0x22, 0x32, 0x23, 0x33]
+
+fn Letters.rearrange(mut r: Letters, mut m: Memory, flags: u32) {
+    let count = r.list.len()
+    if flags & 0x8000 != 0 { m.from = r.at }
+    if flags & 0x2000 != 0 { m.to = std.num.min(r.at + 1, count) }
+    if flags & 15 == 0 || m.from >= m.to { return }
+    let ends = MOVES[(flags & 15).to_u64()]
+    let left = std.num.min((ends >> 4).to_u64(), 2)
+    let right = std.num.min((ends & 15).to_u64(), 2)
+    if m.to - m.from < left + right || m.to - m.from > LONGEST_MATCH { return }
+    r.merge(m.from, std.num.min(r.at + 1, count))
+    r.merge(m.from, m.to)
+    let out: Vec<Letter> = []
+    for i in m.to - right..m.to { out.push(r.list[i]) }
+    for i in m.from + left..m.to - right { out.push(r.list[i]) }
+    for i in m.from..m.from + left { out.push(r.list[i]) }
+    if ends & 15 == 3 { out.swap(0, 1) }
+    if ends >> 4 == 3 { out.swap(out.len() - 1, out.len() - 2) }
+    for i in 0..out.len() { r.list[m.from + i] = out[i] }
+}
+
+/// Changes the marked letter and the current one by the lookups the entry names.
+fn Typeface.change_in_context(t: Typeface, mut r: Letters, mut m: Memory, s: [u8], entry: u64, flags: u32) {
+    let count = r.list.len()
+    if r.at == count && !m.marked { return }
+    let lookups = be32(s, 16).to_u64()
+    let marked = be16(s, entry + 4).to_u64()
+    if marked != 0xFFFF && m.mark < count {
+        let at = lookups + be32(s, lookups + marked * 4).to_u64()
+        if !is_lookup(s, at) { return }
+        let g = lookup_value(s, at, r.list[m.mark].c, t.glyphs)
+        if g != NO_VALUE { t.change(mut r, m.mark, g, m.mark) }
+    }
+    let current = be16(s, entry + 6).to_u64()
+    if current != 0xFFFF {
+        let at = lookups + be32(s, lookups + current * 4).to_u64()
+        if !is_lookup(s, at) { return }
+        let i = std.num.min(r.at, count - 1)
+        let g = lookup_value(s, at, r.list[i].c, t.glyphs)
+        // The class goes to the marked letter: a slip of `rustybuzz` that places marks.
+        if g != NO_VALUE { t.change(mut r, i, g, std.num.min(m.mark, count - 1)) }
+    }
+    if flags & 0x8000 != 0 {
+        m.marked = true
+        m.mark = r.at
+    }
+}
+
+/// Notes a part of a ligature, or makes one of the parts noted, last one first.
+fn Letters.ligate(mut r: Letters, mut m: Memory, s: [u8], first: u32, flags: u32) {
+    if flags & 0x8000 != 0 {
+        if m.count > 0 && m.parts[(m.count - 1) % 64] == r.out.len() { m.count -= 1 }
+        m.parts[m.count % 64] = r.out.len()
+        m.count += 1
+    }
+    if flags & 0x2000 == 0 || m.count == 0 || r.at >= r.list.len() { return }
+    let end = r.out.len()
+    let actions = be32(s, 16).to_u64()
+    let components = be32(s, 20).to_u64()
+    let ligatures = be32(s, 24).to_u64()
+    let cursor = m.count
+    let action = first.to_u64()
+    let which: u64 = 0
+    loop {
+        if cursor == 0 {
+            m.count = 0
+            break
+        }
+        cursor -= 1
+        r.go(m.parts[cursor % 64])
+        if r.at >= r.list.len() || actions + action * 4 + 4 > s.len() { break }
+        let what = be32(s, actions + action * 4)
+        let by = (what & 0x3FFFFFFF).to_i64()
+        if by >= 0x20000000 { by -= 0x40000000 }
+        let component = r.list[r.at].c.to_i64() + by
+        if component < 0 || components + component.to_u64() * 2 + 2 > s.len() { break }
+        which += be16(s, components + component.to_u64() * 2).to_u64()
+        // The last action, or one that stores its ligature.
+        if what & 0xC0000000 != 0 {
+            if ligatures + which * 2 + 2 > s.len() { break }
+            r.replace(be16(s, ligatures + which * 2))
+            let after = m.parts[(m.count - 1) % 64] + 1
+            while m.count - 1 > cursor {
+                m.count -= 1
+                r.go(m.parts[m.count % 64])
+                if r.at >= r.list.len() { break }
+                r.list[r.at].flags |= IGNORABLE
+                r.replace(DELETED)
+            }
+            r.go(after)
+            r.merge_done(m.parts[cursor % 64], r.out.len())
+        }
+        action += 1
+        if what & 0x80000000 != 0 { break }
+    }
+    r.go(end)
+}
+
+/// Inserts glyphs next to the marked letter, then next to the current one.
+fn Letters.insert(mut r: Letters, mut m: Memory, s: [u8], entry: u64, flags: u32) {
+    let glyphs = be32(s, 16).to_u64()
+    let marked = be16(s, entry + 6).to_u64()
+    let current = be16(s, entry + 4).to_u64()
+    let done = r.out.len()
+    if marked != 0xFFFF {
+        let count = (flags & 0x1F).to_u64()
+        r.budget -= count.to_i64()
+        if r.budget <= 0 { return }
+        r.go(m.mark)
+        r.insert_glyphs(s, glyphs + marked * 2, count, flags & 0x400 != 0)
+        r.go(done + count)
+    }
+    if flags & 0x8000 != 0 { m.mark = done }
+    if current != 0xFFFF {
+        let count = ((flags & 0x3E0) >> 5).to_u64()
+        r.budget -= count.to_i64()
+        if r.budget < 0 { return }
+        let from = r.out.len()
+        r.insert_glyphs(s, glyphs + current * 2, count, flags & 0x800 != 0)
+        r.go(if flags & NOT_FORWARD != 0 { from } else { from + count })
+    }
+}
+
+fn Letters.insert_glyphs(mut r: Letters, s: [u8], at: u64, count: u64, before: bool) {
+    let after = r.at < r.list.len() && !before
+    if after { r.write(r.list[r.at]) }
+    for i in 0..count { if at + i * 2 + 2 <= s.len() { r.add(be16(s, at + i * 2)) } }
+    if after { r.at += 1 }
+}
+
+// ---------------------------------------------------------------------------------------------
+// `kerx` and `kern`
+
+/// A subtable of `kerx` or `kern`: its data follows a header of `head` bytes, which its offsets count.
+@derive(Copy)
+struct KernPart { from: u64, to: u64, head: u64, format: u32, line: bool, cross: bool, varies: bool, tuples: u64 }
+
+/// The parts of a `kerx` table.
+fn kerx_parts(s: [u8]) -> Vec<KernPart> {
+    let out: Vec<KernPart> = []
+    let at: u64 = 8
+    for _ in 0..be32(s, 4).to_u64() {
+        let len = be32(s, at).to_u64()
+        if len < 12 || at + len > s.len() { break }
+        let how = s[at + 4]
+        let format = be16(s, at + 6) & 0xFF
+        let part = KernPart {
+            from: at + 12, to: at + len, head: 12, format, line: how & 0x80 == 0, cross: how & 0x40 != 0, varies: how & 0x20 != 0
+            tuples: std.num.max(be32(s, at + 8).to_u64(), 1)
+        }
+        if format == 3 || format == 5 || format > 6 || ((format == 1 || format == 4) && !is_lookup(s[part.from..part.to], be32(s, part.from + 4).to_u64())) { break }
+        // Of format 4, only the points of `ankr` are known.
+        if format == 4 && be32(s, part.from + 16) >> 30 != 1 { break }
+        out.push(part)
+        at += len
+    }
+    out
+}
+
+/// The parts of a `kern` table, Apple's or Microsoft's.
+fn kern_parts(s: [u8]) -> Vec<KernPart> {
+    let out: Vec<KernPart> = []
+    let apple = be16(s, 0) != 0
+    let count = if apple { be32(s, 4) } else { be16(s, 2) }.to_u64()
+    let at: u64 = if apple { 8 } else { 4 }
+    for _ in 0..count {
+        let len = if apple { be32(s, at) } else { be16(s, at + 2) }.to_u64()
+        // A single table can be longer than its header can say.
+        if !apple && count == 1 && at < s.len() { len = s.len() - at }
+        if len < 8 || at + len > s.len() { break }
+        let how = if apple { s[at + 4] } else { s[at + 5] }
+        let format = if apple { s[at + 5] } else { s[at + 4] }.to_u32()
+        if format > 3 || (!apple && format != 0 && format != 2) { break }
+        out.push(if apple {
+            KernPart { from: at + 8, to: at + len, head: 8, format, line: how & 0x80 == 0, cross: how & 0x40 != 0, varies: how & 0x20 != 0, tuples: 1 }
+        } else {
+            KernPart { from: at + 6, to: at + len, head: 6, format, line: how & 1 != 0, cross: how & 4 != 0, varies: false, tuples: 1 }
+        })
+        at += len
+    }
+    out
+}
+
+/// Whether the `kern` table has a state machine, and moves glyphs up or down.
+fn Typeface.kern_traits(t: Typeface) -> (bool, bool) {
+    let parts = kern_parts(t.kern)
+    (parts.any({ p => p.format == 1 }), parts.any({ p => p.cross }))
+}
+
+fn Typeface.apply_kern(t: Typeface, p: GlyphPlan, mut r: Letters) {
+    r.look = Lookup { positions: true, mask: p.kerned, props: IGNORES_MARKS, ..NO_LOOK }
+    t.kern_with(p, mut r, t.kern, kern_parts(t.kern), false)
+}
+
+fn Typeface.apply_kerx(t: Typeface, p: GlyphPlan, mut r: Letters) {
+    r.look = Lookup { positions: true, mask: p.kerned, props: IGNORES_ALL, ..NO_LOOK }
+    t.kern_with(p, mut r, t.kerx, kerx_parts(t.kerx), true)
+}
+
+fn Typeface.kern_with(t: Typeface, p: GlyphPlan, mut r: Letters, s: [u8], parts: Vec<KernPart>, extended: bool) {
+    let crossed = false
+    for part in parts {
+        if part.varies || !part.line { continue }
+        if part.cross && !crossed {
+            crossed = true
+            // Every glyph follows the one drawn before.
+            for i in 0..r.places.len() { r.places[i] = GlyphPlace { chain: if r.backward { 1 } else { 0 - 1 }, tie: .Cursive, ..r.places[i] } }
+        }
+        if r.backward { r.reverse() }
+        let table = s[part.from..part.to]
+        if part.format == 1 || part.format == 4 {
+            if !extended { r.run_kern(table, part.cross) } else { t.run_kerx(mut r, table, part) }
+        } else {
+            // Without kerning, `rustybuzz` leaves the text turned around here. Kept as is.
+            if p.kerned == 0 { continue }
+            t.kern_pairs(mut r, table, part, extended)
+        }
+        if r.backward { r.reverse() }
+    }
+}
+
+fn Typeface.kern_pairs(t: Typeface, mut r: Letters, s: [u8], part: KernPart, extended: bool) {
+    let i: u64 = 0
+    while i < r.list.len() {
+        let j = if r.list[i].mask & r.look.mask == 0 { NO_BASE } else { t.step(r, i, false, false, r.look.props, ANY, 0) }
+        if j == NO_BASE {
+            i += 1
+            continue
+        }
+        let by = t.pair_value(s, part, extended, r.list[i].c, r.list[j].c)
+        if by != 0 && part.cross {
+            r.places[j].y = by
+            r.attached = true
+        } else if by != 0 {
+            // Half on each side.
+            let half = by >> 1
+            r.places[i].advance += half
+            r.places[j].advance += by - half
+            r.places[j].x += by - half
+        }
+        i = j
+    }
+}
+
+/// How much closer two glyphs are drawn.
+fn Typeface.pair_value(t: Typeface, s: [u8], part: KernPart, extended: bool, a: u32, b: u32) -> i64 {
+    if part.format == 0 { return pair_in_list(s, extended, (a << 16) | b) }
+    if part.format == 3 {
+        let glyphs = be16(s, 0)
+        if a >= glyphs || b >= glyphs || s.len() < 6 { return 0 }
+        let lefts = 6 + s[2].to_u64() * 2
+        let rights = lefts + glyphs.to_u64()
+        let rows = rights + glyphs.to_u64()
+        let left = byte_at(s, lefts + a.to_u64())
+        let right = byte_at(s, rights + b.to_u64())
+        if left > s[3].to_u64() || right > s[4].to_u64() { return 0 }
+        let k = byte_at(s, rows + left * s[4].to_u64() + right)
+        return if k < s[2].to_u64() { signed(be16(s, 6 + k * 2)) } else { 0 }
+    }
+    if part.format == 2 {
+        // Classes are written as offsets already.
+        let base = if extended { be32(s, 4) } else { be16(s, 2) }.to_u64()
+        let other = if extended { be32(s, 8) } else { be16(s, 4) }.to_u64()
+        let rows = if extended { be32(s, 12) } else { be16(s, 6) }.to_u64()
+        if base < part.head || other < part.head || rows < part.head { return 0 }
+        let left = class_offset(s, base - part.head, a)
+        let at = left + class_offset(s, other - part.head, b)
+        return if left < rows - part.head || at < part.head { 0 } else { signed(be16(s, at - part.head)) }
+    }
+    let left = be32(s, 8).to_u64()
+    let right = be32(s, 12).to_u64()
+    let rows = be32(s, 16).to_u64()
+    let values = be32(s, 20).to_u64()
+    if left < 12 || right < 12 || rows < 12 || values < 12 { return 0 }
+    let row = lookup_value(s, left - 12, a, t.glyphs)
+    let column = lookup_value(s, right - 12, b, t.glyphs)
+    let k = (if row == NO_VALUE { 0 } else { row }).to_u64() + (if column == NO_VALUE { 0 } else { column }).to_u64()
+    let at = if be32(s, 0) & 1 != 0 { be32(s, rows - 12 + k * 4) } else { be16(s, rows - 12 + k * 2) }
+    signed(be16(s, values - 12 + at.to_u64()))
+}
+
+@inline
+fn byte_at(s: [u8], at: u64) -> u64 { if at < s.len() { s[at].to_u64() } else { 0 } }
+
+fn pair_in_list(s: [u8], extended: bool, pair: u32) -> i64 {
+    let first: u64 = if extended { 16 } else { 8 }
+    let low: u64 = 0
+    let high = std.num.min(if extended { be32(s, 0) } else { be16(s, 0) }.to_u64(), s.len() / 6)
+    while low < high {
+        let mid = (low + high) / 2
+        let at = first + mid * 6
+        let other = be32(s, at)
+        if other == pair { return signed(be16(s, at + 4)) }
+        if pair < other { high = mid } else { low = mid + 1 }
+    }
+    0
+}
+
+fn class_offset(s: [u8], at: u64, g: u32) -> u64 {
+    let first = be16(s, at)
+    if g < first || g - first >= be16(s, at + 2) { 0 } else { be16(s, at + 4 + (g - first).to_u64() * 2).to_u64() }
+}
+
+/// The letters waiting for their kerning, the last one first.
+struct KernStack { at: [u64; 8], count: u64 }
+
+fn KernStack.push(mut w: KernStack, i: u64) {
+    if w.count < 8 {
+        w.at[w.count] = i
+        w.count += 1
+    } else {
+        w.count = 0
+    }
+}
+
+/// Moves a letter by a value of a machine; true when it is the last one.
+fn Letters.kern_one(mut r: Letters, i: u64, value: i64, cross: bool) -> bool {
+    if i >= r.list.len() { return false }
+    let by = value - (value & 1)
+    if cross {
+        if by == 0 - 0x8000 {
+            r.places[i] = GlyphPlace { chain: 0, tie: .None, y: 0, ..r.places[i] }
+        } else if r.places[i].tie != .None {
+            r.places[i].y += by
+            r.attached = true
+        }
+    } else if r.list[i].mask & r.look.mask != 0 {
+        r.places[i].advance += by
+        r.places[i].x += by
+    }
+    value & 1 != 0
+}
+
+/// Format 1 of `kerx`: letters wait for their kerning; format 4: marks go on a point of a letter.
+fn Typeface.run_kerx(t: Typeface, mut r: Letters, s: [u8], part: KernPart) {
+    let m = read_machine(s, t.glyphs)
+    let extra = be32(s, 16).to_u64()
+    let state: u64 = 0
+    let waiting = KernStack { at: [0; 8], count: 0 }
+    let mark = NO_BASE
+    r.at = 0
+    loop {
+        let entry = m.entry(s, state, r.class_in(s, m), 6)
+        if entry == NO_BASE || (r.at + 2 <= r.list.len() && m.entry(s, state, 0, 6) == NO_BASE) { break }
+        let flags = be16(s, entry + 2)
+        let action = be16(s, entry + 4)
+        if part.format == 4 {
+            if mark != NO_BASE && action != 0xFFFF && r.at < r.list.len() { t.tie_points(mut r, s, (extra & 0xFFFFFF) + action.to_u64() * 4, mark) }
+            if flags & 0x8000 != 0 { mark = r.at }
+        } else {
+            if flags & 0x2000 != 0 { waiting.count = 0 }
+            if flags & 0x8000 != 0 { waiting.push(r.at) }
+            let k = action.to_u64()
+            let last = action == 0xFFFF
+            while !last && waiting.count > 0 {
+                waiting.count -= 1
+                if extra + k * 2 + 2 > s.len() { break }
+                last = r.kern_one(waiting.at[waiting.count], signed(be16(s, extra + k * 2)), part.cross)
+                k += part.tuples
+                if k > 0xFFFF { break }
+            }
+        }
+        state = be16(s, entry).to_u64()
+        if r.at >= r.list.len() { break }
+        if flags & NOT_FORWARD == 0 || r.budget <= 0 { r.at += 1 }
+        r.budget -= 1
+    }
+}
+
+/// Puts the current letter where its point is on that of the marked one.
+fn Typeface.tie_points(t: Typeface, mut r: Letters, s: [u8], at: u64, mark: u64) {
+    if at + 4 > s.len() { return }
+    if t.ankr.len() > 0 && be16(t.ankr, 0) == 0 {
+        let on = t.anchor_of(r.list[mark].c, be16(s, at))
+        let own = t.anchor_of(r.list[r.at].c, be16(s, at + 2))
+        r.places[r.at].x = on.0 - own.0
+        r.places[r.at].y = on.1 - own.1
+    }
+    r.places[r.at].tie = .Mark
+    r.places[r.at].chain = mark.to_i64() - r.at.to_i64()
+    r.attached = true
+}
+
+/// A point of a glyph in the `ankr` table.
+fn Typeface.anchor_of(t: Typeface, g: u32, k: u32) -> (i64, i64) {
+    let offset = lookup_value(t.ankr, be32(t.ankr, 4).to_u64(), g, t.glyphs)
+    if offset == NO_VALUE { return (0, 0) }
+    let at = be32(t.ankr, 8).to_u64() + offset.to_u64()
+    if k >= be32(t.ankr, at) { return (0, 0) }
+    (signed(be16(t.ankr, at + 4 + k.to_u64() * 4)), signed(be16(t.ankr, at + 6 + k.to_u64() * 4)))
+}
+
+/// Format 1 of `kern`, whose states and values are offsets.
+fn Letters.run_kern(mut r: Letters, s: [u8], cross: bool) {
+    let classes = be16(s, 0).to_u64()
+    let table = be16(s, 2).to_u64()
+    let states = be16(s, 4).to_u64()
+    let entries = be16(s, 6).to_u64()
+    let state: u64 = 0
+    let waiting = KernStack { at: [0; 8], count: 0 }
+    if classes == 0 { return }
+    r.at = 0
+    loop {
+        let class: u64 = 0
+        if r.at < r.list.len() {
+            let g = r.list[r.at].c
+            let first = be16(s, table)
+            class = if g == DELETED { 2 } else if g < first || g - first >= be16(s, table + 2) { 1 } else { byte_at(s, table + 4 + (g - first).to_u64()) }
+        }
+        let at = states + state * classes + (if class >= classes { 1 } else { class })
+        if at >= s.len() { break }
+        let entry = entries + s[at].to_u64() * 4
+        if entry + 4 > s.len() { break }
+        let flags = be16(s, entry + 2)
+        if flags & 0x8000 != 0 { waiting.push(r.at) }
+        let value = (flags & 0x3FFF).to_u64()
+        let last = value == 0
+        while !last && waiting.count > 0 {
+            waiting.count -= 1
+            last = r.kern_one(waiting.at[waiting.count], signed(be16(s, value)), cross)
+            value += 2
+        }
+        state = std.num.max(be16(s, entry).to_u64(), states) - states
+        state /= classes
+        if r.at >= r.list.len() { break }
+        r.budget -= 1
+        if flags & NOT_FORWARD == 0 || r.budget <= 0 { r.at += 1 }
+    }
+}

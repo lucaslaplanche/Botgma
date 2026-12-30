@@ -1,0 +1,221 @@
+namespace engine
+
+// SVG path data as absolute moves, lines and curves: what the Rust engine reads with the
+// `svgtypes` crate (arcs become curves as in `kurbo`).
+
+@derive(Copy, Eq)
+enum SegKind { Move, Line, Curve, Quad, Close }
+
+/// A segment to (x, y); a curve has its control points in (x1, y1) and (x2, y2), a quadratic one
+/// in (x1, y1).
+@derive(Copy)
+struct PathSeg { kind: SegKind, x1: f64, y1: f64, x2: f64, y2: f64, x: f64, y: f64 }
+
+struct BadPath {}
+
+fn seg(kind: SegKind, x: f64, y: f64) -> PathSeg { PathSeg { kind, x1: 0.0, y1: 0.0, x2: 0.0, y2: 0.0, x, y } }
+
+@inline
+fn is_blank(c: u8) -> bool { c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+
+fn skip_blank(s: [u8], mut at: u64) { while at < s.len() && is_blank(s[at]) { at += 1 } }
+
+fn skip_digits(s: [u8], mut at: u64) { while at < s.len() && is_digit(s[at]) { at += 1 } }
+
+fn path_number(s: [u8], mut at: u64) -> f64 fails { BadPath } {
+    let n = svg_number_at(s, mut at) ?? fail BadPath {}
+    skip_blank(s, mut at)
+    if at < s.len() && s[at] == ',' { at += 1 }
+    n
+}
+
+/// A flag of an arc: one character, with or without separators.
+fn path_flag(s: [u8], mut at: u64) -> bool fails { BadPath } {
+    skip_blank(s, mut at)
+    if at >= s.len() || (s[at] != '0' && s[at] != '1') { fail BadPath {} }
+    let on = s[at] == '1'
+    at += 1
+    if at < s.len() && s[at] == ',' { at += 1 }
+    skip_blank(s, mut at)
+    on
+}
+
+/// The segments of path data, up to its first error.
+fn parse_path(s: [u8]) -> Vec<PathSeg> {
+    let out: Vec<PathSeg> = []
+    let at: u64 = 0
+    let last: u8 = 0
+    // Where the current figure starts, and the control point a smooth curve goes on from.
+    let start = seg(.Move, 0.0, 0.0)
+    let turn = seg(.Move, 0.0, 0.0)
+    loop {
+        skip_blank(s, mut at)
+        if at >= s.len() { return out }
+        let cmd = next_command(s, mut at, last) catch { BadPath => return out }
+        add_segment(s, mut at, cmd, mut out, mut start, mut turn) catch { BadPath => return out }
+        last = cmd
+    }
+}
+
+/// The command that starts at `at`: the one written, or the last one again before a number.
+fn next_command(s: [u8], mut at: u64, last: u8) -> u8 fails { BadPath } {
+    let c = s[at]
+    match c | 32 {
+        'm' | 'z' | 'l' | 'h' | 'v' | 'c' | 's' | 'q' | 't' | 'a' => {
+            if last == 0 && (c | 32) != 'm' { fail BadPath {} }
+            at += 1
+            return c
+        }
+        _ => ()
+    }
+    if last == 0 || (last | 32) == 'z' || !(is_digit(c) || c == '.' || c == '-' || c == '+') { fail BadPath {} }
+    // More points after a move are lines.
+    if last == 'M' { 'L' } else if last == 'm' { 'l' } else { last }
+}
+
+fn add_segment(s: [u8], mut at: u64, cmd: u8, mut out: Vec<PathSeg>, mut start: PathSeg, mut turn: PathSeg) fails { BadPath } {
+    let kind = cmd | 32
+    let n = out.len()
+    let closed = n > 0 && out[n - 1].kind == .Close
+    let before = if n == 0 { start } else if closed { start } else { out[n - 1] }
+    let (px, py) = (before.x, before.y)
+    let (ox, oy) = if cmd >= 'a' { (px, py) } else { (0.0f64, 0.0f64) }
+    let new = seg(.Line, px, py)
+    let arc: [f64; 3] = [0.0, 0.0, 0.0]
+    let (large, sweep) = (false, false)
+    match kind {
+        'm' | 'l' => {
+            if kind == 'm' { new.kind = .Move }
+            new.x = path_number(s, mut at)? + ox
+            new.y = path_number(s, mut at)? + oy
+        }
+        'h' => new.x = path_number(s, mut at)? + ox
+        'v' => new.y = path_number(s, mut at)? + oy
+        'c' | 's' => {
+            new.kind = .Curve
+            if kind == 'c' {
+                new.x1 = path_number(s, mut at)? + ox
+                new.y1 = path_number(s, mut at)? + oy
+            } else {
+                // Goes on from the curve before it.
+                let smooth = turn.kind == .Curve
+                new.x1 = if smooth { px * 2.0 - turn.x } else { px }
+                new.y1 = if smooth { py * 2.0 - turn.y } else { py }
+            }
+            new.x2 = path_number(s, mut at)? + ox
+            new.y2 = path_number(s, mut at)? + oy
+            new.x = path_number(s, mut at)? + ox
+            new.y = path_number(s, mut at)? + oy
+        }
+        'q' => {
+            new.kind = .Quad
+            new.x1 = path_number(s, mut at)? + ox
+            new.y1 = path_number(s, mut at)? + oy
+            new.x = path_number(s, mut at)? + ox
+            new.y = path_number(s, mut at)? + oy
+        }
+        't' => {
+            new.kind = .Quad
+            let smooth = turn.kind == .Quad
+            new.x1 = if smooth { px * 2.0 - turn.x } else { px }
+            new.y1 = if smooth { py * 2.0 - turn.y } else { py }
+            new.x = path_number(s, mut at)? + ox
+            new.y = path_number(s, mut at)? + oy
+        }
+        'a' => {
+            for i in 0..3 { arc[i] = path_number(s, mut at)? }
+            large = path_flag(s, mut at)?
+            sweep = path_flag(s, mut at)?
+            new.x = path_number(s, mut at)? + ox
+            new.y = path_number(s, mut at)? + oy
+        }
+        _ => new.kind = .Close
+    }
+    if new.kind == .Close {
+        if !closed { out.push(new) }
+        turn = seg(.Move, 0.0, 0.0)
+        return
+    }
+    if closed && new.kind != .Move { out.push(PathSeg { kind: .Move, ..start }) }
+    if new.kind == .Move { start = new }
+    turn = if new.kind == .Curve { seg(.Curve, new.x2, new.y2) } else if new.kind == .Quad { seg(.Quad, new.x1, new.y1) } else { seg(.Move, 0.0, 0.0) }
+    if kind == 'a' { add_arc(mut out, px, py, new, arc, large, sweep) } else { out.push(new) }
+}
+
+const PI: f64 = std.f64.PI
+
+/// A point of an ellipse of radii (rx, ry) turned by `turn`.
+fn on_ellipse(rx: f64, ry: f64, turn: f64, angle: f64) -> (f64, f64) {
+    let (s, c) = angle.sin_cos()
+    let (ts, tc) = turn.sin_cos()
+    let (u, v) = (rx * c, ry * s)
+    (u * tc - v * ts, u * ts + v * tc)
+}
+
+/// Adds the curves of an arc from (x0, y0) to `to`: `arc` is its radii and its turn in degrees.
+fn add_arc(mut out: Vec<PathSeg>, x0: f64, y0: f64, to: PathSeg, arc: [f64; 3], large: bool, sweep: bool) {
+    let rx = arc[0].abs()
+    let ry = arc[1].abs()
+    if rx <= 1e-5 || ry <= 1e-5 || (x0 == to.x && y0 == to.y) {
+        out.push(to)
+        return
+    }
+    let turn = arc[2] * (PI / 180.0)
+    let (s, c) = (turn % (2.0 * PI)).sin_cos()
+    let (hx, hy) = ((x0 - to.x) * 0.5, (y0 - to.y) * 0.5)
+    let (px, py) = (c * hx + s * hy, c * hy - s * hx)
+    // Radii too small to reach the end grow until they do.
+    let reach = px * px / (rx * rx) + py * py / (ry * ry)
+    if reach > 1.0 {
+        rx *= reach.sqrt()
+        ry *= reach.sqrt()
+    }
+    let sum = (rx * py) * (rx * py) + (ry * px) * (ry * px)
+    let k = (((rx * ry) * (rx * ry) - sum) / sum).abs().sqrt()
+    if large == sweep { k = 0.0 - k }
+    let tx = k * (rx * py) / ry
+    let ty = 0.0 - k * (ry * px) / rx
+    let cx = c * tx - s * ty + (x0 + to.x) * 0.5
+    let cy = s * tx + c * ty + (y0 + to.y) * 0.5
+    let first = std.f64.atan2((py - ty) / ry, (px - tx) / rx)
+    let whole = (std.f64.atan2((0.0 - py - ty) / ry, (0.0 - px - tx) / rx) - first) % (2.0 * PI)
+    if sweep && whole < 0.0 { whole += 2.0 * PI }
+    if !sweep && whole > 0.0 { whole -= 2.0 * PI }
+
+    let large_side = if rx > ry { rx } else { ry }
+    let parts = std.f64.pow(1.1163 * (large_side / 0.1), 1.0 / 6.0)
+    if parts < 3.999999 { parts = 3.999999 }
+    // Enough for a radius of 1e17: past it, an arc would take millions of curves.
+    let n = std.num.min((parts * whole.abs() * (1.0 / (2.0 * PI))).ceil(), 1000.0)
+    let step = whole / n
+    let arm = (4.0 / 3.0) * std.f64.tan((0.25 * step).abs())
+    if whole < 0.0 { arm = 0.0 - arm }
+    let angle = first
+    let p0 = on_ellipse(rx, ry, turn, angle)
+    for _ in 0..n.to_u64() {
+        let next = angle + step
+        let d0 = on_ellipse(rx, ry, turn, angle + PI / 2.0)
+        let p3 = on_ellipse(rx, ry, turn, next)
+        let d3 = on_ellipse(rx, ry, turn, next + PI / 2.0)
+        out.push(PathSeg {
+            kind: .Curve
+            x1: cx + p0.0 + arm * d0.0, y1: cy + p0.1 + arm * d0.1
+            x2: cx + p3.0 - arm * d3.0, y2: cy + p3.1 - arm * d3.1
+            x: cx + p3.0, y: cy + p3.1
+        })
+        angle = next
+        p0 = p3
+    }
+}
+
+/// Corners of the box around path data, control points included; zeros for an empty one.
+fn path_bounds(s: [u8]) -> (f32, f32, f32, f32) {
+    let b = NO_BOX
+    for p in parse_path(s) {
+        if p.kind == .Close { continue }
+        if p.kind == .Curve || p.kind == .Quad { reach(mut b, p.x1.to_f32(), p.y1.to_f32()) }
+        if p.kind == .Curve { reach(mut b, p.x2.to_f32(), p.y2.to_f32()) }
+        reach(mut b, p.x.to_f32(), p.y.to_f32())
+    }
+    if b[0] > b[2] { (0.0, 0.0, 0.0, 0.0) } else { (b[0], b[1], b[2], b[3]) }
+}

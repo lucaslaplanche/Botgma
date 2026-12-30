@@ -1,0 +1,74 @@
+namespace engine
+
+// Objects made field by field, and the fields read by name of a JSON that is not a maquette (a
+// Figma file).
+
+/// An object being made: a key once, in any order. Its value is made at the end only: one per
+/// change, as [[Doc.with]] makes them, would fill the memory on a whole Figma file.
+struct Fields { list: Vec<Entry> }
+
+fn Fields.new() -> Fields { Fields { list: [] } }
+
+/// The fields of an object, none for any other value.
+fn Doc.fields(d: Doc, o: V) -> Fields {
+    let f = Fields.new()
+    if o.tag == OBJ { f.list = d.entries.view_of()[o.a..o.a + o.len()].to_vec() }
+    f
+}
+
+fn Fields.get(f: Fields, key: u32) -> V {
+    for e in f.list { if e.key == key { return e.v } }
+    V.none()
+}
+
+/// Sets a field; none takes it out.
+fn Fields.put(mut f: Fields, key: u32, v: V) {
+    for i in 0..f.list.len() {
+        if f.list[i].key != key { continue }
+        if v.is_some() { f.list[i].v = v } else { let _ = f.list.swap_remove(i) catch { std.NotFound => return } }
+        return
+    }
+    if v.is_some() { f.list.push(Entry { key, v }) }
+}
+
+fn Fields.put_all(mut f: Fields, more: Fields) { for e in more.list { f.put(e.key, e.v) } }
+
+fn Fields.is_empty(f: Fields) -> bool { f.list.len() == 0 }
+
+/// Sets the field `name`.
+fn Doc.put(mut d: Doc, mut f: Fields, name: str, v: V) { f.put(d.key(name), v) }
+
+/// Sets the field `name` to a text.
+fn Doc.put_text(mut d: Doc, mut f: Fields, name: str, text: str) { f.put(d.key(name), d.new_str(text)) }
+
+/// The object made.
+fn Doc.built(mut d: Doc, move f: Fields) -> V {
+    f.list.sort_by { a, b => if d.key_before(a.key, b.key) { .Less } else if a.key == b.key { .Equal } else { .Greater } }
+    let at = d.entries.len()
+    d.entries.append_copy(f.list)
+    V { tag: OBJ, n: f.list.len().to_u32(), a: at }
+}
+
+/// A number, null when it is not finite, as serde_json holds it.
+fn V.finite(f: f64) -> V { if f.is_finite() { V.float(f) } else { V.null() } }
+
+fn V.or_zero(v: V) -> f64 { if v.is_num() { v.f64() } else { 0.0 } }
+
+/// The number of field `name`, `other` without one.
+fn Doc.number_in(d: Doc, o: V, name: str, other: f64) -> f64 {
+    let v = d.named(o, name)
+    if v.is_num() { v.f64() } else { other }
+}
+
+/// The text of field `name`, "" without one.
+fn Doc.text_in(d: Doc, o: V, name: str) -> str { d.text_of(d.named(o, name)) }
+
+/// The text of field `name`, `other` without one.
+fn Doc.text_or(d: Doc, o: V, name: str, other: str) -> str {
+    let v = d.named(o, name)
+    if v.tag == STR { d.text_of(v) } else { other.clone() }
+}
+
+fn Doc.says(d: Doc, o: V, name: str, text: str) -> bool { d.is(d.named(o, name), text) }
+
+fn Doc.flag(d: Doc, o: V, name: str) -> bool { d.named(o, name).is_true() }

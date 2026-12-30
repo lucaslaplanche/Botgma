@@ -1,0 +1,174 @@
+namespace engine
+
+// Updates. Each release publishes `botgma/latest.json` in the Homebrew tap: the new version, its
+// notes and, for each platform, the update archive (`Botgma_darwin-aarch64.app.tar.gz`) with its
+// minisign signature. The app checks the signature against the public key below before it replaces
+// its own bundle, then starts again. The Rust app's `updater.rs`.
+
+/// The manifest each release updates.
+const MANIFEST: str = "https://raw.githubusercontent.com/lucaslaplanche/homebrew-tap/main/botgma/latest.json"
+
+/// The public half of the update signing key (base64 of minisign's public key file).
+const PUBLIC_KEY: str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU4OUIxOTVBNjczQzIwM0EKUldRNklEeG5XaG1iV0FVdG5TVVBURXlmS1dmaWt4cTVaZzdlYUc2UDk3WVF2K1dodXZDeDc4eWcK"
+
+/// Update archives are a few tens of MB.
+const MAX_UPDATE: u64 = 512 << 20
+
+/// A newer version than this app's; `archive`: its address and signature, if the release has one
+/// for this platform.
+pub struct Update { pub version: str, pub notes: str, pub archive: Option<(str, str)> }
+
+/// This platform's key in the manifest.
+fn platform() -> str { if std.os.host_cpu() is .Aarch64 { "darwin-aarch64" } else { "darwin-x86_64" } }
+
+/// The newer version published than `current`, if any.
+pub fn newer_version(current: str) -> Option<Update> needs { std.sys.Process } fails { Fail } {
+    let manifest = downloaded(MANIFEST, 30, 1 << 20) catch { Fail { why } => fail Fail { why: "cannot reach the update server: $why" } }
+    newer_in(manifest, current, platform())?
+}
+
+/// The update `manifest` offers over version `current`, for `platform`.
+fn newer_in(manifest: [u8], current: str, platform: str) -> Option<Update> fails { Fail } {
+    let d = Doc.new()
+    let m = d.parse(manifest) catch { BadJson { at } => fail Fail { why: "bad update manifest: not JSON at byte $at" } }
+    if d.named(m, "version").tag != STR { fail Fail { why: "bad update manifest: no version" } }
+    let version = d.text_of(d.named(m, "version"))
+    if version.starts_with("v") { version = version[1..].clone() }
+    if !is_newer(version, current) { return .None }
+    let entry = d.named(d.named(m, "platforms"), platform)
+    let (url, sig) = (d.named(entry, "url"), d.named(entry, "signature"))
+    .Some(Update { version, notes: d.text_of(d.named(m, "notes")), archive: if url.tag == STR && sig.tag == STR { .Some((d.text_of(url), d.text_of(sig))) } else { .None } })
+}
+
+/// Whether `candidate` (X.Y.Z) comes after `current`. A version that does not read as numbers is
+/// never newer.
+fn is_newer(candidate: str, current: str) -> bool {
+    let (a, b) = (version_numbers(candidate) ?? return false, version_numbers(current) ?? return false)
+    for i in 0..std.num.min(a.len(), b.len()) { if a[i] != b[i] { return a[i] > b[i] } }
+    a.len() > b.len()
+}
+
+fn version_numbers(v: str) -> Option<Vec<u64>> {
+    let out: Vec<u64> = []
+    for part in std.text.split(v[0..std.num.min(find(v, '-'), find(v, '+'))].clone(), ".") { out.push(std.num.parse_u64(part) catch { std.Malformed | std.Overflow => return .None }) }
+    .Some(out)
+}
+
+/// Downloads an update, checks its signature and puts it in place of the bundle of the program
+/// `exe`: the bundle to start again.
+pub fn install_update(u: Update, exe: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let (url, signature) = u.archive ?? fail Fail { why: "this release has no update for this platform" }
+    let bundle = bundle_of(resolved(exe) ?? exe) ?? fail Fail { why: "updates are installed in Botgma.app only (this copy runs outside an app bundle)" }
+    let archive = downloaded(url, 600, MAX_UPDATE) catch { Fail { why } => fail Fail { why: "cannot download the update: $why" } }
+    need_signed(archive, signature, PUBLIC_KEY)?
+    replace_bundle(bundle, archive, u.version)?
+    bundle
+}
+
+// ---------------------------------------------------------------------------------------------
+// The signature
+
+/// Fails unless `signature` is that of `data` by `public_key` (both base64 of minisign's text files,
+/// as a release writes them). Prehashed signatures only, what the signing tools make since 0.10.
+fn need_signed(data: [u8], signature: str, public_key: str) fails { Fail } {
+    // "Ed", the key's id, the key.
+    let key = signed_line(public_key, 1, 42) ?? fail Fail { why: "bad update key" }
+    // "ED", the key's id, the signature; then the signature of that and of the trusted comment.
+    let sig = signed_line(signature, 1, 74) ?? fail Fail { why: "bad update signature" }
+    let whole = signed_line(signature, 3, 64) ?? fail Fail { why: "bad update signature" }
+    if !starts(key, "Ed") { fail Fail { why: "bad update key" } }
+    let comment = signed_text(signature, 2) ?? ""
+    let mark = "trusted comment: "
+    if !comment.starts_with(mark) { fail Fail { why: "bad update signature" } }
+    let own: [u8; 32] = [0u8; 32]
+    for i in 0..32 { own[i] = key[10 + i] }
+    let covered = sig[10..74].to_vec()
+    for b in std.bytes.of_str(comment)[mark.len()..comment.len()] { covered.push(b) }
+    let hash = std.crypto.blake2b_512(data)
+    let same_key = starts(sig, "ED") && sig[2..10] == key[2..10]
+    if !same_key || !is_signed(own, hash, sig[10..74]) || !is_signed(own, covered, whole) { fail Fail { why: "the update's signature does not match: not installed" } }
+}
+
+fn is_signed(key: [u8; 32], message: [u8], signature: [u8]) -> bool { std.crypto.ed25519_verify_bytes(key, message, signature) is .Valid }
+
+/// Line `at` of a minisign file given in base64.
+fn signed_text(file: str, at: u64) -> Option<str> {
+    let lines = std.text.lines(std.text.from_utf8_lossy(std.enc.base64_decode_vec(std.bytes.of_str(trimmed(file)), .Standard) catch { std.Malformed => return .None }))
+    if at < lines.len() { .Some(trimmed(lines[at])) } else { .None }
+}
+
+/// The `size` bytes that line holds, itself in base64.
+fn signed_line(file: str, at: u64, size: u64) -> Option<Vec<u8>> {
+    let out = std.enc.base64_decode_vec(std.bytes.of_str(signed_text(file, at) ?? return .None), .Standard) catch { std.Malformed => return .None }
+    if out.len() == size { .Some(out) } else { .None }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The bundle
+
+/// `X.app` when `exe` is `X.app/Contents/MacOS/<exe>` and the bundle has its Info.plist; never a
+/// folder that only happens to end with `.app` (a checkout's `target/release`).
+fn bundle_of(exe: str) -> Option<str> needs { std.sys.Fs } {
+    let macos = folder_of(exe)
+    if !macos.ends_with(".app/Contents/MacOS") { return .None }
+    let contents = folder_of(macos)
+    if is_file(std.path.join(contents, "Info.plist")) { .Some(folder_of(contents)) } else { .None }
+}
+
+/// The version in a bundle's Info.plist, "" for none.
+fn bundle_version(app: str) -> str needs { std.sys.Fs } {
+    let plist = text_at(std.path.join(app, "Contents/Info.plist")) ?? return ""
+    let key = "<key>CFBundleShortVersionString</key>"
+    let at = plist.find(key) catch { std.NotFound => return "" }
+    let rest = trimmed(plist[at + key.len()..].clone())
+    if rest.starts_with("<string>") { between(rest, "<string>", "</string>") } else { "" }
+}
+
+/// Unpacks an archive (a `.app.tar.gz`) next to `bundle`, then swaps the bundles. The old one is
+/// kept until the new one is in place, and put back if the swap fails. The archive's app must be
+/// `version`: an older signed archive offered as a newer version is not installed.
+fn replace_bundle(bundle: str, archive: [u8], version: str) needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let parent = folder_of(bundle)
+    let seed = std.sys.Fs.temp_seed(bundle)
+    let id = "${seed.0}-${seed.1}"
+    let work = std.path.join(parent, ".botgma-update-$id")
+    std.sys.Fs.create_dir_mode(work, 0o700) catch { std.sys.IoError { kind, .. } => {
+        // An app installed by an administrator for a standard account.
+        if kind == .Denied || kind == .NotPermitted { fail Fail { why: "Botgma cannot replace itself in $parent (no write access): update it with `brew upgrade --cask botgma`, or install the new version's .dmg" } }
+        fail Fail { why: "cannot write next to the app: ${io_text(kind)}" }
+    } }
+    defer remove_all(work)
+    let new = unpacked_app(work, archive)?
+    if bundle_version(new) != version { fail Fail { why: "the update archive is not version $version: not installed" } }
+    let old = std.path.join(parent, ".botgma-old-$id.app")
+    std.sys.Fs.rename(bundle, old) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot replace the app: ${io_text(kind)}" } }
+    std.sys.Fs.rename(new, bundle) catch { std.sys.IoError { kind, .. } => {
+        std.sys.Fs.rename(old, bundle) catch { std.sys.IoError => () }
+        fail Fail { why: "cannot replace the app: ${io_text(kind)}" }
+    } }
+    remove_all(old)
+}
+
+/// The app an archive holds, unpacked in the folder `work`.
+fn unpacked_app(work: str, archive: [u8]) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let file = std.path.join(work, "update.tar.gz")
+    write_new(file, archive, PRIVATE, false) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot write next to the app: ${io_text(kind)}" } }
+    // The system's `tar` keeps every entry inside the folder: neither `..` nor a whole path.
+    let c = std.sys.command("/usr/bin/tar")
+    c.args = ["-xzf", file.clone(), "-C", work.clone()]
+    let out = std.sys.run_bytes(c, 0) catch { std.sys.IoError { kind, .. } => fail Fail { why: "bad update archive: ${io_text(kind)}" } }
+    if out.status != .Code(0) { fail Fail { why: "bad update archive: ${trimmed(std.text.from_utf8_lossy(out.stderr))}" } }
+    for e in list_dir(work) {
+        let app = std.path.join(work, e.name)
+        if e.kind == .Dir && e.name.ends_with(".app") && is_dir(std.path.join(app, "Contents/MacOS")) { return app }
+    }
+    fail Fail { why: "the update archive has no app" }
+}
+
+/// Starts a bundle, beside the app that runs.
+pub fn start_again(bundle: str) needs { std.sys.Process } fails { Fail } {
+    let c = std.sys.command("/usr/bin/open")
+    c.args = ["-n", bundle.clone()]
+    let out = std.sys.run_bytes(c, 0) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    if out.status != .Code(0) { fail Fail { why: "cannot start $bundle: ${trimmed(std.text.from_utf8_lossy(out.stderr))}" } }
+}

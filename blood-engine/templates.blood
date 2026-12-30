@@ -1,0 +1,191 @@
+namespace engine
+
+// The texts Botgma puts in the documents of a maquette, and those of older ones, word for word.
+
+/// What a new maquette's `project.md` starts with.
+const TEMPLATE: str = """
+# Project
+
+What this project is, how it is made, and the choices made along the way. Your agent reads
+this file before it designs, codes, improves or fixes anything, and keeps it up to date:
+the decisions, the answered questions, the code it finds or changes. Edit it whenever you
+like; short answers are fine, and a section can stay empty until you know.
+
+## Goal
+
+The problem it solves, for whom, and how you will know it works.
+
+## Users and key flows
+
+Who uses it, where and when (on the go, at a desk), what they use today. The journeys that
+matter, most important first ("As a …, I want to … so that …"), with their screens: empty,
+error and confirmation states included.
+
+## Scope
+
+- Now:
+- Later:
+- Not planned:
+
+## Content and rules
+
+The things it handles (an order, a friend, an expense…), their fields and real example
+values; what the screens enforce or show: statuses, permissions, limits, calculations.
+
+## Platforms
+
+Devices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.
+
+## Look and feel
+
+Brand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration
+images; another look to compare is an alternative of the mockup.
+
+## Code
+
+How it is built and where: the folders and files that draw the screens and components (each
+layer's `source` names its file), framework, styling (the tokens exported from the mockup),
+data, hosting; how to run, test and release it.
+
+## Constraints
+
+What must not change and what must keep working: older data and files, public APIs, versions
+already installed; deadlines, budget, legal.
+
+## Decisions
+
+Newest first, one per choice: the date, what was decided and why, the options left aside, and
+where it was settled (a note, an alternative of the mockup, the chat).
+
+## Open questions
+
+One `- ` item per question for you; once answered, it moves to Decisions.
+
+"""
+
+/// The first line under the title of a `project.md` merged from older documents: the agent
+/// reorganizes it into the template's sections, then removes the line.
+const MERGED: str = "<!-- Botgma merged the older brief.md and plan.md below, word for word: reorganize them into the sections of a new project.md, keeping every decision, question and word of the user, then delete this line. -->"
+
+/// The templates of an older maquette's documents: left untouched, they hold nothing to merge.
+const OLDER_BRIEF: str = """
+# Brief
+
+What this app is for, in your own words. Your agent reads this file before it designs
+anything and checks every screen against it. Short answers are fine; leave a section
+empty when you do not know yet.
+
+## Problem and goal
+
+The problem it solves, for whom, and how you will know it works.
+
+## Users
+
+Who uses it, where and when (on the go, at a desk), what they use today.
+
+## Key flows
+
+The journeys that matter, most important first: "As a …, I want to … so that …".
+
+## Scope
+
+- First version:
+- Later:
+- Not planned:
+
+## Content and data
+
+The things the app handles (an order, a friend, an expense…), their fields, real example
+values, and what an empty list or an error looks like.
+
+## Rules
+
+What the screens must enforce or show: statuses, permissions, limits, calculations.
+
+## Platforms
+
+Devices (mobile, tablet, desktop), web or native, languages, offline use.
+
+## Constraints
+
+Brand, accessibility, the tech stack of the build, what must not change.
+
+## Look and feel
+
+References, mood, keywords, what to avoid.
+
+"""
+
+const OLDER_PLAN: str = """
+# Plan
+
+The agent's plan for this maquette: first the design, then the build. The agent keeps
+it up to date; edit it to change the priorities or to answer a question.
+
+Status: todo · doing · review (waiting for you) · done.
+
+## 1. Design
+
+### Direction
+
+Keywords, colors and fonts taken from the brief (the Moodboard shows them).
+
+### Components
+
+| Component | Variants and states | Design | Build |
+| --- | --- | --- | --- |
+
+### Screens
+
+One row per screen, in the order of the flows; the same name on every device.
+
+| Flow | Screen | Devices | Design | Build |
+| --- | --- | --- | --- | --- |
+
+### Review
+
+What you check in the app before the build (pin annotations on what to change).
+
+## 2. Build
+
+### Stack
+
+Framework, styling (the tokens exported from the maquette), data, hosting.
+
+### Steps
+
+Each step works on its own: tokens, then components, then the screens flow by flow,
+then data, tests and release. The Build columns above track the details.
+
+1. Tokens
+2. Components
+3. Screens
+4. Data
+5. Tests and release
+
+## Questions
+
+One item per open question for you; once answered, it moves to Decisions.
+
+## Decisions
+
+What was decided, when and why.
+
+"""
+
+/// The changes from each template to the one of the Botgma before it, newest first.
+fn older_templates() -> Vec<Vec<(str, str)>> {
+    [
+        [
+            ("The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.", "The Library shows the inspiration images;\nanother look to compare is an alternative of the mockup.")
+        ]
+        [
+            ("The Library shows the inspiration images;\nanother look to compare is an alternative of the mockup.", "The Library shows the graphic directions\nto choose from and the inspiration images.")
+            ("an alternative of the mockup, the chat)", "an alternative of the mockup, a direction ticked, the chat)")
+        ]
+        [
+            ("The Library shows the graphic directions\nto choose from and the inspiration images.", "The Moodboard shows the direction chosen.")
+            ("a direction ticked, the chat", "the Moodboard, the chat")
+        ]
+    ]
+}

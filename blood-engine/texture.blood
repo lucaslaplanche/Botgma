@@ -1,0 +1,148 @@
+namespace engine
+
+// Pictures as colors: `tiny-skia`'s nearest and bicubic sampling, in floats as it does.
+
+/// The number just under `v`.
+@inline
+fn just_under(v: f32) -> f32 { std.f32.from_bits(v.to_bits() - 1) }
+
+/// Where `v` is in a picture that repeats.
+@inline(always)
+fn wrapped(v: f32, side: f32, inv: f32) -> f32 { v - (v * inv).floor() * side }
+
+/// `v` as the place of a pixel; past the sides, the closest one.
+@inline(always)
+fn pixel_at(v: f32, most: f32) -> u64 { (if v > 0.0 { if v < most { v } else { most } } else { 0.0 }).to_u64() }
+
+/// The weights of the four pixels around, `t` after the second one.
+@inline(always)
+fn cubic_weights(t: f32) -> [f32; 4] {
+    let u = 1.0 - t
+    [far_weight(u), near_weight(u), near_weight(t), far_weight(t)]
+}
+
+const NEAR_3: f32 = -1.1666666
+const FAR_3: f32 = 0.3888889
+const THIRD: f32 = 0.33333334
+const EIGHTEENTH: f32 = 0.055555556
+
+@inline(always)
+fn near_weight(t: f32) -> f32 { t * (t * (NEAR_3 * t + 1.5) + 0.5) + EIGHTEENTH }
+
+@inline(always)
+fn far_weight(t: f32) -> f32 { (t * t) * (FAR_3 * t - THIRD) }
+
+/// The four pixels around a place, one way, and their weights.
+@derive(Copy)
+struct Nearby { at: [u64; 4], k: [f32; 4] }
+
+@inline(always)
+fn samples_around(v: f32, side: f32, inv: f32, repeated: bool) -> Nearby {
+    let most = just_under(side)
+    let (v0, half) = (v - 1.5, v + 0.5)
+    let v1 = v0 + 1.0
+    let v2 = v1 + 1.0
+    let v3 = v2 + 1.0
+    let k = cubic_weights(half - half.floor())
+    if !repeated { return Nearby { at: [pixel_at(v0, most), pixel_at(v1, most), pixel_at(v2, most), pixel_at(v3, most)], k } }
+    Nearby {
+        at: [
+            pixel_at(wrapped(v0, side, inv), most), pixel_at(wrapped(v1, side, inv), most),
+            pixel_at(wrapped(v2, side, inv), most), pixel_at(wrapped(v3, side, inv), most),
+        ]
+        k
+    }
+}
+
+/// The colors of `n` pixels of a picture from (x, y), four floats a pixel, in `row`.
+fn Dye.shade_sheet(dye: Dye, sheet: Pixels, x: u32, y: u32, n: u64, mut row: Vec<f32>) {
+    let (cy, m) = (y.to_f32() + 0.5, dye.m)
+    let (w, h) = (sheet.w.to_f32(), sheet.h.to_f32())
+    let (iw, ih) = (1.0 / w, 1.0 / h)
+    let repeated = dye.spread == Spread.Repeat
+    let (ex, ey) = (cy * m.c + m.e, cy * m.d + m.f)
+    let src: [u8] = sheet.rgba
+    for i in 0..n {
+        let cx = (x + i.to_u32()).to_f32() + 0.5
+        let (u, v) = (cx * m.a + ex, cx * m.b + ey)
+        if dye.sharp {
+            if repeated {
+                u = wrapped(u, w, iw)
+                v = wrapped(v, h, ih)
+            }
+            let at = pixel_at(v, just_under(h)) * sheet.w + pixel_at(u, just_under(w))
+            spread_pixel(std.bytes.load_u32_le(src, at * 4)).store_slice(mut row, i * 4)
+            continue
+        }
+        let (across, down) = (samples_around(u, w, iw, repeated), samples_around(v, h, ih, repeated))
+        let sum = all4(0.0)
+        for j in 0..4 {
+            let line = down.at[j] * sheet.w
+            for k in 0..4 {
+                sum = sum + all4(across.k[k] * down.k[j]) * spread_pixel(std.bytes.load_u32_le(src, (line + across.at[k]) * 4))
+            }
+        }
+        sum.max(all4(0.0)).min(all4(1.0)).store_slice(mut row, i * 4)
+    }
+}
+
+/// Room to draw a straight picture faster, to the same colors: every line takes its pixels from the
+/// same columns, and four lines of the picture serve several.
+struct Upright {
+    /// The first column drawn, and where each takes its colors.
+    x: u32
+    columns: Vec<Nearby>
+    /// Four lines of the picture, 16 floats a column, and which ones they are.
+    lines: Vec<f32>
+    held: [u64; 4]
+}
+
+fn Upright.new() -> Upright { Upright { x: 0, columns: [], lines: [], held: [0; 4] } }
+
+/// Gets ready to draw `n` columns from `x` on.
+fn Upright.start(mut r: Upright, dye: Dye, sheet: Pixels, x: u32, n: u64) {
+    r.x = x
+    r.columns.clear()
+    r.held = [std.u64.MAX; 4]
+    let (w, repeated) = (sheet.w.to_f32(), dye.spread == Spread.Repeat)
+    for i in 0..n { r.columns.push(samples_around(((x + i.to_u32()).to_f32() + 0.5) * dye.m.a + dye.m.e, w, 1.0 / w, repeated)) }
+    if r.lines.len() < n * 64 { r.lines = Vec.filled(n * 64, 0.0) }
+}
+
+/// Where the line `line` of the picture is in [[Upright.lines]]; read, in the place of one not `needed`.
+fn Upright.line(mut r: Upright, sheet: Pixels, line: u64, needed: [u64; 4]) -> u64 {
+    let (n, free): (u64, u64) = (r.columns.len() * 16, 0)
+    for i in 0..4 {
+        if r.held[i] == line { return i * n }
+        let l = r.held[i]
+        if l != needed[0] && l != needed[1] && l != needed[2] && l != needed[3] { free = i }
+    }
+    r.held[free] = line
+    let (src, from): ([u8], u64) = (sheet.rgba, line * sheet.w)
+    for i in 0..r.columns.len() {
+        let c = r.columns[i].at
+        for k in 0..4 { spread_pixel(std.bytes.load_u32_le(src, (from + c[k]) * 4)).store_slice(mut r.lines, free * n + i * 16 + k * 4) }
+    }
+    free * n
+}
+
+/// As [[Dye.shade_sheet]].
+fn Upright.shade(mut r: Upright, dye: Dye, sheet: Pixels, x: u32, y: u32, n: u64, mut row: Vec<f32>) {
+    let h = sheet.h.to_f32()
+    let down = samples_around((y.to_f32() + 0.5) * dye.m.d + dye.m.f, h, 1.0 / h, dye.spread == Spread.Repeat)
+    let at = [0u64; 4]
+    for j in 0..4 { at[j] = r.line(sheet, down.at[j], down.at) }
+    let first = (x - r.x).to_u64()
+    for i in 0..n {
+        let across = std.simd.f32x4.from_array(r.columns[first + i].k)
+        let sum = all4(0.0)
+        for j in 0..4 {
+            let (k, from) = (across * all4(down.k[j]), at[j] + (first + i) * 16)
+            sum = sum + all4(k.lane(0)) * std.simd.f32x4.load_slice(r.lines, from)
+            sum = sum + all4(k.lane(1)) * std.simd.f32x4.load_slice(r.lines, from + 4)
+            sum = sum + all4(k.lane(2)) * std.simd.f32x4.load_slice(r.lines, from + 8)
+            sum = sum + all4(k.lane(3)) * std.simd.f32x4.load_slice(r.lines, from + 12)
+        }
+        sum.max(all4(0.0)).min(all4(1.0)).store_slice(mut row, i * 4)
+    }
+}

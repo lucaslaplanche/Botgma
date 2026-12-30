@@ -1,0 +1,304 @@
+namespace engine
+
+// The filters of a painting, on pixels: what `resvg/src/filter` does for the Rust engine. Its
+// steps work on films as large as the filter's region; `effect_steps.blood`, `lights.blood`, `noise.blood`
+// and `blurs.blood` hold the longer ones.
+
+/// How the pixels of a film are kept. Most films are shadows on their way: one color, more or less seen.
+@derive(Copy, Eq)
+enum FilmKind {
+    /// RGBA, multiplied by their alpha.
+    Full
+    /// A byte a pixel: how much of `color` it has.
+    Shade
+    /// `color` everywhere.
+    Flat
+}
+
+/// A part of a filter's region, in pixels from its top left. It may go out of it.
+@derive(Copy, Eq)
+struct Zone { x: i64, y: i64, w: i64, h: i64 }
+
+/// The result of a step. `zone`: what `Tile` repeats.
+struct Film { kind: FilmKind, px: Vec<u8>, color: u32, linear: bool, zone: Zone }
+
+/// Alone in a pixel: opaque black.
+const OPAQUE_BLACK: u32 = 0xFF000000
+
+/// A filter at work. `m`: from the group to the region; `sx`, `sy`: how much it scales lengths.
+struct Filtering {
+    w: u64
+    h: u64
+    m: Matrix
+    sx: f32
+    sy: f32
+    whole: Zone
+    /// What the group drew there, and how many steps still read it.
+    graphic: Vec<u8>
+    graphic_uses: u64
+    films: Vec<Film>
+    uses: Vec<u64>
+}
+
+/// Applies a filter to what a group drew (`on`, as large as what it is laid on); `m`: from the
+/// group to the pixels.
+fn Painting.apply(p: Painting, effect: Effect, m: Matrix, mut on: Pixels) {
+    let zone = m.zone_of(effect.box)
+    let (x, y) = (std.num.clamp(zone.x, 0, on.w.to_i64()), std.num.clamp(zone.y, 0, on.h.to_i64()))
+    let w = (std.num.clamp(zone.x + zone.w, x, on.w.to_i64()) - x).to_u64()
+    let h = (std.num.clamp(zone.y + zone.h, y, on.h.to_i64()) - y).to_u64()
+    if w == 0 || h == 0 || effect.steps == 0 {
+        std.slice.fill(mut on.rgba, 0)
+        return
+    }
+    let (left, top) = (x.to_u64(), y.to_u64())
+    let all = w == on.w && h == on.h
+    let (sx, sy) = m.stretches()
+    let work = Filtering {
+        w, h
+        m: Matrix { e: m.e - x.to_f32(), f: m.f - y.to_f32(), ..m }
+        sx, sy
+        whole: Zone { x: zone.x - x, y: zone.y - y, w: zone.w, h: zone.h }
+        graphic: if all { std.mem.take(mut on.rgba) } else { on.part(left, top, w, h) }
+        graphic_uses: 0, films: [], uses: Vec.filled(effect.steps, 0)
+    }
+    let steps = p.steps.view_of()[effect.step..effect.step + effect.steps]
+    // From the last: what no step reads is not made.
+    work.uses[steps.len() - 1] += 1
+    for back in 1..steps.len() + 1 {
+        let i = steps.len() - back
+        if work.uses[i] > 0 { for s in p.sources_of(steps[i]) { work.count(s, i) } }
+    }
+    for i in 0..steps.len() {
+        if work.uses[i] == 0 {
+            work.films.push(work.film(FilmKind.Flat, [], 0, false))
+            continue
+        }
+        let film = p.run_step(steps[i], mut work)
+        let box = work.m.zone_of(steps[i].box)
+        if steps[i].kind == StepKind.Offset {
+            // As `resvg` does: never cut, and what `Tile` repeats is the zone of the step it moves.
+            if !(steps[i].a is .Step(_)) { film.zone = box }
+        } else if box != work.whole { film.keep_only(box, work.w, work.h) }
+        work.films.push(film)
+    }
+    let done = work.take(Source.Step(steps.len() - 1)).to_colors(false, w * h)
+    if all {
+        on.rgba = done
+        return
+    }
+    std.slice.fill(mut on.rgba, 0)
+    for row in 0..h {
+        let at = ((top + row) * on.w + left) * 4
+        on.rgba.copy_from_slice(at, done, row * w * 4, w * 4)
+    }
+}
+
+/// The pixels a box covers. A little is forgiven under a whole number: transforms are not exact.
+fn Matrix.zone_of(m: Matrix, box: [f32; 4]) -> Zone {
+    let (x0, y0, x1, y1) = (box[0], box[1], box[0] + box[2], box[1] + box[3])
+    let (xs, ys) = ([m.x(x0, y0), m.x(x1, y0), m.x(x0, y1), m.x(x1, y1)], [m.y(x0, y0), m.y(x1, y0), m.y(x0, y1), m.y(x1, y1)])
+    let (left, right) = (min(min(xs[0], xs[1]), min(xs[2], xs[3])), max(max(xs[0], xs[1]), max(xs[2], xs[3])))
+    let (top, bottom) = (min(min(ys[0], ys[1]), min(ys[2], ys[3])), max(max(ys[0], ys[1]), max(ys[2], ys[3])))
+    if !(right > left) || !(bottom > top) { return Zone { x: 0, y: 0, w: 0, h: 0 } }
+    Zone { x: near_floor(left), y: near_floor(top), w: near_size(right - left), h: near_size(bottom - top) }
+}
+
+/// Far from what an integer holds, so that sums stay safe.
+const FARTHEST: f32 = 1000000000.0
+
+fn near_floor(v: f32) -> i64 { max(min((v + 0.001).floor(), FARTHEST), 0.0 - FARTHEST).to_i64() }
+
+fn near_size(v: f32) -> i64 { max(min(v.ceil(), FARTHEST), 1.0).to_i64() }
+
+/// A copy of a part.
+fn Pixels.part(p: Pixels, x: u64, y: u64, w: u64, h: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(w * h * 4)
+    for row in y..y + h { out.push_bytes(p.rgba[(row * p.w + x) * 4..(row * p.w + x + w) * 4]) }
+    out
+}
+
+/// What a step reads.
+fn Painting.sources_of(p: Painting, s: EffectStep) -> Vec<Source> {
+    match s.kind {
+        .Flood | .Picture | .Turbulence => []
+        .Merge => p.sources[s.source..s.source + s.sources].to_vec()
+        .Composite | .Blend | .Displace => [s.a, s.b]
+        _ => [s.a]
+    }
+}
+
+/// Notes that the step `i` reads `s`.
+fn Filtering.count(mut f: Filtering, s: Source, i: u64) {
+    if s is .Step(n) && n < i { f.uses[n] += 1 } else { f.graphic_uses += 1 }
+}
+
+/// What a step reads: the film itself for its last reader, a copy before.
+fn Filtering.take(mut f: Filtering, s: Source) -> Film {
+    if s is .Step(n) && n < f.films.len() {
+        f.uses[n] -= 1
+        if f.uses[n] > 0 { return f.films[n].clone() }
+        let px = std.mem.take(mut f.films[n].px)
+        let old = f.films[n]
+        return Film { kind: old.kind, px, color: old.color, linear: old.linear, zone: old.zone }
+    }
+    f.graphic_uses -= 1
+    if s == Source.Alpha { return f.film(FilmKind.Shade, alphas(f.graphic), OPAQUE_BLACK, false) }
+    let px = if f.graphic_uses == 0 { std.mem.take(mut f.graphic) } else { f.graphic.clone() }
+    f.film(FilmKind.Full, px, 0, false)
+}
+
+fn Filtering.film(f: Filtering, kind: FilmKind, move px: Vec<u8>, color: u32, linear: bool) -> Film { Film { kind, px, color, linear, zone: f.whole } }
+
+/// The same for a film of colors, multiplied, in RGB or in linear RGB.
+fn Filtering.take_colors(mut f: Filtering, s: Source, linear: bool) -> Vec<u8> { f.take(s).to_colors(linear, f.w * f.h) }
+
+/// The alpha of every pixel.
+fn alphas(rgba: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(rgba.len() / 4, 0)
+    for i in 0..out.len() { out[i] = rgba[i * 4 + 3] }
+    out
+}
+
+/// Clears what is out of a zone.
+fn Film.keep_only(mut s: Film, zone: Zone, w: u64, h: u64) {
+    if s.kind == FilmKind.Flat {
+        s.kind = FilmKind.Shade
+        s.px = Vec.filled(w * h, 255)
+    }
+    s.zone = zone
+    let size = if s.kind == FilmKind.Full { 4 } else { 1 }
+    let (left, right) = (std.num.clamp(zone.x, 0, w.to_i64()).to_u64(), std.num.clamp(zone.x + zone.w, 0, w.to_i64()).to_u64())
+    let (top, bottom) = (zone.y, zone.y + zone.h)
+    for y in 0..h {
+        let row = s.px.slice_mut(y * w * size, (y + 1) * w * size)
+        let inside = y.to_i64() >= top && y.to_i64() < bottom
+        std.slice.fill(mut row[0..if inside { left * size } else { w * size }], 0)
+        if inside { std.slice.fill(mut row[right * size..w * size], 0) }
+    }
+}
+
+/// A pixel `a` out of 255 of the way to nothing.
+@inline(always)
+fn times_pixel(p: u32, a: u32) -> u32 {
+    times(p & 255, a) | (times((p >> 8) & 255, a) << 8) | (times((p >> 16) & 255, a) << 16) | (times(p >> 24, a) << 24)
+}
+
+/// The pixel of each value of a shade.
+fn shade_table(color: u32) -> [u32; 256] {
+    let out = [0u32; 256]
+    for a in 0..256 { out[a] = times_pixel(color, a.to_u32()) }
+    out
+}
+
+/// The film as colors, in RGB or in linear RGB.
+fn Film.to_colors(move s: Film, linear: bool, n: u64) -> Vec<u8> {
+    s.to_space(linear)
+    match s.kind {
+        .Full => {}
+        .Flat => {
+            let px: Vec<u8> = Vec.filled(n * 4, 0)
+            fill_row(mut px, 0, n, s.color)
+            return px
+        }
+        .Shade => return painted(s.px, shade_table(s.color))
+    }
+    std.mem.take(mut s.px)
+}
+
+fn painted(shade: [u8], table: [u32; 256]) -> Vec<u8> {
+    let px: Vec<u8> = Vec.filled(shade.len() * 4, 0)
+    for i in 0..shade.len() { std.bytes.store_u32_le_slice(mut px, i * 4, table[shade[i].to_u64()]) }
+    px
+}
+
+/// Turns the colors into linear RGB, or back.
+fn Film.to_space(mut s: Film, linear: bool) {
+    if s.linear == linear { return }
+    s.linear = linear
+    let table = if linear { TO_LINEAR } else { FROM_LINEAR }
+    s.map { p => through(p, table) }
+}
+
+/// Changes every pixel by the same rule.
+fn Film.map(mut s: Film, rule: |u32| -> u32) {
+    match s.kind {
+        .Flat => s.color = rule(s.color)
+        .Shade => {
+            let table = shade_table(s.color)
+            let colored = false
+            for i in 0..256 {
+                table[i] = rule(table[i])
+                if table[i] & 0xFFFFFF != 0 { colored = true }
+            }
+            if colored {
+                s.kind = FilmKind.Full
+                s.px = painted(s.px, table)
+            } else {
+                s.color = OPAQUE_BLACK
+                for i in 0..s.px.len() { s.px[i] = (table[s.px[i].to_u64()] >> 24).to_u8() }
+            }
+        }
+        .Full => {
+            // Pixels often look like the one before.
+            let (last, now) = (0u32, rule(0))
+            for i in 0..s.px.len() / 4 {
+                let p = std.bytes.load_u32_le(s.px, i * 4)
+                if p != last {
+                    last = p
+                    now = rule(p)
+                }
+                std.bytes.store_u32_le_slice(mut s.px, i * 4, now)
+            }
+        }
+    }
+}
+
+/// A pixel whose colors, not multiplied, go through a table.
+@inline
+fn through(p: u32, table: [u8; 256]) -> u32 {
+    let c = parted(p)
+    joined(table[c[0].to_u64()], table[c[1].to_u64()], table[c[2].to_u64()], c[3])
+}
+
+/// The channels of a pixel, not multiplied by its alpha: rounded as `resvg`.
+@inline
+fn parted(p: u32) -> [u8; 4] {
+    let a = (p >> 24).to_u8()
+    if a == 0 { return [0, 0, 0, 0] }
+    if a == 255 { return [(p & 255).to_u8(), ((p >> 8) & 255).to_u8(), ((p >> 16) & 255).to_u8(), 255] }
+    let k = a.to_f32() / 255.0
+    [((p & 255).to_f32() / k + 0.5).to_u8(), (((p >> 8) & 255).to_f32() / k + 0.5).to_u8(), (((p >> 16) & 255).to_f32() / k + 0.5).to_u8(), a]
+}
+
+/// The way back.
+@inline
+fn joined(r: u8, g: u8, b: u8, a: u8) -> u32 {
+    let k = a.to_f32() / 255.0
+    packed((r.to_f32() * k + 0.5).to_u8(), (g.to_f32() * k + 0.5).to_u8(), (b.to_f32() * k + 0.5).to_u8(), a)
+}
+
+@inline
+fn packed(r: u8, g: u8, b: u8, a: u8) -> u32 { r.to_u32() | (g.to_u32() << 8) | (b.to_u32() << 16) | (a.to_u32() << 24) }
+
+const TO_LINEAR: [u8; 256] = [
+    0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3,
+    4, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 12, 12, 12, 13,
+    13, 13, 14, 14, 15, 15, 16, 16, 17, 17, 17, 18, 18, 19, 19, 20, 20, 21, 22, 22, 23, 23, 24, 24, 25, 25, 26, 27, 27, 28, 29, 29,
+    30, 30, 31, 32, 32, 33, 34, 35, 35, 36, 37, 37, 38, 39, 40, 41, 41, 42, 43, 44, 45, 45, 46, 47, 48, 49, 50, 51, 51, 52, 53, 54,
+    55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 76, 77, 78, 79, 80, 81, 82, 84, 85, 86, 87, 88,
+    90, 91, 92, 93, 95, 96, 97, 99, 100, 101, 103, 104, 105, 107, 108, 109, 111, 112, 114, 115, 116, 118, 119, 121, 122, 124, 125, 127, 128, 130, 131, 133,
+    134, 136, 138, 139, 141, 142, 144, 146, 147, 149, 151, 152, 154, 156, 157, 159, 161, 163, 164, 166, 168, 170, 171, 173, 175, 177, 179, 181, 183, 184, 186, 188,
+    190, 192, 194, 196, 198, 200, 202, 204, 206, 208, 210, 212, 214, 216, 218, 220, 222, 224, 226, 229, 231, 233, 235, 237, 239, 242, 244, 246, 248, 250, 253, 255,
+]
+
+const FROM_LINEAR: [u8; 256] = [
+    0, 13, 22, 28, 34, 38, 42, 46, 50, 53, 56, 59, 61, 64, 66, 69, 71, 73, 75, 77, 79, 81, 83, 85, 86, 88, 90, 92, 93, 95, 96, 98,
+    99, 101, 102, 104, 105, 106, 108, 109, 110, 112, 113, 114, 115, 117, 118, 119, 120, 121, 122, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136,
+    137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 148, 149, 150, 151, 152, 153, 154, 155, 155, 156, 157, 158, 159, 159, 160, 161, 162, 163, 163, 164,
+    165, 166, 167, 167, 168, 169, 170, 170, 171, 172, 173, 173, 174, 175, 175, 176, 177, 178, 178, 179, 180, 180, 181, 182, 182, 183, 184, 185, 185, 186, 187, 187,
+    188, 189, 189, 190, 190, 191, 192, 192, 193, 194, 194, 195, 196, 196, 197, 197, 198, 199, 199, 200, 200, 201, 202, 202, 203, 203, 204, 205, 205, 206, 206, 207,
+    208, 208, 209, 209, 210, 210, 211, 212, 212, 213, 213, 214, 214, 215, 215, 216, 216, 217, 218, 218, 219, 219, 220, 220, 221, 221, 222, 222, 223, 223, 224, 224,
+    225, 226, 226, 227, 227, 228, 228, 229, 229, 230, 230, 231, 231, 232, 232, 233, 233, 234, 234, 235, 235, 236, 236, 237, 237, 238, 238, 238, 239, 239, 240, 240,
+    241, 241, 242, 242, 243, 243, 244, 244, 245, 245, 246, 246, 246, 247, 247, 248, 248, 249, 249, 250, 250, 251, 251, 251, 252, 252, 253, 253, 254, 254, 255, 255,
+]

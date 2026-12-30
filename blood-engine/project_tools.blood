@@ -1,0 +1,572 @@
+namespace engine
+
+// The tools on projects and their pages, and on what the app shows; the reference and the skills.
+// The Rust command's `mcp/tools.rs` and `skills.rs`.
+
+/// Where a new or opened maquette's work starts, for the agent.
+const START_HERE: str = "Start with project.md: ask the user what the project is for and how it will be made, and write it with them (`brief` action=files gives its template, action=write name=project.md; or read it if they did), then design the key screens; another look to compare is an alternative (`versions` action=create). Main components go on Components, screens in titled sections on Mobile / Tablet / Desktop; Inspiration, Design system and Icons are generated; the app's Library shows the Design system and the Components."
+
+fn Server.tool_workspace(mut s: Server, c: Call) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { Fail } {
+    if c.text("action") == "set" {
+        s.store.set_workspace(s.store.expanded(c.need("path")?))?
+        s.load_fonts()
+    }
+    let list: Vec<str> = []
+    for one in s.store.ids() { list.push("${one.0} in ${s.store.work_folder(one.0)}") }
+    let root = s.store.root
+    said("${list.len()} project(s), each in its own folder (its maquette in botgma/):\n${std.text.join(list, "\n")}\nnew projects go to: ${s.store.workspace} (projects action=create with `folder` to choose)\ninbox (drop .fig files to import): ${std.path.join(root, "inbox")}\nfonts: ${std.path.join(root, "fonts")}\nmachine state (history, Figma cache, token): $root")
+}
+
+/// An answer that names the project it opened, for code mode's scripts too.
+fn Call.said_of(mut c: Call, text: str, project: str) -> Answer {
+    let id = c.d.new_str(project)
+    let out = said(text)
+    out.data = c.d.object_of([("project", id)])
+    out
+}
+
+fn Server.tool_projects(mut s: Server, mut c: Call) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { Fail } {
+    let action = c.text("action")
+    let name = c.text("name")
+    match action {
+        "" | "list" => {
+            let active = s.store.state_text("project")
+            let out = ""
+            for one in s.store.ids() {
+                let i = s.store.load(one.0) catch { Fail => continue }
+                let pages: Vec<str> = []
+                for pg in s.store.open[i].p.pages { pages.push("${pg.id} \"${pg.name}\" (${pg.children.len()} nodes)") }
+                out.push("${one.0} \"${s.store.open[i].p.name}\"${if active == one.0 { " (active)" } else { "" }} in ${s.store.work_folder(one.0)}: ${commas(pages)}\n")
+            }
+            said("${if out == "" { "no projects yet" } else { out }}\nshown in the Botgma app")
+        }
+        "create" => {
+            if name == "" { name = c.text("project") }
+            if name == "" { fail Fail { why: "'name' is required" } }
+            let i = s.create_project(name, c.text("folder"))?
+            s.open_in_app(i)
+            let pages: Vec<str> = []
+            for pg in s.store.open[i].p.pages {
+                let size = if pg.device.is_some() { " (${shown(pg.size(s.store.open[i].d).0)}×${shown(pg.size(s.store.open[i].d).1)})" } else { "" }
+                pages.push("${pg.id} \"${pg.name}\"$size")
+            }
+            let id = s.store.open[i].id.clone()
+            c.said_of("created project $id in ${s.store.project_dir(id)} (now active) with the standard pages: ${commas(pages)}. $START_HERE", id)
+        }
+        "open" => {
+            // A project folder (an existing code project gets its botgma/ maquette), or a maquette.
+            let folder = c.text("folder")
+            if folder != "" { folder = s.store.expanded(folder) }
+            let i = if folder != "" { s.store.open_folder(folder)? } else { s.maquette(c)? }
+            s.open_in_app(i)
+            let id = s.store.open[i].id.clone()
+            c.said_of("active project: $id\n${s.worktree_note(id, folder)}${s.documents_text(id)}\n${s.store.open[i].references_text()}", id)
+        }
+        "duplicate" => {
+            let i = s.maquette(c)?
+            let id = s.store.open[i].id.clone()
+            if name == "" { name = "${s.store.open[i].p.name} copy" }
+            let copy = s.store.duplicate(id, name)?
+            s.open_in_app(copy)
+            let made = s.store.open[copy].id.clone()
+            c.said_of("duplicated $id as $made (${s.store.project_dir(made)})", made)
+        }
+        "rename" => {
+            name = c.need("name")?
+            let id = s.store.open[s.maquette(c)?].id.clone()
+            s.rename_project(id, name)?
+            said("renamed $id to \"$name\"")
+        }
+        "delete" => {
+            // Named, never the session's by default: it is moved to the trash.
+            if c.text("project") == "" { fail Fail { why: "'project' is required to delete" } }
+            let id = s.store.open[s.maquette(c)?].id.clone()
+            said("moved project $id to ${s.store.trash(id)?}")
+        }
+        _ => fail unknown_action(action)
+    }
+}
+
+/// A new maquette in `folder` (a new folder, or a project's: its code is left as it is), else in
+/// a new folder in the workspace.
+fn Server.create_project(mut s: Server, name: str, folder: str) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    if folder == "" { return s.store.create(name)? }
+    let i = s.store.open_folder(s.store.expanded(folder))?
+    if s.store.open[i].p.name != name { s.rename_project(s.store.open[i].id.clone(), name)? }
+    i
+}
+
+fn Server.rename_project(mut s: Server, id: str, name: str) needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let lock = s.store.lock(id)?
+    defer s.store.release(lock)
+    s.store.edit(id) { m => m.p.name = name.clone() }?
+}
+
+/// Said, so that the agent edits the main checkout's maquette rather than copy it into its
+/// worktree; "" when `folder` is no worktree, or a project of its own.
+fn Server.worktree_note(mut s: Server, id: str, folder: str) -> str needs { std.sys.Fs } {
+    if folder == "" { return "" }
+    let same = main_checkout_path(resolved(folder) ?? return "") ?? return ""
+    if exists(same) && is_inside(same, s.store.work_folder(id)) { "a worktree: its maquette is the main checkout's, $same\n" } else { "" }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pages
+
+fn Server.tool_pages(mut s: Server, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let before = s.store.open[i].p.clone()
+    let action = c.text("action")
+    let text = match action {
+        "" | "list" => return said(s.store.open[i].page_list())
+        "create" => {
+            let id = s.store.open[i].p.new_id("p")
+            let name = c.text("name")
+            if name == "" { name = "Page ${s.store.open[i].p.pages.len() + 1}" }
+            s.store.open[i].add_page(id, name, c.text("kind"), c.text("background"))
+            s.store.work_on(s.store.open[i].id.clone(), id)
+            "created page $id \"$name\" (now active)"
+        }
+        "rename" => {
+            let at = s.page_of_call(c, i)?
+            s.store.open[i].p.pages[at].name = c.need("name")?
+            "renamed page ${s.store.open[i].p.pages[at].id}"
+        }
+        "delete" => {
+            if s.store.open[i].p.pages.len() == 1 { fail Fail { why: "cannot delete the last page" } }
+            let at = s.store.open[i].p.page_index(s.store.open[i].d, c.need("page")?)?
+            let gone = s.store.open[i].p.pages[at].clone()
+            s.store.open[i].p.pages.retain { pg => pg.id != gone.id }
+            "deleted page ${gone.id} \"${gone.name}\""
+        }
+        "reorganize" => {
+            let changes = s.store.open[i].reorganize(mut s.studio, true)
+            if changes.len() == 0 { "the maquette is already in order" } else { std.text.join(changes, "; ") }
+        }
+        "ensure_standard" => {
+            let changes = s.store.open[i].p.ensure_standard_pages(mut s.store.open[i].d)
+            let moved = s.store.open[i].consolidate_components()
+            if moved > 0 {
+                let _ = s.store.open[i].classify_components()
+                let at = s.store.open[i].p.components_page(s.store.open[i].d) ?? fail Fail { why: "no Components page" }
+                let _ = s.store.open[i].arrange_components(mut s.studio, at)
+                changes.push("moved $moved component layers from the device pages to the Components page (in the section of the media that uses them, else Shared)")
+            }
+            if changes.len() == 0 { "the standard pages are in place" } else { std.text.join(changes, "; ") }
+        }
+        "set_device" => {
+            let at = s.page_of_call(c, i)?
+            let w = c.number("w") ?? fail Fail { why: "'w' is required" }
+            s.store.open[i].set_device(at, w, c.number("h"))
+        }
+        "set_modes" => {
+            let at = s.page_of_call(c, i)?
+            s.store.open[i].set_modes(at, c)
+        }
+        "set_background" => {
+            let at = s.page_of_call(c, i)?
+            let color = c.text("background")
+            s.store.open[i].p.pages[at].background = if color == "" { V.none() } else { s.store.open[i].d.new_str(color) }
+            "page ${s.store.open[i].p.pages[at].id} background set"
+        }
+        _ => fail unknown_action(action)
+    }
+    // A new device size (set_device) resizes the page's screens.
+    s.saved(i, before, text)?
+}
+
+fn Open.page_list(m: Open) -> str {
+    let lines: Vec<str> = []
+    for pg in m.p.pages {
+        let kind = if pg.kind.is_some() { " [${m.d.text_of(pg.kind)}]" } else { "" }
+        let holds = if pg.generated(m.d) { "generated from the maquette data" } else { "${pg.children.len()} top-level nodes" }
+        let size = if pg.device.is_some() { ", screens ${shown(pg.size(m.d).0)}×${shown(pg.size(m.d).1)}" } else { "" }
+        lines.push("${pg.id} \"${pg.name}\"$kind — $holds$size")
+    }
+    std.text.join(lines, "\n")
+}
+
+fn Open.add_page(mut m: Open, id: str, name: str, kind: str, background: str) {
+    let pg = Sheet { id: id.clone(), name: name.clone(), background: V.none(), modes: m.d.empty_object(), kind: V.none(), device: V.none(), children: m.d.empty_list() }
+    if background != "" { pg.background = m.d.new_str(background) }
+    if kind != "" {
+        pg.kind = m.d.new_str(kind)
+        for role in roles() { if role.kind == kind { pg.device = m.d.role_device(role) } }
+    }
+    m.p.pages.push(pg)
+}
+
+/// Sets the size of the screens of page `at` (without `h`, they keep their height); the screens
+/// already there take the width.
+fn Open.set_device(mut m: Open, at: u64, w: f64, h: Option<f64>) -> str {
+    let w = w.to_f32().to_f64()
+    let tall: f64 = 900.0
+    if m.p.pages[at].device.is_some() { tall = m.p.pages[at].size(m.d).1 }
+    if h is .Some(n) { tall = n.to_f32().to_f64() }
+    m.p.pages[at].device = m.d.device_of(w, tall)
+    m.p.pages[at].children = m.d.widened(m.p.pages[at].children, w, true)
+    "page ${m.p.pages[at].name} screens are now ${plain32(w)}×${plain32(tall)}"
+}
+
+/// `list` with its screens `w` wide, those in its sections too.
+fn Doc.widened(mut d: Doc, list: V, w: f64, sections: bool) -> V {
+    let out: Vec<V> = []
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        if sections && d.is_section(v) {
+            let kids = d.get(v, K_CHILDREN)
+            if kids.tag == ARR { v = d.with(v, K_CHILDREN, d.widened(kids, w, false)) }
+        } else if is_screen_candidate(d, v) { v = d.with(v, K_W, V.float(w)) }
+        out.push(v)
+    }
+    d.list_of(out)
+}
+
+/// A 32-bit number as Rust writes it.
+fn plain32(v: f64) -> str {
+    let out = std.bytes.Bytes.new()
+    push_plain(mut out, v.to_f32())
+    std.text.from_utf8_lossy(out)
+}
+
+fn Open.set_modes(mut m: Open, at: u64, c: Call) -> str {
+    let given = c.arg("modes")
+    let fields: Vec<(str, V)> = []
+    let shown: Vec<str> = []
+    if given.tag == OBJ { for i in given.a..given.a + given.len() {
+        let e = c.d.entries[i]
+        if e.v.tag != STR { continue }
+        let key = c.d.key_text(e.key).to_owned()
+        shown.push("${debug_text(key)}: ${debug_text(c.d.text_of(e.v))}")
+        fields.push((key, m.d.new_str(c.d.text_of(e.v))))
+    } }
+    m.p.pages[at].modes = m.d.object_of(fields)
+    "page ${m.p.pages[at].id} modes: {${commas(shown)}}"
+}
+
+// ---------------------------------------------------------------------------------------------
+// History, and what the app shows
+
+fn Server.tool_history(mut s: Server, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let id = s.store.open[s.maquette(c)?].id.clone()
+    // No default: a call without `action` (code mode does not check the schema) must not take
+    // back the user's work.
+    let undo = match c.text("action") {
+        "undo" => true
+        "redo" => false
+        "" => fail Fail { why: "action required: undo or redo" }
+        _ => fail Fail { why: "unknown action '${c.text("action")}': undo or redo" }
+    }
+    let done: u64 = 0
+    while done < std.num.max(c.arg("steps").count_of() ?? 1, 1) && s.store.step(id, undo)? { done += 1 }
+    said("${if undo { "undid" } else { "redid" }} $done step(s)")
+}
+
+/// A view the app no longer has, which older agents and skills still show: `all` (the overview of
+/// every screen) is the first device page with screens; `brief` (the documents' view) and
+/// `moodboard` (the whole brief) are the Inspiration page.
+fn Project.removed_view(p: Project, d: Doc, name: str) -> Option<u64> {
+    match lower_text(name) {
+        "all" => .Some(p.pages.find_index({ pg => pg.device.is_some() && pg.children.len() > 0 }) ?? p.pages.find_index({ pg => pg.device.is_some() }) ?? 0)
+        "brief" | "moodboard" => .Some(p.pages.find_index({ pg => pg.is_kind(d, "inspiration") }) ?? 0)
+        _ => .None
+    }
+}
+
+fn Server.tool_show(mut s: Server, c: Call) -> Answer needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let (id, page) = (c.text("id"), c.text("page"))
+    let at: u64 = 0
+    if id != "" { at = s.store.open[i].p.page_of_layer(s.store.open[i].d, id)? } else {
+        let removed: Option<u64> = .None
+        if page != "" && (try s.store.open[i].p.page_index(s.store.open[i].d, page)) is .Err(_) { removed = s.store.open[i].p.removed_view(s.store.open[i].d, page) }
+        at = removed ?? s.page_of_call(c, i)?
+    }
+    let d = Doc.new()
+    let bounds = V.null()
+    if id != "" { if s.store.open[i].bounds(mut s.studio, id) is .Some(b) { bounds = d.list_of([V.float(b.x.to_f64()), V.float(b.y.to_f64()), V.float(b.w.to_f64()), V.float(b.h.to_f64())]) } }
+    let project = s.store.open[i].id.clone()
+    let page_id = s.store.open[i].p.pages[at].id.clone()
+    // A suggestion: the app's view stays where the user put it.
+    s.store.work_on(project, page_id)
+    let fields: Vec<(str, V)> = [("project", d.new_str(project)), ("page", d.new_str(page_id)), ("id", d.text_or_null(id)), ("bounds", bounds), ("mode", d.text_or_null(c.text("mode"))), ("t", V.number(now_ms()))]
+    let show = d.object_of(fields)
+    s.store.set_state(d, [("show", show)])
+    said("suggested $project / ${s.store.open[i].p.pages[at].name}${if id == "" { "" } else { " / $id" }} in the user's Botgma app")
+}
+
+fn Doc.text_or_null(mut d: Doc, s: str) -> V { if s == "" { V.null() } else { d.new_str(s) } }
+
+fn Server.tool_selection(mut s: Server) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let state = object_file(s.store.state_path())
+    let sel = state.d.named(state.v, "selection")
+    if !state.d.get(sel, K_ID).is_some() { return said("nothing is selected in the Botgma app") }
+    let project = state.d.text_of(state.d.named(sel, "project"))
+    let id = state.d.word(sel, K_ID)
+    let name = if state.d.get(sel, K_NAME).tag == STR { state.d.word(sel, K_NAME) } else { id.clone() }
+    let i = s.store.load(project)?
+    let at = s.store.open[i].p.page_of(s.store.open[i].d, root_id(id))
+    let page = state.d.text_of(state.d.named(sel, "page"))
+    if at is .None && page != "" { if (try s.store.open[i].p.page_index(s.store.open[i].d, page)) is .Ok(n) { at = .Some(n) } }
+    let n = at ?? s.store.open[i].p.page_index(s.store.open[i].d, "")?
+    let tree = s.studio.outline(mut s.store.open[i], n, id, 6, true) catch { Fail => "" }
+    said("selected in the app: $name ($id) · project $project · page ${s.store.open[i].p.pages[n].name}\n$tree")
+}
+
+// ---------------------------------------------------------------------------------------------
+// The reference
+
+/// A text of the resources folder.
+/// Imports a Figma file into a new maquette.
+fn Server.tool_import_figma(mut s: Server, c: Call) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let (url, file) = (c.text("url"), c.text("file"))
+    if url == "" && file == "" { fail Fail { why: "give a .fig `file` (Figma > File > Save local copy) or a Figma `url`" } }
+    let opts = FigmaOptions {
+        name: c.given("name"), refresh: c.is_true("refresh"), detach: c.is_true("detach"), pages: c.strings("pages") ?? []
+        from_file: if file == "" { .None } else { .Some(s.store.expanded(file)) }
+    }
+    let r = s.store.import_figma(mut s.studio, if url == "" { "local" } else { url }, opts)?
+    said("${r.text()}\nopen in the Botgma app; use get_tree / render to inspect it")
+}
+
+fn Server.resource(s: Server, name: str) -> str needs { std.sys.Fs } fails { Fail } { resource_text(s.resources, name)? }
+
+fn resource_text(folder: str, name: str) -> str needs { std.sys.Fs } fails { Fail } {
+    text_at(std.path.join(folder, name)) ?? fail Fail { why: "$name is missing from $folder: install Botgma again" }
+}
+
+/// The topic of a section of the reference: its first word.
+fn topic_of(section: str) -> str { section[0..find(section, ' ')].clone() }
+
+fn Server.tool_reference(s: Server, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let whole = s.resource("reference.md")?
+    let sections = std.text.split(whole, "\n## ")
+    let _ = sections.remove(0) catch { std.NotFound => "" }
+    let given: Vec<str> = []
+    let topic = c.arg("topic")
+    if topic.tag == STR { given = std.text.split(c.d.text_of(topic).replace(",", " "), " ") } else { given = c.strings("topic") ?? [] }
+    // An empty topic would match every section.
+    let topics: Vec<str> = []
+    for t in given { if trimmed(t) != "" { topics.push(trimmed(t)) } }
+    if topics.len() == 0 {
+        let heads: Vec<str> = []
+        for one in sections { heads.push(one[0..find(one, '\n')].clone()) }
+        return said("reference topics (pass `topic`, several at once, or \"all\"):\n${std.text.join(heads, "\n")}")
+    }
+    for t in topics { if eq_fold(t, "all") { return said(whole) } }
+    let names: Vec<str> = []
+    for one in sections { names.push(topic_of(one)) }
+    let (out, seen): (Vec<str>, Vec<str>) = ([], [])
+    for t in topics {
+        let at = names.find_index({ n => eq_fold(n, t) }) ?? closest_section(sections, t)
+        if at == sections.len() { fail Fail { why: "unknown topic '$t' (topics: ${commas(names)}, all)" } }
+        if !eq_fold(names[at], t) { out.push("(no topic '$t': the closest is ${names[at]}; topics: ${commas(names)}, all)") }
+        if seen.contains(names[at]) { continue }
+        seen.push(names[at].clone())
+        out.push("## ${std.text.trim_end(sections[at])}")
+    }
+    said(std.text.join(out, "\n\n"))
+}
+
+/// The section that says another word (icons, size…) most, rather than an error that costs the
+/// agent a call; the number of sections when none does. A word of 3 letters or more: a shorter
+/// one is in every section.
+fn closest_section(sections: Vec<str>, t: str) -> u64 {
+    let word = lowercase(t)
+    let (best, most) = (sections.len(), 1u64)
+    if char_count(word) < 3 { return best }
+    for i in 0..sections.len() {
+        let n = std.text.count(lowercase(sections[i]), word)
+        // Of two that say it as much, the last.
+        if n >= most {
+            best = i
+            most = n
+        }
+    }
+    best
+}
+
+// ---------------------------------------------------------------------------------------------
+// Skills
+
+/// A workflow for an agent (`skills/<name>/SKILL.md`): its MCP prompt name, the tasks it is for.
+struct Skill { name: str, prompt: str, when: str }
+
+fn skills() -> Vec<Skill> {
+    [
+        Skill { name: "botgma", prompt: "design", when: "design or change screens, tidy a maquette" }
+        Skill { name: "botgma-annotations", prompt: "annotations", when: "fix the user's annotations" }
+        Skill { name: "botgma-design-system", prompt: "design-system", when: "variables, components, spacing and radius rules, dark mode, polish the look, tokens" }
+        Skill { name: "botgma-directions", prompt: "directions", when: "graphic directions, a style or a look" }
+        Skill { name: "botgma-figma", prompt: "figma", when: "import a Figma link or .fig file into Botgma" }
+        Skill { name: "botgma-from-code", prompt: "from-code", when: "mockups of an existing app from its code" }
+        Skill { name: "botgma-handoff", prompt: "handoff", when: "code a screen or component, Tailwind" }
+    ]
+}
+
+/// A skill by its name or its prompt name, case ignored.
+fn skill_named(name: str) -> Option<Skill> {
+    let wanted = trimmed(name)
+    for k in skills() { if eq_fold(k.name, wanted) || eq_fold(k.prompt, wanted) { return .Some(k.clone()) } }
+    .None
+}
+
+/// The front matter and the text of a skill.
+fn Server.skill_parts(s: Server, k: Skill) -> (str, str) needs { std.sys.Fs } fails { Fail } {
+    let text = s.resource("skills/${k.name}/SKILL.md")?
+    if text.starts_with("---\n") { if (try std.text.find_from(text, "\n---\n", 3)) is .Ok(at) {
+        return (if at > 4 { text[4..at].clone() } else { "" }, trimmed(text[at + 5..text.len()].clone()))
+    } }
+    ("", trimmed(text))
+}
+
+/// The `description:` line of a skill's front matter.
+fn Server.skill_description(s: Server, k: Skill) -> str needs { std.sys.Fs } fails { Fail } {
+    for l in std.text.lines(s.skill_parts(k)?.0) { if l.starts_with("description:") { return trimmed(l[12..l.len()].clone()) } }
+    ""
+}
+
+/// The task → skill list of the server's instructions; `read` says how to read one there.
+fn skill_index(read: str) -> str {
+    let lines: Vec<str> = []
+    for k in skills() { lines.push("- ${k.when}: `${k.name}`") }
+    "Skills: before one of these tasks, read its workflow once with $read:\n${std.text.join(lines, "\n")}"
+}
+
+fn Server.tool_skills(s: Server, c: Call) -> Answer needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let action = c.text("action")
+    said(match action {
+        "" | "list" => {
+            let lines: Vec<str> = []
+            for k in skills() { lines.push("- ${k.name}: ${s.skill_description(k)?}") }
+            "Botgma skills (read one before its task: action=read name=…):\n${std.text.join(lines, "\n")}"
+        }
+        "read" => {
+            let name = c.text("name")
+            if name == "" { fail Fail { why: "'name' is required (action=list gives the skills)" } }
+            let names: Vec<str> = []
+            for k in skills() { names.push(k.name.clone()) }
+            s.skill_parts(skill_named(name) ?? fail Fail { why: "no skill '$name' (skills: ${commas(names)})" })?.1
+        }
+        "install" => {
+            let given = c.text("path")
+            let lines = s.install_skills(if given == "" { std.path.join(s.store.home, ".claude/skills") } else { s.store.expanded(given) })?
+            // With the skills, the hook that keeps the maquette in step with new code (not for a
+            // custom skills folder: another tool than Claude Code).
+            if given == "" { lines.push(install_hook(s.store.home, false) catch { Fail { why } => "Claude Code hook: not added, $why" }) }
+            "${std.text.join(lines, "\n")}\nThey take effect in the next Claude Code session."
+        }
+        "hook" => install_hook(s.store.home, false)?
+        "stop_hook" => install_hook(s.store.home, true)?
+        _ => fail Fail { why: "unknown action '$action' (list, read, install, hook, stop_hook)" }
+    })
+}
+
+/// The sentence every installed pointer holds: how a stale one is told from the user's own skill.
+const POINTER: str = "This workflow comes from the Botgma MCP server"
+
+/// Adds every skill to `target` as a pointer: its front matter, for Claude Code to pick it by
+/// itself, and a line that reads the workflow from the server, so an installed skill never lags
+/// behind the app. A skill linked there by a source install is left as is; the pointer of a skill
+/// Botgma no longer has is removed. One line per skill.
+fn Server.install_skills(s: Server, target: str) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
+    let lines: Vec<str> = []
+    for k in skills() {
+        let dest = std.path.join(target, k.name)
+        if is_link(dest) {
+            lines.push("${k.name}: linked to ${resolved(dest) ?? ""}, left as is")
+            continue
+        }
+        make_folder(dest)?
+        let text = "---\nname: ${k.name}\ndescription: ${s.skill_description(k)?}\n---\n\n$POINTER, in the version of the installed app: read it with its `execute` tool, `async () => await botgma.skills({\"action\": \"read\", \"name\": \"${k.name}\"})` (with `botgma mcp --tools`: its `skills` tool with those arguments), and follow what it returns.\n"
+        write_whole(std.path.join(dest, "SKILL.md"), text)?
+        lines.push("${k.name}: installed in $dest")
+    }
+    for e in list_dir(target) {
+        let path = std.path.join(target, e.name)
+        if !e.name.starts_with("botgma") || skill_named(e.name) is .Some(_) || is_link(path) { continue }
+        if !(text_at(std.path.join(path, "SKILL.md")) ?? "").contains(POINTER) { continue }
+        remove_all(path)
+        lines.push("${e.name}: removed (no longer a Botgma skill)")
+    }
+    lines
+}
+
+fn is_link(path: str) -> bool needs { std.sys.Fs } {
+    let st = std.sys.Fs.lstat(path) catch { std.sys.IoError => return false }
+    st.kind == .Symlink
+}
+
+/// Adds the hook that runs `botgma hook` to Claude Code's user settings, everything else in the
+/// file kept: after the agent's edits, or (`stop`) when it stops. Nothing when it is there.
+fn install_hook(home: str, stop: bool) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let command = "'${std.text.replace(hook_program(), "'", "'\\''")}' hook"
+    add_hook(std.path.join(home, ".claude/settings.json"), command, stop)?
+}
+
+/// This program, as found on the PATH (stable across upgrades), else as started. Claude Code may
+/// run hooks with a shorter PATH than the terminal's: never a bare `botgma`.
+fn hook_program() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let own = std.sys.Process.self_path() catch { std.sys.IoError => "botgma" }
+    let real = resolved(own) ?? own.clone()
+    for dir in std.text.split(std.sys.Env.var("PATH") ?? "", ":") {
+        let path = std.path.join(dir, "botgma")
+        if dir.starts_with("/") && is_file(path) { if resolved(path) is .Some(same) { if same == real { return path } } }
+    }
+    own
+}
+
+fn add_hook(path: str, command: str, stop: bool) -> str needs { std.sys.Fs } fails { Fail } {
+    let event = if stop { "Stop" } else { "PostToolUse" }
+    // Only a missing or empty file starts empty: one that cannot be read is never replaced.
+    let d = Doc.new()
+    let root = d.empty_object()
+    let text = read_file(path) catch { Fail { why } => fail Fail { why: "cannot read $path ($why): left as is" } }
+    if text is .Some(bytes) { if trim(bytes).len() > 0 { root = d.parse_text(bytes) catch { Fail { why } => fail Fail { why: "$path is not valid JSON ($why): left as is" } } } }
+    if root.tag != OBJ { fail Fail { why: "$path is not a JSON object: left as is" } }
+    let hooks = d.named(root, "hooks")
+    if hooks.tag == NONE { hooks = d.empty_object() }
+    if hooks.tag != OBJ { fail Fail { why: "`hooks` in $path is not an object: left as is" } }
+    let list = d.named(hooks, event)
+    if list.tag == NONE { list = d.empty_list() }
+    if list.tag != ARR { fail Fail { why: "`hooks.$event` in $path is not a list: left as is" } }
+    // An entry from an earlier install is updated in place (the binary may have moved).
+    let (found, changed) = (false, false)
+    let made: Vec<V> = []
+    let run = d.new_str(command)
+    for i in 0..list.len() {
+        let entry = d.at(list, i)
+        let inner = d.named(entry, "hooks")
+        if inner.tag == ARR {
+            let kept: Vec<V> = []
+            for n in 0..inner.len() {
+                let h = d.at(inner, n)
+                let c = d.text_of(d.named(h, "command"))
+                if c.contains("botgma") && std.text.trim_end(c).ends_with(" hook") {
+                    found = true
+                    if c != command {
+                        changed = true
+                        h = d.with(h, d.key("command"), run)
+                    }
+                }
+                kept.push(h)
+            }
+            entry = d.with(entry, d.key("hooks"), d.list_of(kept))
+        }
+        made.push(entry)
+    }
+    if found && !changed { return "Claude Code $event hook: already in $path" }
+    if !found {
+        let one = d.object_of([("type", d.new_str("command")), ("command", run), ("timeout", V.number(10))])
+        made.push(d.object_of([("matcher", if stop { V.none() } else { d.new_str("Edit|MultiEdit|Write") }), ("hooks", d.list_of([one]))]))
+    }
+    hooks = d.with(hooks, d.key(event), d.list_of(made))
+    root = d.with(root, d.key("hooks"), hooks)
+    make_dirs(folder_of(path))?
+    let out = d.pretty(root)
+    out.push_byte('\n')
+    // Written whole then renamed: Claude Code never reads half a file.
+    write_whole(path, out)?
+    let what = if stop { "an agent about to stop while you wrote new notes on the maquette of its folder goes on to fix them" } else { "after each edit of UI code, the agent updates the maquette" }
+    "Claude Code $event hook: ${if found { "updated in" } else { "added to" }} $path ($what)"
+}

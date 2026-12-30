@@ -1202,8 +1202,11 @@ struct Tally {
     colors: HashMap<String, usize>,
     radii: HashMap<String, usize>,
     shadows: HashMap<String, usize>,
-    /// Structure → each frame drawn with it ("id name") and the screen it is on.
-    repeated: HashMap<String, Vec<(String, String)>>,
+    /// Structure → its place in `drawings`.
+    repeated: HashMap<String, usize>,
+    /// For each structure, in the order of the maquette, each frame drawn with it ("id name")
+    /// and the screen it is on.
+    drawings: Vec<Vec<(String, String)>>,
     /// The screen being walked (none outside the device pages' screens).
     screen: String,
     glyphs: Vec<String>,
@@ -1406,7 +1409,11 @@ impl Tally {
         let arranges = kids.iter().all(|k| k.get("of").is_some());
         if !is_main && node_type(o) == "frame" && !is_screen && kids.len() >= 2 && !arranges && !self.screen.is_empty() {
             let name = o.get("name").and_then(Value::as_str).unwrap_or("");
-            self.repeated.entry(signature(v, 0)).or_default().push((format!("{id} {name}").trim().to_string(), self.screen.clone()));
+            let at = *self.repeated.entry(signature(v, 0)).or_insert(self.drawings.len());
+            if at == self.drawings.len() {
+                self.drawings.push(vec![]);
+            }
+            self.drawings[at].push((format!("{id} {name}").trim().to_string(), self.screen.clone()));
         }
         let outer = if is_screen { std::mem::replace(&mut self.screen, id.to_string()) } else { String::new() };
         for k in kids {
@@ -1687,10 +1694,10 @@ fn components_used(lib: &crate::components::Library, uses: &HashMap<String, usiz
     out
 }
 
-/// Up to `SHOWN` raw values, most used first, with the number of uses.
+/// Up to `SHOWN` raw values, most used first (then by name), with the number of uses.
 fn most_used(values: &HashMap<String, usize>) -> String {
     let mut values: Vec<(&String, &usize)> = values.iter().collect();
-    values.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
+    values.sort_by_key(|(value, n)| (std::cmp::Reverse(**n), *value));
     let uses: usize = values.iter().map(|(_, n)| **n).sum();
     let list = values.iter().take(SHOWN).map(|(c, n)| format!("{c} ×{n}")).collect::<Vec<_>>().join(", ");
     format!("({uses} uses): {list}")
@@ -1729,7 +1736,7 @@ pub fn audit(store: &Store, p: &Project) -> String {
     // Three frames alike on two screens or more: alike on one screen only (a list, an
     // illustration) is no reason for a component.
     let screens_of = |v: &[(String, String)]| v.iter().map(|(_, s)| s.as_str()).collect::<HashSet<_>>().len();
-    let mut reps: Vec<&Vec<(String, String)>> = t.repeated.values().filter(|v| v.len() >= 3 && screens_of(v) >= 2).collect();
+    let mut reps: Vec<&Vec<(String, String)>> = t.drawings.iter().filter(|v| v.len() >= 3 && screens_of(v) >= 2).collect();
     reps.sort_by_key(|v| std::cmp::Reverse(v.len()));
     if !reps.is_empty() {
         out += "\nStructures repeated on several screens (one component would draw them all; a row or grid that only arranges instances stays a frame):\n";

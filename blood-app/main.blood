@@ -1,0 +1,25 @@
+/// Botgma's desktop shell in Blood: the viewer page (`botgma-core`) in a native window's web view,
+/// served by the engine (`blood-engine/`) through the web view's own scheme (`app://main/`).
+namespace app
+
+const REGULAR_APP: i64 = 0
+
+/// Opens the menus and the window, and starts the engine's threads.
+pub fn start() -> app.mac.Obj needs { app.mac.Mac, objc.Runtime, app.shell.Callbacks, app.window.Callbacks } {
+    let nsapp = app.mac.Mac.shared_app(app.mac.Mac.application())
+    let _ = app.mac.Mac.set_policy(nsapp, REGULAR_APP)
+    app.window.register()
+    let shell = app.shell.create()
+    app.mac.Mac.set_delegate(nsapp, shell)
+    app.menus.install(shell)
+    app.shell.open_window(shell)
+    shell
+}
+
+pub fn main() -> u8 {
+    provide { app.mac.Mac, objc.Runtime, app.shell.Callbacks, app.window.Callbacks } {
+        let _ = app.start()
+        app.mac.Mac.run(app.mac.Mac.shared_app(app.mac.Mac.application()))
+    }
+    0
+}

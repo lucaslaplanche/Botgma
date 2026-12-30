@@ -1,0 +1,456 @@
+namespace engine
+
+// SVG markup an agent wrote: read as XML (what the Rust engine reads with the `roxmltree`
+// crate), then written back with only what draws.
+
+@derive(Copy, Eq)
+enum MarkKind { Open, Close, Text }
+
+/// Whose names an element or an attribute is among.
+@derive(Copy, Eq)
+enum Space { None, Svg, Xlink, Other }
+
+/// A step through the markup: a tag that opens (its attributes are `count` of [[Markup.attrs]]
+/// from `first` on), one that closes, or text. Its name is a range of the source, its text one of
+/// [[Markup.text]].
+@derive(Copy)
+struct Step { kind: MarkKind, space: Space, at: u64, end: u64, first: u64, count: u64 }
+
+@derive(Copy)
+struct Attr { space: Space, at: u64, end: u64, value: u64, value_end: u64 }
+
+struct Markup {
+    src: std.bytes.Bytes
+    text: std.bytes.Bytes
+    steps: Vec<Step>
+    attrs: Vec<Attr>
+    /// Namespaces in effect: the prefix (a range of the source, empty for the default one).
+    spaces: Vec<(u64, u64, Space)>
+}
+
+struct BadMarkup {}
+
+const SVG_SPACE: str = "http://www.w3.org/2000/svg"
+const XLINK_SPACE: str = "http://www.w3.org/1999/xlink"
+const XML_SPACE: str = "http://www.w3.org/XML/1998/namespace"
+
+fn is_name_start(c: u32) -> bool {
+    if c < 0x80 { return (c | 32 >= 'a' && c | 32 <= 'z') || c == '_' }
+    c >= 0xC0 && c != 0xD7 && c != 0xF7
+}
+
+fn is_name_part(c: u32) -> bool { is_name_start(c) || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == 0xB7 }
+
+/// Whether XML allows a character.
+fn is_xml_char(c: u32) -> bool { if c < 32 { c == 9 || c == 10 || c == 13 } else { c != 0xFFFE && c != 0xFFFF } }
+
+fn Markup.expect(m: Markup, mut at: u64, word: str) fails { BadMarkup } {
+    if !m.has(at, word) { fail BadMarkup {} }
+    at += word.len()
+}
+
+fn Markup.has(m: Markup, at: u64, word: str) -> bool { at + word.len() <= m.src.len() && eq(m.src.view_range(at, at + word.len()), word) }
+
+/// Goes past `word`, over characters XML allows.
+fn Markup.skip_past(m: Markup, mut at: u64, word: str) fails { BadMarkup } {
+    while !m.has(at, word) {
+        if at >= m.src.len() || !is_xml_char(char_at(m.src, at)) { fail BadMarkup {} }
+        at += char_len(m.src.byte(at))
+    }
+    at += word.len()
+}
+
+/// A name without its prefix, (start, end) of each.
+fn Markup.name(m: Markup, mut at: u64) -> (u64, u64, u64, u64) fails { BadMarkup } {
+    let start = at
+    let colon = at
+    let prefixed = false
+    while at < m.src.len() {
+        let c = char_at(m.src, at)
+        if c == ':' {
+            if prefixed || at == start { fail BadMarkup {} }
+            prefixed = true
+            colon = at
+            at += 1
+            continue
+        }
+        if !is_name_part(c) { break }
+        if (at == start || (prefixed && at == colon + 1)) && !is_name_start(c) { fail BadMarkup {} }
+        at += char_len(m.src.byte(at))
+    }
+    let local = if prefixed { colon + 1 } else { start }
+    if at == local { fail BadMarkup {} }
+    (start, colon, local, at)
+}
+
+/// Adds the character that a reference such as `&amp;` or `&#38;` stands for.
+fn Markup.reference(mut m: Markup, mut at: u64) fails { BadMarkup } {
+    let end = find_from(m.src, ';', at)
+    if end == m.src.len() { fail BadMarkup {} }
+    let name = m.src.view_range(at + 1, end)
+    let c: u32 = 0
+    if name.len() > 1 && name[0] == '#' {
+        let hex = name[1] == 'x'
+        let from: u64 = if hex { 2 } else { 1 }
+        if from == name.len() { fail BadMarkup {} }
+        let wide: u64 = 0
+        for i in from..name.len() {
+            let .Some(x) = std.enc.hex_nibble(name[i]) else { fail BadMarkup {} }
+            if !hex && x > 9 { fail BadMarkup {} }
+            wide = wide * (if hex { 16 } else { 10 }) + x.to_u64()
+            if wide > std.u32.MAX.to_u64() { fail BadMarkup {} }
+        }
+        c = wide.to_u32()
+        if c > 0x10FFFF || (c >= 0xD800 && c < 0xE000) { c = 0xFFFD }
+        if !is_xml_char(c) { fail BadMarkup {} }
+    } else {
+        c = if eq(name, "amp") { '&' } else if eq(name, "lt") { '<' } else if eq(name, "gt") { '>' } else if eq(name, "quot") { '"' } else if eq(name, "apos") { '\'' } else { 0 }
+        if c == 0 { fail BadMarkup {} }
+    }
+    let _ = m.text.push_scalar(c)
+    at = end + 1
+}
+
+/// Reads `<?xml version="1.0" encoding="UTF-8" standalone="no"?>`, the version required.
+fn Markup.declaration(mut m: Markup, mut at: u64) fails { BadMarkup } {
+    at += "<?xml".len()
+    for name in ["version", "encoding", "standalone"] {
+        let spaced = at < m.src.len() && is_blank(m.src.byte(at))
+        skip_blank(m.src, mut at)
+        if !m.has(at, name) {
+            if name == "version" { fail BadMarkup {} }
+            continue
+        }
+        if !spaced { fail BadMarkup {} }
+        at += name.len()
+        skip_blank(m.src, mut at)
+        m.expect(mut at, "=")?
+        skip_blank(m.src, mut at)
+        m.attr_value(mut at)?
+    }
+    skip_blank(m.src, mut at)
+    m.expect(mut at, "?>")?
+    m.text.clear()
+}
+
+/// Reads the markup of one drawing.
+fn parse_markup(src: [u8]) -> Markup fails { BadMarkup } {
+    // An SVG file can hold anything.
+    if !std.bytes.is_valid_utf8(src) { fail BadMarkup {} }
+    let m = Markup { src: std.bytes.Bytes.new(), text: std.bytes.Bytes.new(), steps: [], attrs: [], spaces: [] }
+    m.src.push_bytes(src)
+    let at: u64 = 0
+    if m.has(0, "\u{FEFF}") { at = 3 }
+    if m.has(at, "<?xml ") { m.declaration(mut at)? }
+    // The names of the elements open around the current place, and where their namespaces start.
+    let open: Vec<(u64, u64, Step, u64)> = []
+    let rooted = false
+    while at < m.src.len() {
+        if m.has(at, "<!--") {
+            let from = at + 4
+            m.skip_past(mut at, "-->")?
+            // "--" ends a comment.
+            if find_word(m.src.view_range(from, at - 3), "--") != at - 3 - from || (at - 3 > from && m.src.byte(at - 4) == '-') { fail BadMarkup {} }
+        } else if m.has(at, "<?") {
+            if m.has(at, "<?xml ") { fail BadMarkup {} }
+            m.skip_past(mut at, "?>")?
+        } else if m.has(at, "<![CDATA[") {
+            if open.len() == 0 { fail BadMarkup {} }
+            at += 9
+            let from = at
+            m.skip_past(mut at, "]]>")?
+            m.add_text(r#from, at - 3, false)?
+        } else if m.has(at, "</") {
+            at += 2
+            let (start, _, _, end) = m.name(mut at)?
+            skip_blank(m.src, mut at)
+            m.expect(mut at, ">")?
+            if open.len() == 0 { fail BadMarkup {} }
+            let (s, e, step, spaces) = open[open.len() - 1]
+            if !std.bytes.eq(m.src.view_range(s, e), m.src.view_range(start, end)) { fail BadMarkup {} }
+            m.steps.push(Step { kind: .Close, ..step })
+            m.spaces.truncate(spaces)
+            open.truncate(open.len() - 1)
+        } else if m.src.byte(at) == '<' {
+            if open.len() == 0 && rooted { fail BadMarkup {} }
+            rooted = true
+            let spaces = m.spaces.len()
+            at += 1
+            let start = at
+            let empty = m.open_tag(mut at, spaces)?
+            let end = start
+            while is_name_part(char_at(m.src, end)) || m.src.byte(end) == ':' { end += char_len(m.src.byte(end)) }
+            let step = m.steps[m.steps.len() - 1]
+            if empty {
+                m.steps.push(Step { kind: .Close, ..step })
+                m.spaces.truncate(spaces)
+            } else {
+                open.push((start, end, step, spaces))
+            }
+        } else {
+            let from = at
+            at = find_from(m.src, '<', at)
+            if open.len() > 0 {
+                m.add_text(r#from, at, true)?
+            } else {
+                for i in from..at { if !is_blank(m.src.byte(i)) { fail BadMarkup {} } }
+            }
+        }
+    }
+    if !rooted || open.len() > 0 { fail BadMarkup {} }
+    m
+}
+
+/// 1 for a character that may stand for something else in a text or between quotes, or that is more
+/// than a byte.
+@inline
+fn odd_byte(c: u8) -> u8 { if c < 0x20 || c >= 0x80 || c == '"' || c == '\'' || c == '&' || c == '<' || c == ']' { 1 } else { 0 } }
+
+/// Where the plain characters from `at` on end: an embedded image is millions of them.
+fn plain_end(s: [u8], r#from: u64) -> u64 {
+    let at = r#from
+    while at + 64 <= s.len() {
+        let part = s[at..at + 64]
+        let odd: u8 = 0
+        for c in part { odd |= odd_byte(c) }
+        if odd != 0 { break }
+        at += 64
+    }
+    while at < s.len() && odd_byte(s[at]) == 0 { at += 1 }
+    at
+}
+
+/// Adds text of the source; `refs`: with its references read.
+fn Markup.add_text(mut m: Markup, r#from: u64, end: u64, refs: bool) fails { BadMarkup } {
+    let start = m.text.len()
+    let at = r#from
+    loop {
+        let plain = plain_end(m.src.view_range(0, end), at)
+        m.text.push_bytes(m.src.view_range(at, plain))
+        at = plain
+        if at >= end { break }
+        let c = m.src.byte(at)
+        if refs && c == '&' {
+            m.reference(mut at)?
+            continue
+        }
+        if refs && c == ']' && m.has(at, "]]>") { fail BadMarkup {} }
+        if !is_xml_char(char_at(m.src, at)) { fail BadMarkup {} }
+        // Every line end is one "\n".
+        let next = at + char_len(c)
+        if c != '\r' {
+            m.text.push_bytes(m.src.view_range(at, next))
+        } else if next >= end || m.src.byte(next) != '\n' {
+            m.text.push_byte('\n')
+        }
+        at = next
+    }
+    m.steps.push(Step { kind: .Text, space: .None, at: start, end: m.text.len(), first: 0, count: 0 })
+}
+
+fn space_named(uri: [u8]) -> Space {
+    if uri.len() == 0 { .None } else if eq(uri, SVG_SPACE) { .Svg } else if eq(uri, XLINK_SPACE) { .Xlink } else { .Other }
+}
+
+fn Markup.space_of(m: Markup, at: u64, end: u64) -> Space fails { BadMarkup } {
+    if eq(m.src.view_range(at, end), "xml") { return .Other }
+    let i = m.spaces.len()
+    while i > 0 {
+        i -= 1
+        let (s, e, space) = m.spaces[i]
+        if std.bytes.eq(m.src.view_range(s, e), m.src.view_range(at, end)) { return space }
+    }
+    // Only the default namespace may be left undeclared.
+    if at == end { .None } else { fail BadMarkup {} }
+}
+
+/// Reads a tag from its name on; true for one that closes itself.
+fn Markup.open_tag(mut m: Markup, mut at: u64, spaces: u64) -> bool fails { BadMarkup } {
+    let (prefix, prefix_end, start, end) = m.name(mut at)?
+    if eq(m.src.view_range(prefix, prefix_end), "xmlns") { fail BadMarkup {} }
+    let first = m.attrs.len()
+    // The prefix of each attribute, read once the namespaces of the tag are all known.
+    let prefixes: Vec<(u64, u64)> = []
+    let empty = false
+    loop {
+        let blank = at < m.src.len() && is_blank(m.src.byte(at))
+        skip_blank(m.src, mut at)
+        if m.has(at, "/>") {
+            at += 2
+            empty = true
+            break
+        }
+        if m.has(at, ">") {
+            at += 1
+            break
+        }
+        if !blank { fail BadMarkup {} }
+        let (ps, pe, ns, ne) = m.name(mut at)?
+        skip_blank(m.src, mut at)
+        m.expect(mut at, "=")?
+        skip_blank(m.src, mut at)
+        let value = m.text.len()
+        m.attr_value(mut at)?
+        let uri = m.text.view_range(value, m.text.len())
+        let is_xmlns = eq(m.src.view_range(ps, pe), "xmlns")
+        if is_xmlns || (ps == pe && eq(m.src.view_range(ns, ne), "xmlns")) {
+            let from = if is_xmlns { ns } else { ne }
+            if eq(uri, XML_SPACE) != (is_xmlns && eq(m.src.view_range(ns, ne), "xml")) { fail BadMarkup {} }
+            let space = space_named(uri)
+            for i in spaces..m.spaces.len() {
+                if is_xmlns && std.bytes.eq(m.src.view_range(m.spaces[i].0, m.spaces[i].1), m.src.view_range(from, ne)) { fail BadMarkup {} }
+            }
+            m.spaces.push((from, ne, space))
+            m.text.truncate(value)
+            continue
+        }
+        m.attrs.push(Attr { space: .None, at: ns, end: ne, value, value_end: m.text.len() })
+        prefixes.push((ps, pe))
+    }
+    for i in 0..prefixes.len() {
+        let (ps, pe) = prefixes[i]
+        if ps < pe {
+            let space = m.space_of(ps, pe)?
+            m.attrs[first + i].space = space
+        }
+        let a = m.attrs[first + i]
+        for j in first..first + i {
+            let b = m.attrs[j]
+            if a.space == b.space && std.bytes.eq(m.src.view_range(a.at, a.end), m.src.view_range(b.at, b.end)) { fail BadMarkup {} }
+        }
+    }
+    let space = m.space_of(prefix, prefix_end)?
+    m.steps.push(Step { kind: .Open, space, at: start, end, first, count: m.attrs.len() - first })
+    empty
+}
+
+fn Markup.attr_value(mut m: Markup, mut at: u64) fails { BadMarkup } {
+    if at >= m.src.len() || (m.src.byte(at) != '"' && m.src.byte(at) != '\'') { fail BadMarkup {} }
+    let quote = m.src.byte(at)
+    at += 1
+    loop {
+        let plain = plain_end(m.src, at)
+        m.text.push_bytes(m.src.view_range(at, plain))
+        at = plain
+        if at >= m.src.len() || m.src.byte(at) == '<' || !is_xml_char(char_at(m.src, at)) { fail BadMarkup {} }
+        let c = m.src.byte(at)
+        if c == '&' {
+            m.reference(mut at)?
+            continue
+        }
+        let start = at
+        at += char_len(c)
+        if c == quote { return }
+        if c == '\r' && at < m.src.len() && m.src.byte(at) == '\n' { continue }
+        if is_blank(c) { m.text.push_byte(' ') } else { m.text.push_bytes(m.src.view_range(start, at)) }
+    }
+}
+
+fn Markup.value(m: Markup, a: Attr) -> [u8] from { m } { m.text.view_range(a.value, a.value_end) }
+
+fn Markup.name_of(m: Markup, at: u64, end: u64) -> [u8] from { m } { m.src.view_range(at, end) }
+
+/// The value of an attribute of the drawing's root element.
+fn Markup.root_attr(m: Markup, name: str) -> Option<Attr> {
+    let root = m.steps[0]
+    for i in root.first..root.first + root.count {
+        let a = m.attrs[i]
+        if a.space == .None && eq(m.name_of(a.at, a.end), name) { return .Some(a) }
+    }
+    .None
+}
+
+/// Size of an SVG document, from its width and height or its viewBox.
+fn Markup.size(m: Markup) -> Option<(f32, f32)> {
+    if m.root_attr("width") is .Some(w) { if m.root_attr("height") is .Some(h) {
+        if as_num_str(m.value(w)) is .Some(x) { if as_num_str(m.value(h)) is .Some(y) { return .Some((x, y)) } }
+    } }
+    if m.root_attr("viewBox") is .Some(a) { if viewbox_of(m.value(a)) is .Some(b) { return .Some((b[2], b[3])) } }
+    .None
+}
+
+fn svg_size(src: [u8]) -> Option<(f32, f32)> {
+    let m = parse_markup(src) catch { BadMarkup => return .None }
+    m.size()
+}
+
+/// SVG elements that only draw: no script, style sheet, foreignObject, link or animation (which
+/// can rewrite attributes). Names compare exactly: a page's HTML parser reads `STYLE` as `style`,
+/// so any other spelling is dropped too.
+const DRAWING_ELEMENTS: [str; 52] = [
+    "svg", "g", "defs", "symbol", "use", "switch", "title", "desc", "path", "rect", "circle", "ellipse", "line",
+    "polyline", "polygon", "text", "tspan", "textPath", "image", "linearGradient", "radialGradient", "stop",
+    "pattern", "clipPath", "mask", "marker", "filter", "feBlend", "feColorMatrix", "feComponentTransfer",
+    "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow",
+    "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode",
+    "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence",
+]
+
+/// Writes an attribute as it may reach the page, nothing when it may not: no event handler or
+/// other namespace, links only to the drawing's own ids or embedded images; ids and `url(#…)`
+/// references get `prefix`, so that two drawings on a page never share one.
+fn Markup.push_attr(m: Markup, a: Attr, prefix: [u8], mut out: std.bytes.Bytes) {
+    let name = m.name_of(a.at, a.end)
+    let value = m.value(a)
+    let link = eq_fold(name, b"href") && (a.space == .None || a.space == .Xlink)
+    if starts_fold(name, "on") || (a.space != .None && !link) { return }
+    let own = link && value.len() > 0 && value[0] == '#'
+    if link && !own && !starts(value, "data:image/") { return }
+    out.push_byte(' ')
+    if link { out.push_str(if a.space == .None { "href" } else { "xlink:href" }) } else { out.push_bytes(name) }
+    out.push_str("=\"")
+    if own {
+        out.push_byte('#')
+        push_escaped(mut out, prefix)
+        out.push_byte('_')
+        push_escaped(mut out, value[1..value.len()])
+    } else if link {
+        push_escaped(mut out, value)
+    } else if eq_fold(name, b"id") {
+        push_escaped(mut out, prefix)
+        out.push_byte('_')
+        push_escaped(mut out, value)
+    } else {
+        let from: u64 = 0
+        for i in 0..value.len() {
+            if value[i] != '#' { continue }
+            if !(ends(value[0..i], "url(") || ends(value[0..i], "url('") || ends(value[0..i], "url(\"")) { continue }
+            push_escaped(mut out, value[from..i + 1])
+            push_escaped(mut out, prefix)
+            out.push_byte('_')
+            from = i + 1
+        }
+        push_escaped(mut out, value[from..value.len()])
+    }
+    out.push_byte('"')
+}
+
+/// Writes what the drawing's root element holds, as plain SVG.
+fn Markup.push_content(m: Markup, prefix: [u8], mut out: std.bytes.Bytes) {
+    // Levels below an element that is dropped.
+    let dropped: u64 = 0
+    for i in 1..m.steps.len() - 1 {
+        let s = m.steps[i]
+        if s.kind == .Text {
+            if dropped == 0 { push_escaped(mut out, m.text.view_range(s.at, s.end)) }
+            continue
+        }
+        if s.kind == .Close && dropped > 0 {
+            dropped -= 1
+            continue
+        }
+        let name = m.name_of(s.at, s.end)
+        let known = s.space == .None || s.space == .Svg
+        // A link keeps its content.
+        let link = known && eq_fold(name, b"a")
+        if dropped > 0 || !(link || (known && DRAWING_ELEMENTS.any({ e => eq(name, e) }))) {
+            dropped += 1
+            continue
+        }
+        if link { continue }
+        out.push_str(if s.kind == .Open { "<" } else { "</" })
+        out.push_bytes(name)
+        if s.kind == .Open { for a in s.first..s.first + s.count { m.push_attr(m.attrs[a], prefix, mut out) } }
+        out.push_byte('>')
+    }
+}

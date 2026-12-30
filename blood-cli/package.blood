@@ -1,0 +1,9 @@
+/// The `botgma` command in Blood, over the engine of `blood-engine/`.
+Package {
+    name: "botgma"
+    entry: "botgma.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Random, .Stdio]
+    // The capability to run C: agents' JavaScript runs in QuickJS.
+    ffi: Ffi {}
+    deps: [Dep { name: "engine", caps: [.Clock, .Env, .Fs, .Process, .Random, .Stdio], allow_ffi: true }]
+}

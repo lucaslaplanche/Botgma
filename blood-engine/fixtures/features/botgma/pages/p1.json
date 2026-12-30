@@ -1,0 +1,12 @@
+{"children": [
+  {"id": "n1", "type": "frame", "set": true, "name": "Button", "layout": "row", "gap": 20, "padding": 16, "children": [
+    {"id": "n2", "type": "frame", "component": "Button", "name": "Button", "variant": {"size": "md", "state": "default"}, "props": {"label": "Button", "icon": true}, "layout": "row", "gap": 8, "align": "center", "padding": [8, 16], "radius": "full", "fill": "$color.text", "children": [
+      {"id": "n3", "name": "Icon", "icon": "search", "size": 16, "color": "$color.bg", "visible": "{icon}"},
+      {"id": "n4", "name": "Label", "text": "{label}", "textStyle": "body", "color": "$color.bg"}]},
+    {"id": "n5", "type": "frame", "component": "Button", "name": "Button", "variant": {"size": "lg", "state": "default"}, "props": {"label": "Button"}, "layout": "row", "padding": 20, "radius": 12, "stroke": "1 $color.text", "children": [
+      {"id": "n6", "name": "Label", "text": "{label}", "textStyle": "title"}]}]},
+  {"id": "n7", "type": "section", "name": "Mobile", "y": 200, "children": [
+    {"id": "n8", "type": "frame", "component": "Card", "name": "Card", "w": 240, "layout": "column", "gap": "$space.2", "padding": "$space.4", "fill": "$color.bg", "radius": "$radius.lg", "shadow": "$shadow.card", "children": [
+      {"id": "n9", "name": "Text", "text": "A card that wraps its text on several lines", "textStyle": "body", "w": "fill"},
+      {"id": "n10", "of": "Button", "name": "Action", "props": {"label": "$copy.cta"}, "w": "fill"}]}]}
+]}

@@ -317,12 +317,12 @@ where
     {
         let unhandled = unhandled.clone();
         rt.set_host_promise_rejection_tracker(Some(Box::new(move |ctx, promise, reason, handled| {
-            let mut list = unhandled.borrow_mut();
             if handled {
-                list.retain(|(p, _)| p.clone().restore(&ctx).ok().as_ref() != Some(&promise));
+                unhandled.borrow_mut().retain(|(p, _)| p.clone().restore(&ctx).ok().as_ref() != Some(&promise));
             } else {
+                // Reading the reason runs the agent's code, which can reject others: before the list.
                 let why = thrown(&ctx, reason);
-                list.push((Persistent::save(&ctx, promise), why));
+                unhandled.borrow_mut().push((Persistent::save(&ctx, promise), why));
             }
         })));
     }
@@ -792,6 +792,9 @@ mod tests {
         assert!(failed && out.contains("nope"), "{out}");
         // One handled later is not lost.
         assert_eq!(run(r#"async () => { const p = Promise.reject(new Error("x")); await null; return p.catch(() => "handled"); }"#), ("handled".into(), false));
+        // Reading what a rejection says can reject other promises.
+        let (out, failed) = run(r#"async () => { Promise.reject({toJSON() { Promise.reject(1).catch(() => 0); throw new Error("unread"); }}); return 1; }"#);
+        assert!(failed && out.contains("unhandled") && out.contains("unread"), "{out}");
         // A result that cannot be JSON says why, rather than [object Object].
         let (out, failed) = run("async () => { const a = {}; a.self = a; return a; }");
         assert!(failed && out.contains("circular"), "{out}");

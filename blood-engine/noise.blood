@@ -1,0 +1,134 @@
+namespace engine
+
+// The noise of Perlin that `feTurbulence` asks for, number for number: the same seed draws the same
+// picture everywhere.
+
+const RANDOM_MAX: i64 = 2147483647
+
+/// The mixed numbers and the slopes of a seed: 4 channels of x and y for each of 256 places.
+struct Lattice { mixed: Vec<u64>, slopes: Vec<f64> }
+
+fn Lattice.of(seed: i64) -> Lattice {
+    let r = if seed <= 0 { (0 - seed) % (RANDOM_MAX - 1) + 1 } else { std.num.min(seed, RANDOM_MAX - 1) }
+    let slopes: Vec<f64> = Vec.filled(2048, 0.0)
+    for c in 0..4 {
+        for i in 0..256 {
+            r = next_random(r)
+            let x = (r % 512 - 256).to_f64() / 256.0
+            r = next_random(r)
+            let y = (r % 512 - 256).to_f64() / 256.0
+            let length = (x * x + y * y).sqrt()
+            slopes[i * 8 + c * 2] = x / length
+            slopes[i * 8 + c * 2 + 1] = y / length
+        }
+    }
+    let mixed: Vec<u64> = []
+    for i in 0..256 { mixed.push(i) }
+    for i in 0..255 {
+        r = next_random(r)
+        mixed.swap(255 - i, (r % 256).to_u64())
+    }
+    Lattice { mixed, slopes }
+}
+
+fn next_random(r: i64) -> i64 {
+    let next = 16807 * (r % 127773) - 2836 * (r / 127773)
+    if next <= 0 { next + RANDOM_MAX } else { next }
+}
+
+/// Where tiles that must join wrap, along an axis.
+@derive(Copy)
+struct Seam { size: i64, at: i64 }
+
+/// Added to every place, so that those near 0 are not under it.
+const AWAY: i64 = 4096
+
+/// Octaves past this one are too weak to change a byte.
+const MOST_OCTAVES: u64 = 24
+
+/// The pixels of a noise, multiplied by their alpha.
+fn Filtering.noise(f: Filtering, s: EffectStep) -> Vec<u8> {
+    let px: Vec<u8> = Vec.filled(f.w * f.h * 4, 0)
+    if f.sx <= 0.0 || f.sy <= 0.0 { return px }
+    let lattice = Lattice.of(s.n[3].to_i32().to_i64())
+    let octaves = std.num.min(s.n[2].to_u32().to_u64(), MOST_OCTAVES)
+    let (fx, fy) = (s.n[0].to_f64(), s.n[1].to_f64())
+    if s.both {
+        fx = seamless(fx, f.w.to_f64())
+        fy = seamless(fy, f.h.to_f64())
+    }
+    for y in 0..f.h {
+        let py = (y.to_f64() - f.m.f.to_f64()) / f.sy.to_f64() * fy
+        let down = if s.both { seam(fy, f.h, y) } else { Seam { size: 0, at: std.i64.MAX } }
+        for x in 0..f.w {
+            let across = if s.both { seam(fx, f.w, x) } else { Seam { size: 0, at: std.i64.MAX } }
+            let sum = lattice.sum((x.to_f64() - f.m.e.to_f64()) / f.sx.to_f64() * fx, py, across, down, octaves, s.on)
+            let c = [0u8; 4]
+            for i in 0..4 {
+                let v = if s.on { (sum[i] * 255.0 + 255.0) / 2.0 } else { sum[i] * 255.0 }
+                c[i] = (max(min(v.to_f32(), 255.0), 0.0) + 0.5).to_u8()
+            }
+            std.bytes.store_u32_le_slice(mut px, (y * f.w + x) * 4, joined(c[0], c[1], c[2], c[3]))
+        }
+    }
+    px
+}
+
+/// The nearest frequency with a whole number of waves in `size`.
+fn seamless(frequency: f64, size: f64) -> f64 {
+    if frequency == 0.0 { return frequency }
+    let (low, high) = ((size * frequency).floor() / size, (size * frequency).ceil() / size)
+    if frequency / low < high / frequency { low } else { high }
+}
+
+fn seam(frequency: f64, size: u64, at: u64) -> Seam {
+    let waves = (size.to_f64() * frequency + 0.5).to_i32().to_i64()
+    Seam { size: waves, at: (at.to_f64() * frequency + (AWAY + waves).to_f64()).to_i32().to_i64() }
+}
+
+/// The 4 channels at a point: octaves, each twice as fine and half as strong as the one before.
+fn Lattice.sum(l: Lattice, x: f64, y: f64, across: Seam, down: Seam, octaves: u64, fractal: bool) -> [f64; 4] {
+    let out = [0.0f64; 4]
+    let ratio: f64 = 1.0
+    let (x, y, across, down) = (x, y, across, down)
+    for _ in 0..octaves {
+        l.add(x, y, across, down, ratio, fractal, mut out)
+        x *= 2.0
+        y *= 2.0
+        ratio *= 2.0
+        across = across.finer()
+        down = down.finer()
+    }
+    out
+}
+
+@inline
+fn Seam.finer(s: Seam) -> Seam { if s.size == 0 { s } else { Seam { size: s.size * 2, at: s.at * 2 - AWAY } } }
+
+/// The two places around a point, wrapped, and how far the point is from the first.
+@inline
+fn Seam.places(s: Seam, v: f64) -> (u64, u64, f64) {
+    let t = v + AWAY.to_f64()
+    let b = t.to_i32().to_i64()
+    let (b0, b1) = (if b >= s.at { b - s.size } else { b }, if b + 1 >= s.at { b + 1 - s.size } else { b + 1 })
+    ((b0 & 255).to_u64(), (b1 & 255).to_u64(), t - t.to_i64().to_f64())
+}
+
+@inline
+fn Lattice.add(l: Lattice, x: f64, y: f64, across: Seam, down: Seam, ratio: f64, fractal: bool, mut out: [f64; 4]) {
+    let (bx0, bx1, rx) = across.places(x)
+    let (by0, by1, ry) = down.places(y)
+    let (i, j) = (l.mixed[bx0], l.mixed[bx1])
+    let corners = [l.mixed[(i + by0) & 255] * 8, l.mixed[(j + by0) & 255] * 8, l.mixed[(i + by1) & 255] * 8, l.mixed[(j + by1) & 255] * 8]
+    let (sx, sy) = (rx * rx * (3.0 - 2.0 * rx), ry * ry * (3.0 - 2.0 * ry))
+    for c in 0..4 {
+        let u = rx * l.slopes[corners[0] + c * 2] + ry * l.slopes[corners[0] + c * 2 + 1]
+        let v = (rx - 1.0) * l.slopes[corners[1] + c * 2] + ry * l.slopes[corners[1] + c * 2 + 1]
+        let a = u + sx * (v - u)
+        let u = rx * l.slopes[corners[2] + c * 2] + (ry - 1.0) * l.slopes[corners[2] + c * 2 + 1]
+        let v = (rx - 1.0) * l.slopes[corners[3] + c * 2] + (ry - 1.0) * l.slopes[corners[3] + c * 2 + 1]
+        let b = u + sx * (v - u)
+        let n = a + sy * (b - a)
+        out[c] += (if fractal { n } else { n.abs() }) / ratio
+    }
+}

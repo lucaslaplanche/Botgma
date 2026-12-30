@@ -1,0 +1,86 @@
+namespace engine
+
+// What a .fig file packs its data with: a ZIP archive, raw deflate and Zstandard streams.
+
+/// Most bytes one stream of a .fig file may unpack to: a small crafted file can otherwise unpack
+/// to tens of gigabytes and take the app down.
+const MAX_UNPACKED: u64 = 1073741824
+
+const ZIP_ENTRY: u32 = 0x04034B50
+const ZIP_LISTED: u32 = 0x02014B50
+const ZIP_END: u32 = 0x06054B50
+const ZIP_END_LEN: u64 = 22
+
+fn too_large(what: str, limit: u64) -> Fail { Fail { why: "$what: more than ${limit >> 20} MB once unpacked" } }
+
+/// Unpacks a raw deflate stream.
+fn inflated(packed: [u8], limit: u64, what: str) -> Vec<u8> fails { Fail } {
+    let hint = std.num.min(std.u64.saturating_mul(packed.len(), 4), limit)
+    std.compress.deflate.inflate(packed, std.compress.deflate.Options { max_out: limit, max_blocks: std.u64.MAX, size_hint: hint }) catch {
+        std.compress.deflate.Error.OutputTooLarge => fail too_large(what, limit)
+        std.compress.deflate.Error.Truncated => fail Fail { why: "$what: incomplete deflate stream" }
+        _ => fail Fail { why: "$what: corrupt deflate stream" }
+    }
+}
+
+/// Unpacks a chunk of a canvas: Zstandard, else raw deflate.
+fn unpacked(chunk: [u8]) -> Vec<u8> fails { Fail } {
+    if !std.bytes.starts_with(chunk, b"\x28\xb5\x2f\xfd") { return inflated(chunk, MAX_UNPACKED, "deflate")? }
+    try {
+        // The first frame, whatever follows it.
+        let (_, end) = std.compress.zstd.scan_frame(chunk)?
+        std.compress.zstd.decompress(chunk[0..end], MAX_UNPACKED)?
+    } catch {
+        std.compress.zstd.Error.OutputTooLarge => fail too_large("zstd", MAX_UNPACKED)
+        std.compress.zstd.Error.WindowTooLarge => fail Fail { why: "zstd: window too large" }
+        std.compress.zstd.Error.Truncated => fail Fail { why: "zstd: the stream stops short" }
+        _ => fail Fail { why: "zstd: corrupt stream" }
+    }
+}
+
+fn bad_archive(why: str) -> Fail { Fail { why: "bad .fig archive: $why" } }
+
+/// The files of a ZIP archive, unpacked: at most `limit` bytes in all.
+fn unzipped(zip: [u8], limit: u64) -> Vec<(str, Vec<u8>)> fails { Fail } {
+    // The list of the files is at the end, before a comment of 64 KB at most.
+    let end = zip.len()
+    loop {
+        if end < ZIP_END_LEN || zip.len() - end > 65535 { fail bad_archive("it has no list of files") }
+        if le(zip, end - ZIP_END_LEN, 4) == ZIP_END { break }
+        end -= 1
+    }
+    let count = le(zip, end - 12, 2)
+    let at = le(zip, end - 6, 4).to_u64()
+    let left = limit
+    let out: Vec<(str, Vec<u8>)> = []
+    for _ in 0..count {
+        if at + 46 > zip.len() || le(zip, at, 4) != ZIP_LISTED { fail bad_archive("its list of files is corrupt") }
+        let (name_len, extra_len, comment_len) = (le(zip, at + 28, 2).to_u64(), le(zip, at + 30, 2).to_u64(), le(zip, at + 32, 2).to_u64())
+        if at + 46 + name_len > zip.len() { fail bad_archive("its list of files is corrupt") }
+        let name = std.text.from_utf8_lossy(zip[at + 46..at + 46 + name_len])
+        if !name.ends_with("/") {
+            let data = zip_file(zip, at, left)?
+            left -= data.len()
+            out.push((name, data))
+        }
+        at += 46 + name_len + extra_len + comment_len
+    }
+    out
+}
+
+/// The file listed at `at` of an archive.
+fn zip_file(zip: [u8], at: u64, limit: u64) -> Vec<u8> fails { Fail } {
+    if le(zip, at + 8, 2) & 1 != 0 { fail Fail { why: ".fig archive: a file of it has a password" } }
+    let (method, len, start) = (le(zip, at + 10, 2), le(zip, at + 20, 4).to_u64(), le(zip, at + 42, 4).to_u64())
+    if start + 30 > zip.len() || le(zip, start, 4) != ZIP_ENTRY { fail Fail { why: ".fig archive: a file of it is missing" } }
+    let r#from = start + 30 + le(zip, start + 26, 2).to_u64() + le(zip, start + 28, 2).to_u64()
+    if r#from + len > zip.len() { fail Fail { why: ".fig archive: a file of it is cut" } }
+    let packed = zip[r#from..r#from + len]
+    let data: Vec<u8> = []
+    if method == 8 { data = inflated(packed, limit, ".fig archive")? } else if method != 0 { fail Fail { why: ".fig archive: compression method $method not supported" } } else {
+        if len > limit { fail too_large(".fig archive", limit) }
+        data = packed.to_vec()
+    }
+    if std.hash.crc32(data) != le(zip, at + 16, 4) { fail Fail { why: ".fig archive: Invalid checksum" } }
+    data
+}

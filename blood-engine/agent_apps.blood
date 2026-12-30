@@ -1,0 +1,394 @@
+namespace engine
+
+// Agent apps the user's notes can go to: the ones installed on this computer, found by their
+// command. T3 Code starts a thread in the project with its `t3` command, or takes them in one of its
+// threads, opened in its app; Claude Code and Codex start a session in a new terminal window. The
+// user's replies to a note go to its T3 Code thread. The Rust app's `agent_apps.rs`.
+
+/// `threads`: it takes the notes in a thread; the others, as the first prompt of a session.
+struct AgentApp { id: str, name: str, command: str, threads: bool }
+
+/// Every app Botgma knows, in the order the page lists them.
+fn agent_apps() -> Vec<AgentApp> {
+    [
+        AgentApp { id: "t3code", name: "T3 Code", command: "t3", threads: true },
+        AgentApp { id: "claude", name: "Claude Code", command: "claude", threads: false },
+        AgentApp { id: "codex", name: "Codex", command: "codex", threads: false }
+    ]
+}
+
+/// Sends notes to the agent apps. A command of theirs can take a minute: it has a store of its own,
+/// and works beside the page's.
+struct Agents {
+    store: Store
+    /// The folders where commands are looked for, none until they are needed.
+    dirs: Option<Vec<str>>
+}
+
+/// How many threads the page offers: the newest.
+const THREADS: u64 = 10
+
+/// How long a command of an agent app may take: a thread that starts waits for T3 Code's server.
+const AGENT_SECONDS: u64 = 60
+
+/// The commands that ask something of an agent app.
+pub fn is_for_agents(name: str) -> bool { ["agent_apps", "agent_threads", "send_annotations", "open_thread", "reply_annotation", "update_reply"].any({ n => n == name }) }
+
+/// Runs command `name` of the page, its arguments a JSON object.
+fn Agents.call(mut a: Agents, name: str, args: [u8]) -> Response needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let k = Command { name: name.clone(), c: Call { d: Doc.new(), args: V.none() } }
+    try {
+        k.read(args)?
+        let out = a.run(mut k)?
+        Response.json(k.c.d, out)
+    } catch { Fail { why } => Response.new(500, "text/plain", std.text.into_bytes(why).into_vec()) }
+}
+
+fn Agents.run(mut a: Agents, mut k: Command) -> V needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    match k.name {
+        "agent_apps" => {
+            let out: Vec<V> = []
+            for app in agent_apps() {
+                if a.command(app) is .None { continue }
+                out.push(k.c.d.object_of([("id", k.c.d.new_str(app.id)), ("name", k.c.d.new_str(app.name))]))
+            }
+            k.c.d.list_of(out)
+        }
+        "agent_threads" => {
+            let project = k.need("project")?
+            let (app, bin) = a.find(k.need("app")?)?
+            let out: Vec<V> = []
+            for t in agent_threads(app, bin, a.store.work_folder(project))? { out.push(k.c.d.object_of([("id", k.c.d.new_str(t.0)), ("title", k.c.d.new_str(t.1))])) }
+            k.c.d.list_of(out)
+        }
+        // Its thread `thread`, or a new thread or session, fixes the notes: answers them, marked as sent.
+        "send_annotations" => {
+            let (project, ids) = (k.need("project")?, k.texts("ids")?)
+            let (app, bin) = a.find(k.need("app")?)?
+            let notes = a.store.find_notes(project, ids)?
+            let sent = send_notes(app, bin, a.store.work_folder(project), project, notes, k.c.given("thread"))?
+            let went: Vec<(str, str)> = []
+            for n in notes { went.push((n.id.clone(), n.text.clone())) }
+            let (link, thread): (Option<str>, Option<str>) = if sent is .Some(s) { (.Some(s.1), .Some(s.0)) } else { (.None, .None) }
+            let lock = a.store.lock(project)?
+            defer a.store.release(lock)
+            k.c.d.notes_record(a.store.mark_sent(project, went, app.name, link, thread)?)
+        }
+        // A note's thread: by its link, or by its T3 Code thread id (an agent's note).
+        "open_thread" => {
+            let link = if k.c.maybe("link") is .Some(link) { link } else if k.c.maybe("thread") is .Some(thread) { thread_link(a.find("t3code")?.1, thread)? } else { fail Fail { why: "open_thread: missing link or thread" } }
+            open_thread_link(link)?
+            V.null()
+        }
+        _ => a.reply(mut k)?
+    }
+}
+
+/// Saves the user's reply, or its edit, then sends it to the note's T3 Code thread, when it has one.
+/// Answers `{note, sent}` (the app whose thread got it), or `{note, unsent}` with why the thread did
+/// not: the agent still reads it with Botgma's tools.
+fn Agents.reply(mut a: Agents, mut k: Command) -> V needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let (project, id, text) = (k.need("project")?, k.need("id")?, k.need("text")?)
+    let created: Option<u64> = if k.name == "update_reply" { .Some(k.number("created")?) } else { .None }
+    let note = a.store.save_reply(project, id, created, text)?
+    // The time of the reply to send, its id in the note.
+    let at = created ?? note.replies[note.replies.len() - 1].created
+    let reply = note.replies[note.replies.find_index({ r => r.created == at }) ?? fail Fail { why: "the reply is gone" }].clone()
+    let .Some(thread) = note.thread else { return k.c.d.object_of([("note", k.c.d.note_record(note))]) }
+    let app = try {
+        let (app, bin) = a.find("t3code")?
+        t3_send(bin, thread, reply_message(project, note, reply.text))?
+        app.name
+    } catch { Fail { why } => return k.c.d.object_of([("note", k.c.d.note_record(note)), ("unsent", k.c.d.new_str(why))]) }
+    // The thread has it: said so even if the mark cannot be saved (the reply is not sent twice).
+    let marked = a.store.mark_reply(project, note.id, reply, app) catch { Fail => note }
+    k.c.d.object_of([("note", k.c.d.note_record(marked)), ("sent", k.c.d.new_str(app))])
+}
+
+/// The user's new reply, or their edit of the one written at `created`, its lock held. A maquette
+/// that is not there has none to take: the error says so.
+fn Store.save_reply(mut s: Store, project: str, id: str, created: Option<u64>, text: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    if !s.exists(project) { return s.write_reply(project, id, created, text)? }
+    let lock = s.lock(project)?
+    defer s.release(lock)
+    s.write_reply(project, id, created, text)?
+}
+
+fn Store.write_reply(mut s: Store, project: str, id: str, created: Option<u64>, text: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    if created is .Some(at) { s.update_reply(project, id, at, text)? } else { s.reply(project, id, false, text)? }
+}
+
+fn Store.mark_reply(mut s: Store, project: str, id: str, reply: Reply, app: str) -> Note needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let lock = s.lock(project)?
+    defer s.release(lock)
+    s.mark_reply_sent(project, id, reply.created, reply.text, app)?
+}
+
+// ---------------------------------------------------------------------------------------------
+// The apps
+
+/// The app `id` and its command, or why it cannot be used.
+fn Agents.find(mut a: Agents, id: str) -> (AgentApp, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let app = agent_apps().find({ x => x.id == id }) ?? fail Fail { why: "'$id' is not an agent app Botgma knows" }
+    let bin = a.command(app) ?? fail Fail { why: "${app.name} is not installed on this computer (no `${app.command}` command)" }
+    (app, bin)
+}
+
+/// The command of an app, if it is installed.
+fn Agents.command(mut a: Agents, app: AgentApp) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if a.dirs is .None { a.dirs = .Some(search_dirs()) }
+    locate(app.command, a.dirs ?? [])
+}
+
+/// The app's PATH, the one of the user's login shell (an app opened from the Finder or the Dock gets
+/// a short PATH, without ~/.local/bin or Homebrew), then the usual folders.
+pub fn search_dirs() -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let all = std.text.split(std.sys.Env.var("PATH") ?? "", ":")
+    all.append_move(std.text.split(login_shell_path(), ":"))
+    // ~/.t3/bin: the `t3` the T3 Code app installs.
+    if std.sys.Env.var("HOME") is .Some(home) { for d in [".local/bin", ".t3/bin"] { all.push(std.path.join(home, d)) } }
+    all.append_move(["/opt/homebrew/bin", "/usr/local/bin"])
+    let out: Vec<str> = []
+    for d in all { if d.starts_with("/") && !out.contains(d) { out.push(d.clone()) } }
+    out
+}
+
+/// The PATH of the user's login shell, "" when it does not answer within 3 seconds.
+fn login_shell_path() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let mark = "__BOTGMA_PATH__"
+    let given = std.sys.Env.var("SHELL") ?? ""
+    let ran = run_within(if given == "" { "/bin/sh" } else { given }, ["-ilc", "printf '\\n$mark%s\\n' \"$$PATH\""], .None, 3) catch { Fail => return "" }
+    for line in std.text.lines(ran.out) { if line.starts_with(mark) { return line[mark.len()..].clone() } }
+    ""
+}
+
+/// The program `command` in `dirs`.
+fn locate(command: str, dirs: Vec<str>) -> Option<str> needs { std.sys.Fs } {
+    for d in dirs {
+        let path = std.path.join(d, command)
+        if stat_of(path) is .Some(st) { if st.kind == .File && st.mode & 0o111 != 0 { return .Some(path) } }
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sending
+
+/// The threads of `app` in the project of `folder` that can take notes (id, title), newest first:
+/// T3 Code's not settled; none for the terminal apps (their sessions take no message from outside)
+/// nor for a folder T3 Code does not know yet.
+fn agent_threads(app: AgentApp, bin: str, folder: str) -> Vec<(str, str)> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    if !app.threads { return [] }
+    let listed = run_agent(bin, ["thread", "list", "--project", folder.clone(), "--json"], .None) catch { Fail { why } => {
+        if is_unknown_project(why) { return [] }
+        fail Fail { why }
+    } }
+    let d = Doc.new()
+    let list = d.parse(std.bytes.of_str(listed)) catch { BadJson { at } => fail Fail { why: "T3 Code listed no threads: not JSON at byte $at" } }
+    if list.tag != ARR { fail Fail { why: "T3 Code listed no threads: a list expected" } }
+    let out: Vec<(str, str)> = []
+    for i in 0..list.len() {
+        let one = d.at(list, i)
+        let id = d.text_of(d.named(one, "threadId"))
+        if id == "" || d.named(one, "settled").is_true() || out.len() == THREADS { continue }
+        let title = d.text_of(d.named(one, "title"))
+        out.push((id, if title == "" { "Untitled thread" } else { title }))
+    }
+    out
+}
+
+fn is_unknown_project(why: str) -> bool { why.contains("No T3 Code project matches") }
+
+/// Sends notes to `app`: to its thread `thread`, or to a new thread or session. The thread that got
+/// them and its link, when the app has threads.
+fn send_notes(app: AgentApp, bin: str, folder: str, project: str, notes: Vec<Note>, thread: Option<str>) -> Option<(str, str)> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    if notes.len() == 0 { fail Fail { why: "no annotation to send" } }
+    let text = notes_prompt(app.name, folder, project, notes)
+    if !app.threads {
+        if thread is .Some(_) { fail Fail { why: "${app.name} takes notes in a new session only" } }
+        let script = terminal_script(bin, folder, text)?
+        system_open(script) catch { Fail { why } => {
+            remove_file(script)
+            fail Fail { why }
+        } }
+        return .None
+    }
+    let id = if thread is .Some(id) {
+        t3_send(bin, id, text)?
+        id.clone()
+    } else { t3_start(bin, folder, text, notes_title(notes))? }
+    let link = thread_link(bin, id)?
+    // The thread is running either way: a failure to show it leaves its link in the note.
+    open_thread_link(link) catch { Fail => () }
+    .Some((id, link))
+}
+
+/// The first message of the thread: which notes to fix, and how.
+fn notes_prompt(app: str, folder: str, project: str, notes: Vec<Note>) -> str {
+    let out = "Fix my Botgma annotations on the maquette of this project ($folder), with the Botgma MCP server: read the skill `botgma-annotations` (`skills` action=read), then the notes with the `annotations` tool (project `$project`). Start each note before you fix it and resolve it once it is done; ask me with a reply when something is unclear. A note about a version of the maquette is fixed in that version: switch to it first (`versions`). The list shows these notes as sent to $app: that is this thread.\n\nThe notes:\n"
+    for n in notes {
+        let place = if n.general { "the whole maquette" } else if n.node_name is .Some(layer) { "on $layer" } else { "a spot on the canvas" }
+        let version = if n.version is .Some(v) { ", ${version_label(v)}" } else { "" }
+        out.push("- ${n.id} ($place$version): ${n.text}\n")
+    }
+    out
+}
+
+/// The message a reply makes in the note's thread: which note it answers, and how to act on it.
+fn reply_message(project: str, note: Note, reply: str) -> str {
+    "My reply to Botgma annotation ${note.id} (maquette `$project`: \"${top_line(note.text)}\"):\n\n$reply\n\nAct on it with the Botgma MCP server: the `annotations` tool lists the note with all its replies. Ask me with a reply when something is unclear, and resolve the note once it is done."
+}
+
+fn top_line(text: str) -> str {
+    let end = find(text, '\n')
+    if end > 0 && end < text.len() && text.byte(end - 1) == '\r' { end -= 1 }
+    text[0..end].clone()
+}
+
+/// A thread's title: the first note's first line, shortened.
+fn notes_title(notes: Vec<Note>) -> str {
+    let (out, count) = ("Botgma: ", 0u64)
+    for c in std.text.chars(top_line(notes[0].text)) {
+        if count == 60 {
+            out.push("…")
+            break
+        }
+        out.push_char(c)
+        count += 1
+    }
+    if notes.len() == 1 { out } else { "$out (+${notes.len() - 1})" }
+}
+
+/// Starts a T3 Code thread in the project of `folder`, added to T3 Code when it does not know it
+/// yet. Its id.
+fn t3_start(t3: str, folder: str, prompt: str, title: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let args: Vec<str> = ["thread", "start", folder.clone(), "-", "--title", title.clone(), "--json"]
+    let out = run_agent(t3, args, .Some(prompt.clone())) catch { Fail { why } => {
+        if !is_unknown_project(why) { fail Fail { why } }
+        let _ = run_agent(t3, ["project", "add", folder.clone()], .None)?
+        run_agent(t3, args, .Some(prompt.clone()))?
+    } }
+    json_text(out, ["threadId"]) ?? fail Fail { why: "T3 Code started no thread: ${trimmed(out)}" }
+}
+
+/// Sends a message to a T3 Code thread: a busy one gets it as its next turn.
+fn t3_send(t3: str, thread: str, message: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let _ = run_agent(t3, ["thread", "send", safe_thread(thread)?, "-"], .Some(message.clone()))?
+}
+
+/// The link of a T3 Code thread (`https://app.t3.codes/threads/<environment>/<thread>`).
+fn thread_link(t3: str, thread: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let shown = run_agent(t3, ["thread", "show", safe_thread(thread)?, "--json"], .None)?
+    json_text(shown, ["thread", "link"]) ?? fail Fail { why: "T3 Code gave no link for thread $thread" }
+}
+
+/// A thread id as `t3` takes it (`3f2a0460-07ca…`, `mcp:ec5d…`): it comes from the notes' file,
+/// which agents and commits change, so nothing in it may read as an option or a path.
+fn safe_thread(thread: str) -> str fails { Fail } {
+    if thread == "" || thread.starts_with("-") || !only_has(thread, "-_:.") { fail Fail { why: "'$thread' is not a T3 Code thread id" } }
+    thread.clone()
+}
+
+/// Whether `s` holds letters and digits (ASCII), and signs of `more` only.
+fn only_has(s: str, more: str) -> bool {
+    for b in std.bytes.of_str(s) { if !is_letter(b) && !is_digit(b) && find(more, b) == more.len() { return false } }
+    true
+}
+
+/// A text of a JSON document, by its path; none when it is empty.
+fn json_text(json: str, path: [str]) -> Option<str> {
+    let d = Doc.new()
+    let v = d.parse(std.bytes.of_str(json)) catch { BadJson => return .None }
+    for name in path { v = d.named(v, name) }
+    let text = d.text_of(v)
+    if text == "" { .None } else { .Some(text) }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Opening
+
+/// Opens the link of a T3 Code thread in its app, else in the browser. Any other link is refused:
+/// it comes from the notes' file, which a cloned repository can bring.
+fn open_thread_link(link: str) needs { std.sys.Process } fails { Fail } {
+    let own = thread_app_link(link) ?? fail Fail { why: "not a T3 Code thread link: $link" }
+    system_open(own) catch { Fail => system_open(link)? }
+}
+
+/// The T3 Code app's own link for a thread (`t3code://threads/<environment>/<thread>`), whose ids
+/// stay percent-encoded (`mcp%3A…`).
+fn thread_app_link(link: str) -> Option<str> {
+    let start = "https://app.t3.codes/threads/"
+    if !link.starts_with(start) { return .None }
+    let parts = std.text.split(link[start.len()..].clone(), "/")
+    if parts.len() < 2 || parts[0] == "" || parts[1] == "" || !only_has(parts[0], "-_.%:") || !only_has(parts[1], "-_.%:") { return .None }
+    for part in parts[2..] { if part != "" { return .None } }
+    .Some("t3code://threads/${parts[0]}/${parts[1]}")
+}
+
+/// Opens a file or a link with the app the system has for it.
+fn system_open(target: str) needs { std.sys.Process } fails { Fail } {
+    let c = std.sys.command("/usr/bin/open")
+    c.args = [target.clone()]
+    c.timeout_ns = 5000000000
+    let out = std.sys.run_bytes(c, 0) catch { std.sys.IoError { kind, .. } => {
+        // Still running after 5 seconds: it has found an app.
+        if kind == .TimedOut { return }
+        fail Fail { why: "could not open $target: ${io_text(kind)}" }
+    } }
+    if out.status != .Code(0) { fail Fail { why: "no app opens $target on this computer" } }
+}
+
+/// The script a terminal runs: it deletes itself, goes to the project folder and starts the agent
+/// with the prompt. Its path.
+fn terminal_script(bin: str, folder: str, prompt: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    let body = "#!/bin/sh\nrm -f -- \"$$0\"\ncd -- ${shell_quoted(folder)} || exit 1\nexec ${shell_quoted(bin)} ${shell_quoted(prompt)}\n"
+    // `.command`: the files macOS opens in the user's terminal. Made here and the user's only.
+    let path = temp_path("agent", ".command")
+    write_new(path, std.text.into_bytes(body), 0o700, false) catch { std.sys.IoError { kind, .. } => fail Fail { why: "could not write $path: ${io_text(kind)}" } }
+    path
+}
+
+/// A name of Botgma's own in the system's temporary folder.
+fn temp_path(what: str, end: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let folder = std.sys.temp_dir()
+    let seed = std.sys.Fs.temp_seed(folder)
+    std.path.join(folder, "botgma-$what-${seed.0}-${seed.1}$end")
+}
+
+/// A word for `sh`, whatever it holds (quotes, newlines, `$$`).
+fn shell_quoted(s: str) -> str { "'${s.replace("'", "'\\''")}'" }
+
+// ---------------------------------------------------------------------------------------------
+// Running a command
+
+/// What a command wrote, and whether it went well.
+struct Ran { ok: bool, out: str, err: str }
+
+/// Runs a command of an agent app, `input` on its standard input: what it wrote, or its error.
+fn run_agent(bin: str, args: Vec<str>, input: Option<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let name = std.path.file_name(bin) catch { std.NotFound => "" }
+    let ran = run_within(bin, args, input, AGENT_SECONDS) catch { Fail { why } => fail Fail { why: "$name ${args[0]}: $why" } }
+    if ran.ok { return ran.out }
+    let (err, out) = (trimmed(ran.err), trimmed(ran.out))
+    fail Fail { why: "$name ${args[0]} failed: ${if err != "" { err } else if out != "" { out } else { "no message" }}" }
+}
+
+/// Runs a command, stopped after `seconds`. It reads and writes files, not pipes: a server it leaves
+/// running in the background (`t3` starts its own) would hold a pipe open, and the wait with it.
+fn run_within(bin: str, args: Vec<str>, input: Option<str>, seconds: u64) -> Ran needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    if !exists(bin) { fail Fail { why: "could not start: ${io_text(.NotFound)}" } }
+    let folder = temp_path("run", "")
+    // The user's only: the notes go through it, and are removed as soon as the command reads them.
+    std.sys.Fs.create_dir_mode(folder, 0o700) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot write in the temporary folder: ${io_text(kind)}" } }
+    defer remove_all(folder)
+    write_new(std.path.join(folder, "in"), std.bytes.of_str(input ?? ""), PRIVATE, false) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot write in the temporary folder: ${io_text(kind)}" } }
+    let c = std.sys.command("/bin/sh")
+    c.args = ["-c", "d=$$0; exec 3< \"$$d/in\"; rm \"$$d/in\"; exec \"$$@\" <&3 3<&- > \"$$d/out\" 2> \"$$d/err\"", folder.clone(), bin.clone()]
+    c.args.append_move(args.clone())
+    c.timeout_ns = seconds * 1000000000
+    let out = std.sys.run_bytes(c, 0) catch { std.sys.IoError { kind, .. } => fail Fail { why: if kind == .TimedOut { "no answer after $seconds s" } else { "could not start: ${io_text(kind)}" } } }
+    Ran { ok: out.status == .Code(0), out: text_or_empty(std.path.join(folder, "out")), err: text_or_empty(std.path.join(folder, "err")) }
+}
+
+/// The text of a file, "" when it is not there.
+fn text_or_empty(path: str) -> str needs { std.sys.Fs } { std.text.from_utf8_lossy(std.sys.Fs.read(path) catch { std.sys.IoError => return "" }) }

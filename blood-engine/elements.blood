@@ -1,0 +1,493 @@
+namespace engine
+
+// The markup of a layer and of those under it, before printing. Instances become components
+// (JSX) or their expanded markup (HTML), `as` picks the element, `link` makes an anchor to another
+// screen. The middle of the Rust engine's `codegen.rs`.
+
+/// What an element holds: nothing (`<div></div>`), nothing ever (`<img />`), a text on the same
+/// line, or others. `Raw` is no element: its text is printed as it is (inline SVG, a comment).
+@derive(Copy, Eq)
+enum Body { Empty, Void, Inline, Kids, Raw }
+
+/// An attribute: a text, or a JSX expression.
+struct Given { name: str, text: str, is_expr: bool }
+
+struct Element {
+    /// What matches it across device versions: its name and its kind.
+    key: str
+    /// "Name (id)" for the header.
+    label: str
+    tag: str
+    attrs: Vec<Given>
+    classes: Classes
+    /// Classes of the larger breakpoints (`md:flex-row`), after a merge.
+    responsive: Vec<str>
+    /// Display when no display class is set.
+    display: str
+    /// Resets that depend on the element (a text's style), before those of [[RESETS]].
+    resets: Vec<Cls>
+    body: Body
+    text: str
+    /// Ranks in [[Gen]]'s `items`.
+    kids: Vec<u64>
+    /// A comment line before it: the component an expanded instance comes from.
+    comment: Option<str>
+}
+
+fn Element.new(key: str, label: str, tag: str, display: str, body: Body) -> Element {
+    Element {
+        key: key.clone(), label: label.clone(), tag: tag.clone(), attrs: [], classes: Classes { list: [] }, responsive: []
+        display: display.clone(), resets: [], body, text: "", kids: [], comment: .None
+    }
+}
+
+fn Element.set(mut e: Element, name: str, text: str) { e.attrs.push(Given { name: name.clone(), text: text.clone(), is_expr: false }) }
+
+/// Shows the element as `tag` with this body.
+fn Element.close(mut e: Element, tag: str, body: Body) {
+    e.tag = tag.clone()
+    e.body = body
+    // A clamped text is a -webkit-box: shown again, it must stay one.
+    e.display = if e.classes.has("line-clamp") { "[display:-webkit-box]" } else { default_display(tag) }
+}
+
+/// Display of an element without a display class (Tailwind's preflight makes img and svg blocks).
+fn default_display(tag: str) -> str {
+    match tag {
+        "span" | "a" | "label" | "i" | "strong" | "em" => "inline"
+        "button" | "input" | "select" | "textarea" => "inline-block"
+        _ => "block"
+    }
+}
+
+/// Whether an element's content must be phrasing content: no `<p>` or `<div>` inside.
+fn is_phrasing(tag: str) -> bool {
+    match tag {
+        "a" | "button" | "label" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "p" | "span" | "li" => true
+        _ => false
+    }
+}
+
+fn Gen.add_item(mut g: Gen, move e: Element) -> Option<u64> {
+    g.items.push(e)
+    .Some(g.items.len() - 1)
+}
+
+fn Gen.raw(mut g: Gen, key: str, label: str, text: str) -> Option<u64> {
+    let e = Element.new(key, label, "", "", .Raw)
+    e.text = text.clone()
+    g.add_item(e)
+}
+
+/// One layer and those under it, none when it is hidden.
+fn Gen.build(mut g: Gen, mut st: Studio, mut d: Doc, o: V, on: Within) -> Option<u64> needs { std.sys.Fs } {
+    let shown = d.get(o, K_VISIBLE)
+    if o.tag != OBJ || shown.tag == FALSE { return .None }
+    let name = d.word(o, K_NAME)
+    let ty = d.type_name(o)
+    let id = d.word(o, K_ID)
+    let label = if name == "" { "$ty $id" } else { "$name ($id)" }
+    let note = one_line(d.str(d.named(o, "note")))
+    if note != "" { let _ = g.layer_notes.insert("${if name == "" { label } else { name }}: $note") }
+    if g.in_component && starts(d.str(shown), "{") { g.note("$label shows when ${d.text_of(shown)}: render it conditionally") }
+    if ty == "instance" { return g.instance(mut st, mut d, o, on, label) }
+    let source = d.named(o, "source")
+    if source.tag == STR { g.sources.insert(id.clone(), "$label → ${d.text_of(source)}") }
+    let key = "$name\u{1f}$ty"
+    if is_vector(ty) { return g.raw(key, label, g.vector(mut st, mut d, id, name)) }
+    let e = Element.new(key, label, "", "", .Empty)
+    e.classes = g.box_classes(mut d, o, on, label)
+    // Without its own row or column gap, a frame uses `gap` for both.
+    if e.classes.get("gap") is .Some(gap) {
+        e.resets.push(Cls { group: "row-gap", value: "gap-y-${gap[4..]}" })
+        e.resets.push(Cls { group: "column-gap", value: "gap-x-${gap[4..]}" })
+    }
+    g.open_attrs(d, o, on, mut e)
+    match ty {
+        "text" => g.text_element(mut d, o, mut e)
+        "image" => g.image_element(d, o, mut e)
+        "icon" => g.icon_element(mut d, o, mut e)
+        _ => g.frame_element(mut st, mut d, o, on, ty, mut e)
+    }
+    g.add_item(e)
+}
+
+/// The attributes a layer asks for, and its tag when it says one ("" otherwise).
+fn Gen.open_attrs(mut g: Gen, d: Doc, o: V, on: Within, mut e: Element) {
+    let id = d.word(o, K_ID)
+    if on.screen {
+        e.set("id", slug(named_or(d, o, "screen")))
+        if g.p.page_of(d, id) is .Some(i) { g.mode_attrs(d, g.p.pages[i].modes, mut e) }
+    }
+    g.mode_attrs(d, d.get(o, K_MODES), mut e)
+    let tag = d.text_of(d.named(o, "as"))
+    if ELEMENTS.any({ t => t == tag }) { e.tag = tag }
+    let link = d.named(o, "link")
+    if link.tag != STR { return }
+    // Going to another screen is a link, even when it looks like a button.
+    if e.tag == "" || e.tag == "button" { e.tag = "a" }
+    e.set(if e.tag == "a" { "href" } else { "data-href" }, g.href(d, d.text_of(link)))
+}
+
+/// `link`: another screen (its id) is `#<screen-slug>`; a web, mail or phone link, a path or an
+/// anchor stays as it is (never a `javascript:` link).
+fn Gen.href(g: Gen, d: Doc, link: str) -> str {
+    let low = lower_text(trim(link))
+    for start in ["http://", "https://", "mailto:", "tel:", "/", "#"] { if low.starts_with(start) { return link.clone() } }
+    "#${slug(named_or(d, g.p.find(d, link), link))}"
+}
+
+/// The `modes` of a frame as the data attributes the tokens export selects
+/// (`[data-theme="dark"]`). Responsive collections switch with media queries instead.
+fn Gen.mode_attrs(g: Gen, d: Doc, modes: V, mut e: Element) {
+    for name in d.names_in(modes) {
+        let mode = d.named(modes, name)
+        if mode.tag != STR { continue }
+        for c in g.vars.cols {
+            if !eq_fold(d.str(c.name), name) { continue }
+            let attr = "data-${slug(d.text_of(c.name))}"
+            let is_first = c.modes.len() > 0 && eq_fold(d.str(c.modes[0]), d.str(mode))
+            if !c.is_responsive(d) && !is_first && !e.attrs.any({ a => a.name == attr }) { e.set(attr, slug(d.text_of(mode))) }
+            break
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Instances
+
+/// What places an instance in its parent.
+const PLACING: [str; 14] = ["w", "h", "minW", "maxW", "minH", "maxH", "alignSelf", "colSpan", "absolute", "x", "y", "right", "bottom", "scroll"]
+
+/// An instance: its component in JSX, its expanded markup in HTML.
+fn Gen.instance(mut g: Gen, mut st: Studio, mut d: Doc, o: V, on: Within, label: str) -> Option<u64> needs { std.sys.Fs } {
+    let of = d.get(o, K_OF)
+    let id = d.word(o, K_ID)
+    let main = g.sc.b.lib.pick(mut d, of, d.get(o, K_VARIANT))
+    let own = d.get(main, K_COMPONENT)
+    let name = d.text_of(if own.tag == STR { own } else { of })
+    let main_id = d.get(main, K_ID)
+    g.used.insert("${g.component_name(name)} (${if main_id.tag == STR { d.text_of(main_id) } else { "?" }})", g.component_source(d, name, main))
+    if d.get(o, K_OVERRIDES).is_some() { g.note("instance $id has overrides: compare with `get_tree`") }
+    let key = "${d.word(o, K_NAME)}\u{1f}instance:${d.text_of(of)}"
+    if g.jsx { return g.component_element(mut d, o, on, main, Element.new(key, label, g.component_name(name), "", .Void)) }
+    // One level: the instances inside come back here, under the same `nesting`.
+    let warnings = Warnings.new()
+    let v = d.new_str(name)
+    let given = d.new_str(id)
+    let entered = g.nesting.enter(d, v, given, mut warnings)
+    let whole = if entered { g.sc.b.lib.expand(mut d, o, given, mut warnings) } else { V.none() }
+    for w in warnings.list { g.note(w) }
+    let out: Option<u64> = .None
+    if whole.is_some() {
+        let link = d.named(o, "link")
+        let link_key = d.key("link")
+        if link.is_some() { whole = d.with(whole, link_key, link) }
+        out = g.build(mut st, mut d, whole, on)
+        if out is .Some(at) { g.name_expanded(at, key, label, name) }
+    } else {
+        out = g.raw(key, label, g.comment(name))
+    }
+    if entered { g.nesting.leave() }
+    out
+}
+
+/// Makes an expanded instance known as itself, after a comment naming its component.
+fn Gen.name_expanded(mut g: Gen, at: u64, key: str, label: str, name: str) {
+    if g.items[at].body == .Raw { return }
+    g.items[at].key = key.clone()
+    g.items[at].label = label.clone()
+    g.items[at].comment = .Some(name.clone())
+}
+
+fn Gen.component_element(mut g: Gen, mut d: Doc, o: V, on: Within, main: V, move e: Element) -> Option<u64> {
+    let variant = d.get(o, K_VARIANT)
+    for (given, is_prop) in [(variant, false), (d.get(o, K_PROPS), true)] {
+        for k in d.names_in(given) {
+            // A variant property goes before a prop of the same name.
+            if is_prop && d.named(variant, k).is_some() { continue }
+            if !is_ident(k, true) {
+                g.note("instance ${d.word(o, K_ID)}: '$k' is not a prop name React accepts: left out")
+                continue
+            }
+            let v = d.named(given, k)
+            e.attrs.push(Given { name: k.clone(), text: if v.tag == STR { d.text_of(v) } else { d.json(v) }, is_expr: v.tag != STR })
+        }
+    }
+    let link = d.named(o, "link")
+    if link.tag == STR { e.set("href", g.href(d, d.text_of(link))) }
+    let place: Vec<(str, V)> = [("type", d.new_str("instance"))]
+    for k in PLACING { place.push((k.clone(), d.named(o, k))) }
+    let own = d.object_of(place)
+    e.classes = g.box_classes(mut d, own, Within { parent: on.parent, screen: false }, e.label)
+    // Its root's display, for `hidden` and `md:<display>` in a responsive merge.
+    let tag = d.named(main, "as")
+    e.display = match d.flow_of(main) {
+        .Grid => "grid"
+        .Free => default_display(if tag.tag == STR { d.text_of(tag) } else { "div" })
+        _ => "flex"
+    }
+    g.add_item(e)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vectors
+
+/// The boxes of a page as laid out for `top`, its top-level layer.
+struct LaidTop { at: u64, top: V, laid: Laid }
+
+/// Whether a layer is drawn as inline SVG.
+fn is_vector(ty: str) -> bool {
+    match ty {
+        "svg" | "path" | "polygon" | "star" | "boolean" | "line" => true
+        _ => false
+    }
+}
+
+/// The inline SVG of a layer as rendered, or a comment saying why there is none.
+fn Gen.vector(mut g: Gen, mut st: Studio, mut d: Doc, id: str, name: str) -> str needs { std.sys.Fs } {
+    let svg = g.drawn(mut st, mut d, id) catch { Fail { why } => return g.comment("$name: $why") }
+    if name != "" { svg = "<svg aria-label=\"${escaped(name)}\" role=\"img\"${svg[4..]}" }
+    // Braces are JavaScript in JSX: a drawing's own (a text, an attribute) are references.
+    svg.replace("{", "&#123;").replace("}", "&#125;")
+}
+
+fn Gen.drawn(mut g: Gen, mut st: Studio, mut d: Doc, id: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let at = g.p.page_holding(d, id) ?? fail Fail { why: "node '$id' not found" }
+    // What is laid out depends only on the top-level layer holding it: once for all its vectors.
+    let top = g.p.top_holding(d, at, id)
+    let known = if g.shown is .Some(s) { s.at == at && s.top.same(top) } else { false }
+    if !known { g.shown = .Some(LaidTop { at, top, laid: st.lay_out_layer(mut g.sc, mut d, g.p, at, id) }) }
+    let .Some(shown) = g.shown else { fail Fail { why: "node '$id' not found" } }
+    std.text.from_utf8_lossy(st.draw_found(d, g.p.id, shown.laid, id, .None, "")?.svg)
+}
+
+fn escaped(s: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    push_escaped(mut out, s)
+    std.text.from_utf8_lossy(out)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Elements
+
+/// Text content: escaped, and braces kept literal in JSX. `{prop}` placeholders of a component's
+/// definition stay expressions.
+fn Gen.content(g: Gen, s: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s[i]
+        i += 1
+        if c == '&' { out.push_str("&amp;") } else if c == '<' { out.push_str("&lt;") } else if c == '>' { out.push_str("&gt;") } else if c == '\n' {
+            out.push_str(if g.jsx { "<br />" } else { "<br>" })
+        } else if g.jsx && (c == '{' || c == '}') {
+            let end = find_from(s, '}', i)
+            if c == '{' && g.in_component && end < s.len() && is_ident(s[i..end], false) {
+                out.push_bytes(s[i - 1..end + 1])
+                i = end + 1
+            } else {
+                out.push_str(if c == '{' { "{\"{\"}" } else { "{\"}\"}" })
+            }
+        } else {
+            out.push_byte(c)
+        }
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+fn Gen.text_element(mut g: Gen, mut d: Doc, o: V, mut e: Element) {
+    let style = g.text_classes(mut d, o, mut e.classes, mut e.resets, e.label)
+    let look = Look { own: o, style, chosen: V.none(), name: "", carried: false }
+    let tag = if e.tag != "" { e.tag.clone() } else if g.phrasing { "span" } else { "p" }
+    let text = if d.get(o, K_TEXT).is_some() { d.written(d.get(o, K_TEXT)) } else { "" }
+    let (list, marker) = list_of(d.text_of(look.get(d, K_LIST)))
+    let spans = d.get(o, K_SPANS)
+    let rich = spans.tag == ARR
+    let apart = g.spacing(mut d, look.get(d, K_PARAGRAPH_SPACING)) ?? "0"
+    let spaced = apart != "0" && text.contains("\n")
+    if spaced && (list != "" || rich) { g.note("paragraphSpacing of ${e.label} is not translated in a list or rich text") }
+    spaced = spaced && list == "" && !rich
+    if d.has_fixed_height(o) {
+        // `valign` places the text in a fixed height.
+        let at = match d.text_of(look.get(d, K_VALIGN)) {
+            "center" | "middle" => "center"
+            "bottom" | "end" => "end"
+            _ => ""
+        }
+        if at != "" { if spaced { e.classes.add("justify-content", "justify-$at") } else { e.classes.add("align-content", "content-$at") } }
+    }
+    if list != "" {
+        e.classes.add("list-style-type", marker)
+        e.classes.add("pl", "5")
+        for part in std.text.split(text, "\n") {
+            let i = e.kids.len()
+            let item = Element.new("\u{1f}li$i", "${e.label} item ${i + 1}", "li", "list-item", .Inline)
+            item.text = g.content(part)
+            if g.add_item(item) is .Some(at) { e.kids.push(at) }
+        }
+        return e.close(list, .Kids)
+    }
+    if rich { e.text = g.spans(mut d, spans) } else if spaced {
+        // Paragraphs spaced apart: one span each in a column.
+        e.classes.add("display", "flex")
+        e.classes.add("flex-direction", "flex-col")
+        e.classes.add("gap", "gap-$apart")
+        for part in std.text.split(text, "\n") { e.text.push("<span>${g.content(part)}</span>") }
+    } else {
+        e.text = g.content(text)
+    }
+    e.close(tag, .Inline)
+}
+
+/// The element and the marker class of a text's `list`, "" for none.
+fn list_of(s: str) -> (str, str) {
+    match s {
+        "bullet" | "disc" | "ul" => ("ul", "list-disc")
+        "number" | "ordered" | "ol" => ("ol", "list-decimal")
+        _ => ("", "")
+    }
+}
+
+fn Doc.has_fixed_height(d: Doc, o: V) -> bool {
+    let kind = parse_dim(d, d.get(o, K_H)).kind
+    d.get(o, K_H).is_some() && kind != .Hug && kind != .Fill
+}
+
+/// A rich text: each span with its own classes.
+fn Gen.spans(mut g: Gen, mut d: Doc, spans: V) -> str {
+    let out = ""
+    for i in 0..spans.len() {
+        let span = d.at(spans, i)
+        let body = g.content(d.str(if span.tag == OBJ { d.get(span, K_TEXT) } else { span }))
+        let classes = if span.tag == OBJ { g.span_classes(mut d, span) } else { [] }
+        if classes.len() == 0 { out.push(body) } else { out.push("<span ${g.class_attr()}=\"${escaped(std.text.join(classes, " "))}\">$body</span>") }
+    }
+    out
+}
+
+fn Gen.image_element(mut g: Gen, d: Doc, o: V, mut e: Element) {
+    let src = d.word(o, K_SRC)
+    if src == "placeholder" { g.note("image ${e.label} is a placeholder: use the real image") }
+    let fit = d.word(o, K_FIT)
+    if fit == "tile" || fit == "repeat" { g.note("image ${e.label} is tiled: use a repeated background (bg-repeat)") }
+    e.classes.add("object-fit", match fit {
+        "contain" => "object-contain"
+        "fill" | "stretch" => "object-fill"
+        _ => "object-cover"
+    })
+    e.set("src", if src.contains("://") || src.starts_with("data:") { src } else { "assets/$src" })
+    e.set("alt", d.word(o, K_NAME))
+    e.close("img", .Void)
+}
+
+fn Gen.icon_element(mut g: Gen, mut d: Doc, o: V, mut e: Element) {
+    let named = d.get(o, K_ICON)
+    let icon = if named.tag == STR { d.text_of(named) } else { "circle" }
+    let size = d.size_in(d.get(o, K_W).or(d.get(o, K_SIZE))) ?? 24.0
+    e.classes.remove("width")
+    e.classes.remove("height")
+    e.classes.add("size", "size-${g.spacing(mut d, V.float(size)) ?? "6"}")
+    e.classes.add_some("color", "text-", g.color(mut d, d.get(o, K_COLOR).or(d.get(o, K_FILL))))
+    let stroke = d.size_in(d.get(o, K_STROKE_WIDTH))
+    if g.jsx {
+        let name = pascal(icon)
+        g.used.insert("$name (lucide-react)", .None)
+        e.attrs = []
+        e.set("aria-hidden", "true")
+        if stroke is .Some(w) { e.attrs.push(Given { name: "strokeWidth", text: short(w), is_expr: true }) }
+        return e.close(name, .Void)
+    }
+    if stroke is .Some(w) { g.note("strokeWidth ${short(w)} of icon ${e.label}: set it on the Lucide icon") }
+    e.set("data-lucide", icon)
+    e.set("aria-hidden", "true")
+    e.close("i", .Empty)
+}
+
+fn Gen.frame_element(mut g: Gen, mut st: Studio, mut d: Doc, o: V, on: Within, ty: str, mut e: Element) needs { std.sys.Fs } {
+    if ty == "ellipse" { e.classes.add("border-radius", "rounded-full") }
+    let tag = if e.tag != "" { e.tag.clone() } else if on.screen { "main" } else { "div" }
+    if tag == "button" { e.set("type", "button") }
+    let kids = d.get(o, K_CHILDREN)
+    // An img holds nothing: `<img>…</img>` is invalid HTML and an error in React.
+    if tag == "img" {
+        if d.count(kids) > 0 { g.note("${d.word(o, K_ID)}: an img element has no children; its layers are left out") }
+        return e.close(tag, .Void)
+    }
+    if tag == "input" || tag == "textarea" {
+        if same_css(e.classes.get("position"), .Some("relative")) { e.classes.remove("position") }
+        // The first text inside is the placeholder.
+        if d.first_text(kids) is .Some(t) { e.set("placeholder", t) }
+        return e.close(tag, if tag == "input" { .Void } else { .Empty })
+    }
+    let flow = d.flow_of(o)
+    if flow == .Free && d.count(kids) > 1 { g.note("frames without auto-layout keep their children at fixed positions (absolute): consider auto-layout") }
+    let outer = g.phrasing
+    g.phrasing = outer || is_phrasing(tag)
+    for i in 0..d.count(kids) {
+        if g.build(mut st, mut d, d.at(kids, i), Within { parent: .Some(flow), screen: false }) is .Some(at) { e.kids.push(at) }
+    }
+    g.phrasing = outer
+    e.close(tag, if e.kids.len() == 0 { .Empty } else { .Kids })
+}
+
+/// The first text of `list` and of what it holds.
+fn Doc.first_text(d: Doc, list: V) -> Option<str> {
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        if d.get(v, K_TEXT).tag == STR { return .Some(d.word(v, K_TEXT)) }
+        if d.first_text(d.get(v, K_CHILDREN)) is .Some(t) { return .Some(t) }
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------------------------
+// Printing
+
+fn Gen.class_attr(g: Gen) -> str { if g.jsx { "className" } else { "class" } }
+
+fn Gen.comment(g: Gen, s: str) -> str { if g.jsx { "{/* ${comment_text(s)} */}" } else { "<!-- ${comment_text(s)} -->" } }
+
+fn print_line(mut out: std.bytes.Bytes, depth: u64, s: str) {
+    for _ in 0..depth { out.push_str("  ") }
+    out.push_str(s)
+    out.push_byte('\n')
+}
+
+/// The opening tag of an element.
+fn Gen.opened(g: Gen, e: Element) -> str {
+    let out = "<${e.tag}"
+    for a in e.attrs { if a.is_expr { out.push(" ${a.name}={${a.text}}") } else { out.push(" ${a.name}=\"${escaped(a.text)}\"") } }
+    let classes = e.classes.written("")
+    classes.append_move(e.responsive.clone())
+    if classes.len() > 0 { out.push(" ${g.class_attr()}=\"${escaped(std.text.join(classes, " "))}\"") }
+    out.push(if e.body == .Void && g.jsx { " />" } else { ">" })
+    out
+}
+
+fn Gen.print(g: Gen, at: u64, depth: u64, mut out: std.bytes.Bytes) {
+    let e = g.items[at].clone()
+    if e.body == .Raw { return g.print_raw(e, depth, mut out) }
+    if e.comment is .Some(c) { print_line(mut out, depth, g.comment(c)) }
+    let tag = g.opened(e)
+    match e.body {
+        .Empty => print_line(mut out, depth, "$tag</${e.tag}>")
+        .Inline => print_line(mut out, depth, "$tag${e.text}</${e.tag}>")
+        .Kids => {
+            print_line(mut out, depth, tag)
+            for k in e.kids { g.print(k, depth + 1, mut out) }
+            print_line(mut out, depth, "</${e.tag}>")
+        }
+        _ => print_line(mut out, depth, tag)
+    }
+}
+
+/// Prints an inline SVG or a comment; the classes (its visibility) go on its `<svg>`.
+fn Gen.print_raw(g: Gen, e: Element, depth: u64, mut out: std.bytes.Bytes) {
+    let first = true
+    for line in std.text.lines(e.text) {
+        let marked = first && e.responsive.len() > 0 && line.starts_with("<svg")
+        print_line(mut out, depth, if marked { "<svg ${g.class_attr()}=\"${std.text.join(e.responsive, " ")}\"${line[4..]}" } else { line })
+        first = false
+    }
+}

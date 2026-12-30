@@ -1,0 +1,126 @@
+/// The messages between the page and the shell (`bridge.js`), as values: nothing here touches the
+/// system.
+namespace app.page
+
+/// A message of the page.
+@derive(Eq, Show)
+pub enum Message {
+    /// `window.botgma.invoke(cmd, args)`: `args` as JSON text.
+    Invoke { id: u64, cmd: str, args: str }
+    DropFailed { error: str }
+    Unknown
+}
+
+@derive(Copy, Eq, Show)
+pub struct Rect { pub x: f64, pub y: f64, pub width: f64, pub height: f64 }
+
+const MAX_DRAG_REGIONS: u64 = 8
+
+priv fn json_of(text: str) -> std.json.Value { std.json.Value.parse(text) ?? .Null }
+
+/// The text at `key` of the JSON object `args`.
+pub fn text_arg(args: str, key: str) -> Option<str> {
+    let v = json_of(args)
+    let .Some(field) = v.get_view(key) else { return .None }
+    field.as_str()
+}
+
+/// The list of texts at `key`, or `None` when it is not one.
+pub fn texts_arg(args: str, key: str) -> Option<Vec<str>> {
+    let v = json_of(args)
+    let .Some(field) = v.get_view(key) else { return .None }
+    if !field.is_array() { return .None }
+    let out: Vec<str> = []
+    for i in 0..field.len() {
+        let .Some(item) = field.at_view(i) else { return .None }
+        let .Some(text) = item.as_str() else { return .None }
+        out.push(text)
+    }
+    .Some(out)
+}
+
+pub fn flag_arg(args: str, key: str, fallback: bool) -> bool {
+    let v = json_of(args)
+    let .Some(field) = v.get_view(key) else { return fallback }
+    field.as_bool() ?? fallback
+}
+
+priv fn word(v: std.json.Value, key: str) -> str {
+    let .Some(field) = v.get_view(key) else { return "" }
+    field.as_str() ?? ""
+}
+
+pub fn parse(text: str) -> Message {
+    let v = json_of(text)
+    match word(v, "kind") {
+        "invoke" => {
+            let id = match v.get_view("id") {
+                .Some(field) => field.as_u64() ?? 0
+                .None => 0
+            }
+            let args = match v.get_view("args") {
+                .Some(field) => std.json.encode(field)
+                .None => "{}"
+            }
+            .Invoke { id, cmd: word(v, "cmd"), args }
+        }
+        "drop-failed" => .DropFailed { error: word(v, "error") }
+        _ => .Unknown
+    }
+}
+
+/// The page's drag regions: up to 8 `[x, y, width, height]` with finite, non-negative values
+/// (anything else is left out).
+pub fn drag_regions(args: str) -> Vec<Rect> {
+    let out: Vec<Rect> = []
+    let v = json_of(args)
+    let .Some(rects) = v.get_view("rects") else { return out }
+    if !rects.is_array() { return out }
+    for i in 0..rects.len() {
+        if out.len() == MAX_DRAG_REGIONS { break }
+        if rects.at_view(i) is .Some(item) && rect_of(item) is .Some(rect) { out.push(rect) }
+    }
+    out
+}
+
+priv fn rect_of(v: std.json.Value) -> Option<Rect> {
+    if !v.is_array() || v.len() != 4 { return .None }
+    let n: Vec<f64> = []
+    for i in 0..4 {
+        let .Some(item) = v.at_view(i) else { return .None }
+        let .Some(x) = item.as_f64() else { return .None }
+        if !std.f64.is_finite(x) || x < 0.0 { return .None }
+        n.push(x)
+    }
+    .Some(Rect { x: n[0], y: n[1], width: n[2], height: n[3] })
+}
+
+/// The answer of command `id`: `value` is JSON text.
+pub fn reply(id: str, value: str) -> str { "{\"kind\":\"reply\",\"id\":${id},\"ok\":true,\"value\":${value}}" }
+
+/// The answer of a command that gives nothing back: `error` unless `ok`.
+pub fn done(id: str, ok: bool, error: str) -> str { if ok { reply(id, "null") } else { failure(id, error) } }
+
+pub fn failure(id: str, error: str) -> str { "{\"kind\":\"reply\",\"id\":${id},\"ok\":false,\"value\":${quoted(error)}}" }
+
+/// A live event: `data` is JSON text.
+pub fn event(name: str, data: str) -> str { "{\"kind\":\"event\",\"name\":${quoted(name)},\"data\":${data}}" }
+
+pub fn quoted(text: str) -> str { std.json.encode(text) }
+
+/// The script that gives the page a message (`{…}`) or a list of them (`[…]`), as `bridge.js`
+/// takes them.
+pub fn script(messages: str) -> str { "for(const data of [${messages}].flat())window.dispatchEvent(new MessageEvent('message',{data}))" }
+
+/// The pasteboard type of MIME type `mime`.
+pub fn pasteboard_type(mime: str) -> str {
+    match mime {
+        "text/plain" => "public.utf8-plain-text"
+        "text/html" => "public.html"
+        "image/png" => "public.png"
+        "image/jpeg" => "public.jpeg"
+        "image/svg+xml" => "public.svg-image"
+        "application/pdf" => "com.adobe.pdf"
+        _ => mime.clone()
+    }
+}

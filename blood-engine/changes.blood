@@ -1,0 +1,105 @@
+namespace engine
+
+// The live updates of the app: what changed on disk between two looks, some 250 ms apart. The Rust
+// engine's `viewer::Changes`.
+
+/// The files beside a maquette's own: its notes, and its project.md.
+@derive(Copy, Eq)
+struct Beside { notes: i64, doc: i64 }
+
+/// What was seen last.
+struct Changes {
+    maquettes: Vec<Stamped>
+    beside: Map<str, Beside>
+    /// When the last requests to show something, and the last uses of a tool, were made.
+    shown: u64
+    agent: u64
+}
+
+fn beside(dir: str) -> Beside needs { std.sys.Fs } {
+    Beside { notes: std.num.max(changed_at(std.path.join(dir, NOTES_FILE)), changed_at(std.path.join(dir, DONE_FILE))), doc: changed_at(std.path.join(dir, PROJECT_FILE)) }
+}
+
+/// The maquettes, by id.
+fn Store.sorted_stamps(mut s: Store) -> Vec<Stamped> needs { std.sys.Fs } {
+    let out = s.stamps()
+    out.sort_by { a, b => a.id.cmp(b.id) }
+    out
+}
+
+fn Changes.new(mut s: Store) -> Changes needs { std.sys.Fs } {
+    let c = Changes { maquettes: s.sorted_stamps(), beside: Map.new(), shown: 0, agent: 0 }
+    for m in c.maquettes { c.beside.insert(m.id.clone(), beside(m.dir)) }
+    let state = object_file(s.state_path())
+    c.shown = asked_at(state, "show")
+    c.agent = asked_at(state, "agent")
+    c
+}
+
+/// When the request in key `name` of state.json was made.
+fn asked_at(state: Json, name: str) -> u64 { state.d.named(state.d.named(state.v, name), "t").count_of() ?? 0 }
+
+/// The page whose file changed last: what the agent just edited.
+fn Stamp.edited_page(s: Stamp) -> Option<str> {
+    let last: Option<(str, FileStat)> = .None
+    for p in s.pages {
+        if last is .Some(l) { if l.1.at > p.1.at || (l.1.at == p.1.at && l.0.cmp(p.0) != .Less) { continue } }
+        last = .Some(p.clone())
+    }
+    if last is .Some(l) { .Some(l.0.clone()) } else { .None }
+}
+
+/// The messages to the page since the last look, as a JSON list in the order to send them; none
+/// when nothing changed: `change` (a maquette was changed, added or removed, with the page that
+/// changed), `annotations`, `project_doc`, `show` (the agent asked to show something), `agent` (an
+/// agent used a tool).
+fn Changes.poll(mut c: Changes, mut s: Store) -> Option<std.bytes.Bytes> needs { std.sys.Fs } {
+    let d = Doc.new()
+    let events: Vec<V> = []
+    let now = s.sorted_stamps()
+    let changed: Vec<(str, Option<str>)> = []
+    for m in now {
+        let before = c.maquettes.find { o => o.id == m.id }
+        if before is .Some(b) { if b.stamp == m.stamp { continue } }
+        changed.push((m.id.clone(), m.stamp.edited_page()))
+    }
+    for m in c.maquettes { if !now.any({ n => n.id == m.id }) { changed.push((m.id.clone(), .None)) } }
+    // The first ones go last: the page ends up following those.
+    changed.reverse()
+    for one in changed {
+        let page = if one.1 is .Some(p) { d.new_str(p) } else { V.null() }
+        let project = d.new_str(one.0)
+        let data = d.object_of([("project", project), ("page", page)])
+        events.push(d.event("change", data))
+    }
+    for m in now {
+        let (was, is_now) = (c.beside.lookup(m.id), beside(m.dir))
+        if was == .Some(is_now) { continue }
+        c.beside.insert(m.id.clone(), is_now)
+        for (name, same) in [("annotations", was is .Some(w) && w.notes == is_now.notes), ("project_doc", was is .Some(x) && x.doc == is_now.doc)] {
+            if same { continue }
+            let project = d.new_str(m.id)
+            let data = d.object_of([("project", project)])
+            events.push(d.event(name, data))
+        }
+    }
+    c.maquettes = now
+    let state = object_file(s.state_path())
+    for name in ["show", "agent"] {
+        let at = asked_at(state, name)
+        if at == (if name == "show" { c.shown } else { c.agent }) { continue }
+        if name == "show" { c.shown = at } else { c.agent = at }
+        let data = state.d.named(state.v, name)
+        if data.is_some() {
+            let own = d.import(state.d, data)
+            events.push(d.event(name, own))
+        }
+    }
+    if events.len() == 0 { return .None }
+    let all = d.list_of(events)
+    .Some(d.compact(all))
+}
+
+fn Doc.event(mut d: Doc, name: str, data: V) -> V {
+    d.object_of([("kind", d.new_str("event")), ("name", d.new_str(name)), ("data", data)])
+}

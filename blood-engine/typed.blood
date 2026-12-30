@@ -1,0 +1,260 @@
+namespace engine
+
+// The objects of a maquette's files whose fields are known (its variables, its pages, its
+// notes…): read with their types checked and unknown fields left out, and written with their
+// fields in the Rust engine's order. Layers are free JSON: kept as they are.
+
+/// Why something was refused, for the user or the agent.
+pub struct Fail { pub why: str }
+
+/// A number written as a 32-bit one is, in a shaped object: the `n` of its [[V]].
+const SINGLE: u32 = 1
+
+fn V.or_none(v: V) -> V { if v.tag == NULL { V.none() } else { v } }
+
+fn V.number(n: u64) -> V { V.int(n.to_i64()) }
+
+/// The whole number of a value, none when it is not one from 0 up.
+fn V.count_of(v: V) -> Option<u64> { if v.tag == INT && v.a.to_i64() >= 0 { .Some(v.a) } else { .None } }
+
+fn bad_field(name: str, what: str) -> Fail { Fail { why: "field `$name` is not $what" } }
+
+fn Doc.named(d: Doc, o: V, name: str) -> V { d.get_named(o, name) }
+
+fn Doc.object(d: Doc, v: V, what: str) fails { Fail } { if v.tag != OBJ { fail Fail { why: "$what is not an object" } } }
+
+/// A field that must be there.
+fn Doc.need(d: Doc, o: V, name: str) -> V fails { Fail } {
+    let v = d.named(o, name)
+    if v.tag == NONE { fail Fail { why: "missing field `$name`" } }
+    v
+}
+
+fn Doc.need_text(d: Doc, o: V, name: str) -> V fails { Fail } {
+    let v = d.need(o, name)?
+    if v.tag != STR { fail bad_field(name, "a text") }
+    v
+}
+
+/// A text or nothing (null counts as nothing).
+fn Doc.maybe_text(d: Doc, o: V, name: str) -> V fails { Fail } {
+    let v = d.named(o, name).or_none()
+    if v.is_some() && v.tag != STR { fail bad_field(name, "a text") }
+    v
+}
+
+fn Doc.maybe_count(d: Doc, o: V, name: str) -> V fails { Fail } {
+    let v = d.named(o, name).or_none()
+    if v.is_some() && v.count_of() is .None { fail bad_field(name, "a whole number") }
+    v
+}
+
+fn Doc.need_count(d: Doc, o: V, name: str) -> u64 fails { Fail } {
+    let _ = d.need(o, name)?
+    d.named(o, name).count_of() ?? fail bad_field(name, "a whole number")
+}
+
+/// A whole number, 0 when missing.
+fn Doc.count_or_zero(d: Doc, o: V, name: str) -> u64 fails { Fail } {
+    if d.named(o, name).tag == NONE { return 0 }
+    d.need_count(o, name)?
+}
+
+/// A list, empty when missing.
+fn Doc.list_or_empty(mut d: Doc, o: V, name: str) -> V fails { Fail } {
+    let v = d.named(o, name)
+    if v.tag == NONE { return d.empty_list() }
+    if v.tag != ARR { fail bad_field(name, "a list") }
+    v
+}
+
+/// An object, empty when missing.
+fn Doc.map_or_empty(mut d: Doc, o: V, name: str) -> V fails { Fail } {
+    let v = d.named(o, name)
+    if v.tag == NONE { return d.empty_object() }
+    if v.tag != OBJ { fail bad_field(name, "an object") }
+    v
+}
+
+/// An object of texts, empty when missing.
+fn Doc.texts_or_empty(mut d: Doc, o: V, name: str) -> V fails { Fail } {
+    let v = d.map_or_empty(o, name)?
+    for i in 0..v.len() { if d.entries[v.a + i].v.tag != STR { fail bad_field(name, "an object of texts") } }
+    v
+}
+
+fn Doc.empty_list(mut d: Doc) -> V {
+    let base = d.open_items.len()
+    d.close_list(base)
+}
+
+fn Doc.empty_object(mut d: Doc) -> V {
+    let base = d.open_entries.len()
+    d.close_object(base)
+}
+
+fn Doc.list_of(mut d: Doc, items: Vec<V>) -> V {
+    let base = d.open_items.len()
+    d.open_items.append_copy(items)
+    d.close_list(base)
+}
+
+/// An object with its fields in the order given, those without a value left out.
+fn Doc.record(mut d: Doc, fields: Vec<(str, V)>) -> V {
+    let base = d.open_entries.len()
+    for f in fields {
+        if f.1.tag == NONE { continue }
+        let key = d.key(f.0)
+        d.open_entries.push(Entry { key, v: f.1 })
+    }
+    d.close_object(base)
+}
+
+/// [[Doc.record]] with the fields sorted, as a free JSON object holds them.
+fn Doc.object_of(mut d: Doc, fields: Vec<(str, V)>) -> V {
+    let base = d.open_entries.len()
+    for f in fields {
+        if f.1.tag == NONE { continue }
+        let key = d.key(f.0)
+        d.open_entry(base, key, f.1)
+    }
+    d.close_object(base)
+}
+
+/// `v` as free JSON: the fields of its objects sorted, `depth` levels down (the layers below are
+/// free JSON already), its numbers all 64-bit.
+fn Doc.sorted(mut d: Doc, v: V, depth: u64) -> V {
+    if depth == 0 { return v }
+    if v.tag == FLOAT { return V { n: 0, ..v } }
+    if v.tag == ARR {
+        let base = d.open_items.len()
+        for i in 0..v.len() {
+            let item = d.sorted(d.at(v, i), depth - 1)
+            d.open_items.push(item)
+        }
+        return d.close_list(base)
+    }
+    if v.tag != OBJ { return v }
+    let base = d.open_entries.len()
+    for i in 0..v.len() {
+        let e = d.entries[v.a + i]
+        let inner = d.sorted(e.v, depth - 1)
+        d.open_entry(base, e.key, inner)
+    }
+    d.close_object(base)
+}
+
+/// Whether two values are the same JSON (1 and 1.0 are not).
+fn Doc.equal(d: Doc, a: V, b: V) -> bool {
+    if a.tag != b.tag { return false }
+    if a.tag == STR { return std.bytes.eq(d.str(a), d.str(b)) }
+    if a.tag == FLOAT { return a.f64() == b.f64() }
+    if a.tag != ARR && a.tag != OBJ { return a.a == b.a }
+    if a.n != b.n { return false }
+    if a.a == b.a { return true }
+    for i in 0..a.len() {
+        if a.tag == ARR {
+            if !d.equal(d.at(a, i), d.at(b, i)) { return false }
+        } else {
+            let (x, y) = (d.entries[a.a + i], d.entries[b.a + i])
+            if x.key != y.key || !d.equal(x.v, y.v) { return false }
+        }
+    }
+    true
+}
+
+/// A copy of `v`, a value of `from`.
+fn Doc.import(mut d: Doc, r#from: Doc, v: V) -> V {
+    if v.tag == STR { return d.new_str(r#from.str(v)) }
+    if v.tag == ARR {
+        let base = d.open_items.len()
+        for i in 0..v.len() {
+            let item = d.import(r#from, r#from.at(v, i))
+            d.open_items.push(item)
+        }
+        return d.close_list(base)
+    }
+    if v.tag == OBJ {
+        let base = d.open_entries.len()
+        for i in 0..v.len() {
+            let e = r#from.entries[v.a + i]
+            let key = d.key(r#from.key_text(e.key))
+            let inner = d.import(r#from, e.v)
+            d.open_entries.push(Entry { key, v: inner })
+        }
+        return d.close_object(base)
+    }
+    v
+}
+
+/// The text of a text value, as a string.
+fn Doc.text_of(d: Doc, v: V) -> str { std.text.from_utf8_lossy(d.str(v)) }
+
+/// `list` with the item `v` at its end.
+fn Doc.appended(mut d: Doc, list: V, v: V) -> V {
+    let base = d.open_items.len()
+    for i in 0..list.len() {
+        let item = d.at(list, i)
+        d.open_items.push(item)
+    }
+    d.open_items.push(v)
+    d.close_list(base)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Writing
+
+/// `v` as indented JSON with a line break at its end, as the files of a maquette are written.
+fn Doc.pretty(d: Doc, v: V) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    d.write_pretty(v, mut out, 0)
+    out.push_byte('\n')
+    out
+}
+
+fn new_line(mut out: std.bytes.Bytes, depth: u64) {
+    out.push_byte('\n')
+    for _ in 0..depth { out.push_str("  ") }
+}
+
+fn Doc.write_pretty(d: Doc, v: V, mut out: std.bytes.Bytes, depth: u64) {
+    if v.tag == FLOAT && v.n == SINGLE { return push_single(mut out, v.f64()) }
+    if (v.tag != ARR && v.tag != OBJ) || v.n == 0 { return d.write(v, mut out) }
+    out.push_byte(if v.tag == ARR { '[' } else { '{' })
+    for i in 0..v.len() {
+        if i > 0 { out.push_byte(',') }
+        new_line(mut out, depth + 1)
+        if v.tag == ARR {
+            d.write_pretty(d.at(v, i), mut out, depth + 1)
+        } else {
+            let e = d.entries[v.a + i]
+            std.json.push_str_bytes(mut out, d.key_text(e.key))
+            out.push_str(": ")
+            d.write_pretty(e.v, mut out, depth + 1)
+        }
+    }
+    new_line(mut out, depth)
+    out.push_byte(if v.tag == ARR { ']' } else { '}' })
+}
+
+/// A 32-bit number as JSON: the fewest digits that read back the same 32-bit number.
+fn push_single(mut out: std.bytes.Bytes, f: f64) {
+    let at = out.len()
+    push_plain(mut out, f.to_f32())
+    if find(out.view_range(at, out.len()), '.') == out.len() - at { out.push_str(".0") }
+}
+
+/// `v` as compact JSON.
+fn Doc.compact(d: Doc, v: V) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    d.write(v, mut out)
+    out
+}
+
+/// `v` as compact JSON, in a text.
+fn Doc.json(d: Doc, v: V) -> str { std.text.from_utf8_lossy(d.compact(v)) }
+
+/// Reads JSON a file or an agent gave.
+fn Doc.parse_text(mut d: Doc, src: [u8]) -> V fails { Fail } {
+    d.parse(src) catch { BadJson { at } => fail Fail { why: "not JSON at byte $at" } }
+}

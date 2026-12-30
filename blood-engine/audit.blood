@@ -1,0 +1,825 @@
+namespace engine
+
+// What to put right in a maquette: values written by hand, layers cut or out of place, components
+// without their states, screens out of order. The report agents read. The Rust engine's
+// `rules.rs`, from `states_report` to `audit`.
+
+/// A component name as lowercase words between spaces ("IconButton/md" → " icon button md "), so
+/// a control's name matches whole words: a table is no tab, research no search.
+fn name_words(name: str) -> str {
+    let space = std.text.Char(' ')
+    let out = " "
+    let after_lower = false
+    for c in std.text.chars(name) {
+        let lowered = std.text.lower_char(c)
+        if !std.text.is_alphanumeric(c) || (lowered != c && after_lower) { out.push_char(space) }
+        after_lower = is_cased(c) && lowered == c
+        out.push_char(lowered)
+    }
+    out.push_char(space)
+    out
+}
+
+/// Whether the words of `name` ([[name_words]]) hold one of `words`, singular or plural.
+fn names_one_of(name: str, words: [str]) -> bool {
+    words.any({ w => name.contains(" $w ") || name.contains(" ${w}s ") || name.contains(" ${w}es ") })
+}
+
+/// Whether a word of `name` ([[name_words]]) is a compound ending with one of `words`
+/// ("iconbutton", "textfield").
+fn compound_of(name: str, words: [str]) -> bool {
+    for one in std.text.split(name, " ") { for w in words { if one.len() > w.len() && ends(one, w) { return true } } }
+    false
+}
+
+/// States expected for common interactive components.
+fn expected_states(name: str) -> Vec<str> {
+    let n = name_words(name)
+    if names_one_of(n, ["button", "bouton", "btn", "cta", "link", "lien", "tab", "onglet", "chip", "nav item", "menu item"]) || compound_of(n, ["button", "btn"]) {
+        return ["default", "hover", "pressed", "focus", "disabled"]
+    }
+    if names_one_of(n, ["input", "field", "champ", "textarea", "select", "search", "searchbar", "dropdown"]) || compound_of(n, ["field", "input"]) {
+        return ["default", "hover", "focus", "filled", "error", "disabled"]
+    }
+    if names_one_of(n, ["checkbox", "radio", "switch", "toggle"]) { return ["off", "on", "disabled"] }
+    []
+}
+
+/// Whether a layer holds an instance of a component that has states.
+fn holds_control(d: Doc, v: V) -> bool {
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) {
+        let c = d.at(kids, i)
+        if (d.get(c, K_OF).tag == STR && expected_states(d.word(c, K_OF)).len() > 0) || holds_control(d, c) { return true }
+    }
+    false
+}
+
+/// The combinations of variant values listed as missing: past this many, none is.
+const MAX_COMBINATIONS: u64 = 64
+
+/// Missing variant combinations and missing interaction states, per component.
+fn Project.states_report(p: Project, d: Doc) -> str {
+    let lib = p.library(d)
+    let out = ""
+    for name in lib.names(d) {
+        let mains = lib.mains_of(name)
+        // The variant props and their values, in order of appearance, props by name.
+        let props: Vec<(str, Vec<str>)> = []
+        let made: Vec<Vec<(str, str)>> = []
+        for m in mains {
+            let mine: Vec<(str, str)> = []
+            let variant = d.get(m, K_VARIANT)
+            if variant.tag == OBJ { for i in variant.a..variant.a + variant.len() {
+                let (key, v) = (d.key_text(d.entries[i].key).to_owned(), d.written(d.entries[i].v))
+                if props.find_index({ q => q.0 == key }) is .Some(at) {
+                    if !props[at].1.contains(v) { props[at].1.push(v.clone()) }
+                } else {
+                    props.push((key.clone(), [v.clone()]))
+                }
+                mine.push((key, v))
+            } }
+            mine.sort_by { a, b => std.text.cmp(a.0, b.0) }
+            made.push(mine)
+        }
+        props.sort_by { a, b => std.text.cmp(a.0, b.0) }
+        let lines: Vec<str> = []
+        // The missing combinations are listed only when all of them stay few (counted first: a few
+        // props with many values would make millions).
+        let total: u64 = 1
+        for q in props { total = std.num.min(total * q.1.len(), MAX_COMBINATIONS + 1) }
+        if total <= MAX_COMBINATIONS {
+            let missing: Vec<str> = []
+            for n in 0..total {
+                let one: Vec<(str, str)> = []
+                let (rest, below) = (n, total)
+                for q in props {
+                    below = below / q.1.len()
+                    one.push((q.0.clone(), q.1[rest / below].clone()))
+                    rest = rest % below
+                }
+                if made.any({ m => m == one }) { continue }
+                let pairs: Vec<str> = []
+                for q in one { pairs.push("${q.0}=${q.1}") }
+                missing.push(commas(pairs))
+            }
+            if missing.len() > 0 { lines.push("  missing variants: ${std.text.join(missing, " | ")}") }
+        }
+        // A row of buttons or fields is not one: its controls have the states.
+        let expected = if mains.any({ m => holds_control(d, m) }) { [] } else { expected_states(name) }
+        if expected.len() > 0 {
+            let state = props.find_index { q => ["state", "état", "etat", "status"].any({ s => s == lowercase(q.0) }) }
+            if state is .Some(at) {
+                let have: Vec<str> = []
+                for v in props[at].1 { have.push(lowercase(v)) }
+                let lacking: Vec<str> = []
+                for s in expected { if !have.any({ h => h.contains(s) }) { lacking.push(s.clone()) } }
+                if lacking.len() > 0 { lines.push("  states to add (${props[at].0}): ${commas(lacking)}") }
+            } else {
+                lines.push("  no state prop: add a variant prop \"state\" with ${commas(expected)}")
+            }
+        }
+        if lines.len() > 0 { out = "$out$name\n${std.text.join(lines, "\n")}\n" }
+    }
+    if out == "" { "all components have their variants and states" } else { out }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the layers say
+
+/// The structure of a layer, to find repeated ones that should be components.
+fn push_signature(d: Doc, v: V, depth: u64, mut out: std.bytes.Bytes) {
+    if v.tag != OBJ { return }
+    out.push_str(d.type_name(v))
+    out.push_byte(':')
+    out.push_bytes(d.str(d.get(v, K_LAYOUT)))
+    let kids = d.get(v, K_CHILDREN)
+    if depth >= 3 || kids.tag != ARR { return }
+    out.push_byte('(')
+    for i in 0..kids.len() {
+        if i > 0 { out.push_byte(',') }
+        push_signature(d, d.at(kids, i), depth + 1, mut out)
+    }
+    out.push_byte(')')
+}
+
+fn signature(d: Doc, v: V) -> str {
+    let out = std.bytes.Bytes.new()
+    push_signature(d, v, 0, mut out)
+    std.text.from_utf8_lossy(out)
+}
+
+/// Symbols that read as icons: written as text, the glyph sits on the text's baseline, not in the
+/// middle of its box (a ✓ in a checkbox looks off-center). The audit asks for icons.
+const ICON_GLYPHS: str = "✓✔✗✘×✕✖+−→←↑↓↗↘↖↙⇄⇆★☆♥♡⋯…≡☰⌘⏎↩⊕⊖●○◉▶◀▲▼▸◂▴▾›‹»«"
+
+/// How many times each value is used.
+struct Counts { of: Map<str, u64> }
+
+fn Counts.new() -> Counts { Counts { of: Map.new() } }
+
+fn Counts.add(mut c: Counts, what: str) { c.of.insert(what.clone(), (c.of.lookup(what) ?? 0) + 1) }
+
+/// Up to [[SHOWN]] values, most used first (then by name), with the number of uses.
+fn Counts.most_used(c: Counts) -> str {
+    let all: Vec<(str, u64)> = []
+    let uses: u64 = 0
+    for (k, n) in c.of.entries() {
+        all.push((k.clone(), n))
+        uses += n
+    }
+    all.sort_by { a, b => if a.1 != b.1 { b.1.cmp(a.1) } else { std.text.cmp(a.0, b.0) } }
+    let list: Vec<str> = []
+    for i in 0..std.num.min(all.len(), SHOWN) { list.push("${all[i].0} ×${all[i].1}") }
+    "($uses uses): ${commas(list)}"
+}
+
+/// A frame drawn with a structure ("id name"), and the screen it is on.
+struct Repeat { label: str, screen: str }
+
+/// What the layers of a maquette show: counts, repeated structures, values written by hand instead
+/// of variables, symbols written as text and instances restyled instead of using a variant.
+struct Tally {
+    layers: u64
+    instances: u64
+    texts: u64
+    raw_text: u64
+    colors: Counts
+    radii: Counts
+    shadows: Counts
+    /// Raw spacing (gap, padding) off the scale or instead of a variable.
+    spacing: Counts
+    /// Each structure, and the frames drawn with it.
+    repeated: Map<str, u64>
+    drawings: Vec<Vec<Repeat>>
+    /// The screen being walked ("" outside the device pages' screens).
+    screen: str
+    glyphs: Vec<str>
+    restyled: Vec<str>
+    /// Main components set to a width around a text prop as wide as its words: the name, and the
+    /// first of its mains.
+    fixed: Vec<(str, str)>
+    /// The component of each instance of a control ([[is_control]]), by its id.
+    controls: Map<str, str>
+    /// Screens of the device pages: alike by design, never "repeated structures".
+    screens: Set<str>
+    /// How many instances use each component.
+    uses: Counts
+    /// Containers whose layers are placed by x/y instead of an auto-layout.
+    free: Vec<str>
+    /// The maquette's spacing variables, in px.
+    space: Vec<(str, f64)>
+}
+
+/// Layers that draw a shape: a container of only these is an illustration, placed by x/y.
+const SHAPES: [str; 8] = ["rect", "ellipse", "path", "line", "svg", "image", "icon", "vector"]
+
+/// Props that set how a component looks: an instance changing them is another look of the
+/// component, which belongs in a variant of the main.
+const LOOK: [(str, u32); 5] = [("fill", K_FILL), ("stroke", K_STROKE), ("radius", K_RADIUS), ("shadow", K_SHADOW), ("color", K_COLOR)]
+
+/// How many items of a list the audit names.
+const SHOWN: u64 = 12
+
+/// The maquette's spacing variables (`space.*`, `spacing.*`) with their value in px.
+fn space_scale(d: Doc, variables: V) -> Vec<(str, f64)> {
+    let out: Vec<(str, f64)> = []
+    for i in 0..d.count(variables) {
+        let vars = d.named(d.at(variables, i), "vars")
+        if vars.tag != OBJ { continue }
+        for k in vars.a..vars.a + vars.len() {
+            let name = d.key_text(d.entries[k].key).to_owned()
+            if !starts(name, "space.") && !starts(name, "spacing.") { continue }
+            let v = d.entries[k].v
+            if v.tag == OBJ {
+                let modes = v
+                for m in modes.a..modes.a + modes.len() { if !v.is_num() && d.entries[m].v.is_num() { v = d.entries[m].v } }
+            }
+            if v.is_num() { out.push((name, v.f64())) }
+        }
+    }
+    out
+}
+
+/// Adds the texts in `v`, at any depth.
+fn add_strings(d: Doc, v: V, mut out: Vec<str>) {
+    if v.tag == STR { out.push(d.text_of(v)) }
+    if v.tag == ARR { for i in 0..v.len() { add_strings(d, d.at(v, i), mut out) } }
+    if v.tag == OBJ { for i in v.a..v.a + v.len() { add_strings(d, d.entries[i].v, mut out) } }
+}
+
+/// A value typed by hand: none of its texts names a variable (`$`) or a component prop
+/// (`{label}`).
+fn is_raw(d: Doc, v: V) -> bool {
+    let strings: Vec<str> = []
+    add_strings(d, v, mut strings)
+    !strings.any({ s => s.contains("$$") || s.contains("{") })
+}
+
+/// An image paint (or a list of them): an instance showing another image changes its content.
+fn is_image(d: Doc, v: V) -> bool {
+    if v.tag != ARR { return d.is(d.get(v, K_TYPE), "image") }
+    for i in 0..v.len() { if !is_image(d, d.at(v, i)) { return false } }
+    v.len() > 0
+}
+
+/// A button or a field: controls side by side share one height (a size variant). Links and
+/// checkboxes are smaller by design.
+fn is_control(component: str) -> bool { expected_states(component).contains("hover") && !names_one_of(name_words(component), ["link", "lien"]) }
+
+/// A text inside `v` showing a component's prop ("{label}") on one line, as wide as its words: in a
+/// box set to a width, a longer text runs out of it. A text set to a width, or stretched across a
+/// column, wraps.
+fn hugs_text_prop(d: Doc, v: V) -> bool {
+    let stretched = d.is(d.get(v, K_LAYOUT), "column") && d.is(d.get(v, K_ALIGN), "stretch")
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) {
+        let c = d.at(kids, i)
+        let one_line = !stretched && (!d.get(c, K_W).is_some() || d.is(d.get(c, K_W), "hug"))
+        if one_line && find(d.str(d.get(c, K_TEXT)), '{') < d.get(c, K_TEXT).len() && d.get(c, K_TEXT).tag == STR { return true }
+        if hugs_text_prop(d, c) { return true }
+    }
+    false
+}
+
+/// Gap and padding values: with spacing variables, each raw one (named with the nearest variable);
+/// without, those off Tailwind's scale (1 px and multiples of 2), which code can only write as
+/// arbitrary values.
+fn Tally.note_spacing(mut t: Tally, d: Doc, o: V) {
+    for key in [K_GAP, K_ROW_GAP, K_COL_GAP, K_PADDING] {
+        let v = d.get(o, key)
+        let values: Vec<f64> = []
+        if v.is_num() { values.push(v.f64()) }
+        for i in 0..d.count(v) { if d.at(v, i).is_num() { values.push(d.at(v, i).f64()) } }
+        for n in values {
+            if n <= 0.0 { continue }
+            if t.space.len() == 0 {
+                // 1 px is on the scale too (`p-px`).
+                if n != 1.0 && (n / 2.0).floor() != n / 2.0 { t.spacing.add("${shown(n)} (nearest ${shown(std.f64.max((n / 4.0).round(), 1.0) * 4.0)})") }
+                continue
+            }
+            let near = 0u64
+            for i in 1..t.space.len() { if (t.space[i].1 - n).abs() < (t.space[near].1 - n).abs() { near = i } }
+            t.spacing.add("${shown(n)} ($$${t.space[near].0} = ${shown(t.space[near].1)})")
+        }
+    }
+}
+
+/// Whether a text of a paint names a color by its value.
+fn is_color_word(s: str) -> bool { starts(s, "#") || starts(s, "rgb") || starts(s, "hsl") }
+
+fn Tally.walk(mut t: Tally, d: Doc, o: V, in_main: bool) {
+    if o.tag != OBJ { return }
+    let id = if d.get(o, K_ID).tag == STR { d.word(o, K_ID) } else { "?" }
+    let of = d.get(o, K_OF)
+    let ty = d.type_name(o)
+    let main = d.get(o, K_COMPONENT)
+    let is_set = d.get(o, K_SET).is_some()
+    t.layers += 1
+    if of.is_some() { t.instances += 1 }
+    if of.tag == STR {
+        let name = d.text_of(of)
+        // Inside a main component, an instance set to a look is how a variant is made.
+        if !in_main {
+            let changed: Vec<str> = []
+            add_looks(d, "", o, mut changed)
+            // Then each override ("Action/Label color").
+            let overrides = d.named(o, "overrides")
+            if overrides.tag == OBJ { for i in overrides.a..overrides.a + overrides.len() { add_looks(d, "${d.key_text(d.entries[i].key)} ", d.entries[i].v, mut changed) } }
+            if changed.len() > 0 { t.restyled.push("$name $id (${commas(changed)})") }
+        }
+        t.uses.add(name)
+        if is_control(name) { t.controls.insert(id.clone(), name) }
+    }
+    t.note_spacing(d, o)
+    let list = d.get(o, K_CHILDREN)
+    let kids: Vec<V> = []
+    for i in 0..d.count(list) { kids.push(d.at(list, i)) }
+    if ty == "frame" && !d.get(o, K_LAYOUT).is_some() && !is_set && kids.len() >= 2 && kids.any({ k => k.tag != OBJ || !SHAPES.any({ s => s == d.type_name(k) }) }) {
+        let name = d.get(o, K_NAME).or(main)
+        t.free.push(std.text.trim("${d.text_of(name)} $id"))
+    }
+    // A square keeps its size whatever its text (an avatar's initials).
+    if main.tag == STR { if d.number(o, K_W) is .Some(w) {
+        let name = d.text_of(main)
+        let square = if d.number(o, K_H) is .Some(h) { h == w } else { false }
+        if !square && !t.fixed.any({ f => f.0 == name }) && hugs_text_prop(d, o) {
+            let line = "$name $id (w ${shown(w)})"
+            t.fixed.push((name, line))
+        }
+    } }
+    for key in [K_FILL, K_COLOR, K_STROKE] {
+        let strings: Vec<str> = []
+        add_strings(d, d.get(o, key), mut strings)
+        for one in strings {
+            let s = std.text.trim(one)
+            if !(s.contains("#") || starts(s, "rgb") || starts(s, "hsl")) || s.contains("$$") { continue }
+            let words = std.text.split_whitespace(s)
+            t.colors.add(lowercase(if words.find_index({ w => is_color_word(w) }) is .Some(i) { words[i] } else { s }))
+        }
+    }
+    // A component set's frame is Botgma's own, not the designer's. Only what draws something
+    // counts: a pill ("full", "50%") is a shape and 0 no radius, an empty list no shadow.
+    if !is_set {
+        let r = d.get(o, K_RADIUS)
+        if r.is_some() && is_raw(d, r) && !is_pill(d, r) && parse_box(d, r).any({ v => v > 0.0 }) { t.radii.add(d.written(r)) }
+        let s = d.get(o, K_SHADOW)
+        if s.is_some() && is_raw(d, s) && !d.is(s, "none") && (parse_shadows(d, s) catch { BadValue { .. } => [] }).len() > 0 { t.shadows.add(d.written(s)) }
+    }
+    if ty == "text" {
+        t.texts += 1
+        let text = std.text.trim(d.word(o, K_TEXT))
+        let count = std.text.char_count(text)
+        let symbols: u64 = 0
+        if count <= 2 { for c in std.text.chars(text) { for g in std.text.chars(ICON_GLYPHS) { if c == g { symbols += 1 } } } }
+        if count > 0 && symbols == count { t.glyphs.push("$text $id") }
+        if !d.get(o, K_TEXT_STYLE).is_some() && d.get(o, K_SIZE).is_some() { t.raw_text += 1 }
+    }
+    let is_main = in_main || main.is_some()
+    let is_screen = t.screens.contains(id)
+    // A row or grid of instances only arranges them: it stays a frame.
+    if !is_main && ty == "frame" && !is_screen && kids.len() >= 2 && kids.any({ k => !d.get(k, K_OF).is_some() }) && t.screen != "" {
+        let one = Repeat { label: std.text.trim("$id ${d.word(o, K_NAME)}"), screen: t.screen.clone() }
+        let look = signature(d, o)
+        if t.repeated.lookup(look) is .Some(i) { t.drawings[i].push(one) } else {
+            t.repeated.insert(look, t.drawings.len())
+            t.drawings.push([one])
+        }
+    }
+    let outer = t.screen.clone()
+    if is_screen { t.screen = id }
+    for k in kids { t.walk(d, k, is_main) }
+    t.screen = outer
+}
+
+/// Adds the looks that `o` sets, `path` before each; a null removes the prop, so the main's look
+/// stays.
+fn add_looks(d: Doc, path: str, o: V, mut out: Vec<str>) {
+    for look in LOOK {
+        let v = d.get(o, look.1)
+        if v.is_some() && v.tag != NULL && !(look.1 == K_FILL && is_image(d, v)) { out.push("$path${look.0}") }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the laid-out screens show
+
+/// How far `r` goes past `c`, in px (0 when inside).
+fn overflow(r: [f32; 4], c: [f32; 4]) -> f32 { max(max(max(c[0] - r[0], c[1] - r[1]), max(r[2] - c[2], r[3] - c[3])), 0.0) }
+
+/// How far `r` goes past the left or right side of `c`.
+fn sideways(r: [f32; 4], c: [f32; 4]) -> f32 { max(max(c[0] - r[0], r[2] - c[2]), 0.0) }
+
+/// The box that the drop shadows of a layer paint, none without one.
+fn shadow_box(d: Doc, n: Node, r: [f32; 4]) -> Option<[f32; 4]> {
+    let v = d.get(n.p, K_SHADOW)
+    let out: Option<[f32; 4]> = .None
+    if !v.is_some() { return out }
+    for s in parse_shadows(d, v) catch { BadValue { .. } => [] } {
+        if s.inset { continue }
+        let reach = s.blur + s.spread
+        let b: [f32; 4] = [r[0] + s.x - reach, r[1] + s.y - reach, r[2] + s.x + reach, r[3] + s.y + reach]
+        out = if out is .Some(a) { .Some([min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]) } else { .Some(b) }
+    }
+    out
+}
+
+/// Corner radii as drawn (top left, top right, bottom right, bottom left): never more than half the
+/// shorter side. None for a pill, which keeps its shape whatever the corner around it.
+fn corners(d: Doc, n: Node, l: Laid) -> Option<[f32; 4]> {
+    let v = d.get(n.p, K_RADIUS)
+    if is_pill(d, v) { return .None }
+    let r = parse_box(d, v)
+    if r.any({ one => one == PILL }) { return .None }
+    let half = max(min(l.w, l.h) / 2.0, 0.0)
+    .Some([clamp(r[0], 0.0, half), clamp(r[1], 0.0, half), clamp(r[2], 0.0, half), clamp(r[3], 0.0, half)])
+}
+
+/// A layer whose corners can be seen: a fill, a border, a shadow or an image.
+fn shows_corners(d: Doc, n: Node) -> bool { n.ty == .Image || [K_FILL, K_STROKE, K_SHADOW, K_SRC].any({ k => d.get(n.p, k).or_none().is_some() }) }
+
+/// A layer's id in its main component ("n12/n3" → "n3"), its own id outside instances.
+fn main_id(d: Doc, n: Node) -> str {
+    let id = d.text_of(n.id)
+    let at = rfind(id, '/')
+    if at == id.len() { id } else { id[at + 1..id.len()].clone() }
+}
+
+/// A layer's name and id; a layer drawn by an instance ("n12/n3") goes by the id in its main
+/// component ("n3"), where it is fixed once for every instance.
+fn label(d: Doc, n: Node) -> str { std.text.trim("${d.word(n.p, K_NAME)} ${main_id(d, n)}") }
+
+/// Adds a finding once (every instance of a main repeats it), up to 200.
+fn note_once(mut found: Vec<str>, line: str) { if found.len() < 200 && !found.contains(line) { found.push(line.clone()) } }
+
+/// A size in whole pixels.
+fn whole(v: f32) -> str {
+    let out = std.bytes.Bytes.new()
+    push_plain(mut out, v.round())
+    std.text.from_utf8_lossy(out)
+}
+
+/// A frame around the layer being looked at that clips, and its box.
+struct Clip { label: str, r: [f32; 4] }
+
+/// What the laid-out screens show: layers and shadows cut by a container, and rounded layers as
+/// round as the corner around them.
+struct Seen {
+    screens: Set<str>
+    controls: Map<str, str>
+    cut: Vec<str>
+    shadows: Vec<str>
+    corners: Vec<str>
+    /// Texts larger than their box or running past their auto-layout parent.
+    overflow: Vec<str>
+    /// Rows of controls of different heights.
+    heights: Vec<str>
+}
+
+/// The innermost of the clipping frames `clips` that cuts `r`, and by how much. The outermost is
+/// the screen: only the part that it would show counts.
+fn cut_by(clips: Vec<Clip>, r: [f32; 4], across: bool) -> Option<(str, f32)> {
+    if clips.len() == 0 { return .None }
+    let s = clips[0].r
+    let part: [f32; 4] = [max(r[0], s[0]), max(r[1], s[1]), min(r[2], s[2]), min(r[3], s[3])]
+    if part[0] >= part[2] || part[1] >= part[3] { return .None }
+    let i = clips.len()
+    while i > 1 {
+        i -= 1
+        let by = if across { sideways(part, clips[i].r) } else { overflow(part, clips[i].r) }
+        if by > 1.0 { return .Some((clips[i].label.clone(), by)) }
+    }
+    .None
+}
+
+/// `around`: the clipping frames around `l`, outermost first. The outermost is the screen (or a main
+/// component on its own): what it cuts is off screen. A frame inside it that clips cuts a shadow,
+/// or the cards of a row that should run to the screen's edge (a carousel): only layers of a row
+/// (`in_row`) count as cut, and only sideways, since a frame cutting a column (a list in a sheet)
+/// or a layer placed by hand usually does it on purpose.
+fn Seen.walk(mut s: Seen, g: Layout, d: Doc, l: Laid, ox: f32, oy: f32, in_row: bool, mut around: Vec<Clip>) {
+    let n = g.tree.nodes[l.node.to_u64()]
+    if !n.visible { return }
+    // A screen inside a frame that lines screens up starts over: only the screen cuts.
+    if around.len() > 0 && s.screens.contains(d.text_of(n.id)) {
+        let none: Vec<Clip> = []
+        return s.walk(g, d, l, ox, oy, in_row, mut none)
+    }
+    let (x, y) = (ox + l.x, oy + l.y)
+    let r: [f32; 4] = [x, y, x + l.w, y + l.h]
+    if in_row { if cut_by(around, r, true) is .Some(by) {
+        note_once(mut s.cut, "${label(d, n)} by ${by.0}, ${whole(by.1)} px")
+        return
+    } }
+    if shadow_box(d, n, r) is .Some(b) { if cut_by(around, b, false) is .Some(by) { note_once(mut s.shadows, "${label(d, n)} by ${by.0}, ${whole(by.1)} px") } }
+    s.nested_corners(g, d, l)
+    s.texts_fit(g, d, l)
+    let clipping = clips(d, n)
+    if clipping { around.push(Clip { label: label(d, n), r }) }
+    let row = n.flow == .Row
+    if row { s.row_heights(g, d, l) }
+    for i in l.first..l.first + l.count {
+        let c = g.kids[i.to_u64()]
+        s.walk(g, d, c, x, y, row && !g.tree.nodes[c.node.to_u64()].absolute, mut around)
+    }
+    if clipping { around.truncate(around.len() - 1) }
+}
+
+/// A text larger than its box (a fixed size, or a word longer than the width) or running past the
+/// side of the auto-layout frame holding it: a longer text would break the layout.
+fn Seen.texts_fit(mut s: Seen, g: Layout, d: Doc, l: Laid) {
+    let n = g.tree.nodes[l.node.to_u64()]
+    if l.text != NOWHERE {
+        let t = g.texts.laid[l.text.to_u64()]
+        let past = max(t.width - l.w, t.height - l.h)
+        if past > 2.0 { note_once(mut s.overflow, "${label(d, n)} ${whole(past)} px larger than its box") }
+    }
+    if n.flow == .Free { return }
+    for i in l.first..l.first + l.count {
+        let c = g.kids[i.to_u64()]
+        let k = g.tree.nodes[c.node.to_u64()]
+        if c.text == NOWHERE || !k.visible || k.absolute { continue }
+        let past = max(c.x + c.w - l.w, 0.0 - c.x)
+        if past > 2.0 { note_once(mut s.overflow, "${label(d, k)} past ${label(d, n)} by ${whole(past)} px") }
+    }
+}
+
+/// Controls side by side in a row drawn at different heights.
+fn Seen.row_heights(mut s: Seen, g: Layout, d: Doc, l: Laid) {
+    let list: Vec<str> = []
+    let (low, high) = (std.f32.MAX, 0.0f32)
+    for i in l.first..l.first + l.count {
+        let c = g.kids[i.to_u64()]
+        let k = g.tree.nodes[c.node.to_u64()]
+        if !k.visible || k.absolute { continue }
+        let name = s.controls.get_cloned(main_id(d, k)) ?? continue
+        list.push("$name ${whole(c.h)}")
+        low = min(low, c.h)
+        high = max(high, c.h)
+    }
+    if list.len() >= 2 && high - low > 1.0 { note_once(mut s.heights, "${label(d, g.tree.nodes[l.node.to_u64()])}: ${commas(list)}") }
+}
+
+/// A rounded child near a rounded corner of `p` draws concentric corners when its radius is the
+/// outer one minus the space between them; as round as the outer one (or more), the band between
+/// them is thicker at the corner.
+fn Seen.nested_corners(mut s: Seen, g: Layout, d: Doc, p: Laid) {
+    let around = g.tree.nodes[p.node.to_u64()]
+    let outer = corners(d, around, p) ?? return
+    if !outer.any({ r => r >= 0.5 }) || !shows_corners(d, around) { return }
+    for i in p.first..p.first + p.count {
+        let c = g.kids[i.to_u64()]
+        let k = g.tree.nodes[c.node.to_u64()]
+        if !k.visible || !shows_corners(d, k) { continue }
+        let inner = corners(d, k, c) ?? continue
+        let (left, top, right, bottom) = (c.x, c.y, p.w - c.x - c.w, p.h - c.y - c.h)
+        let sides: [(f32, f32); 4] = [(left, top), (right, top), (right, bottom), (left, bottom)]
+        for q in 0..4 {
+            let gap = max(sides[q].0, sides[q].1)
+            // Concentric only when it is in from both sides of the corner.
+            if min(sides[q].0, sides[q].1) <= 0.5 || gap >= outer[q] || inner[q] <= outer[q] - gap + 1.0 { continue }
+            note_once(mut s.corners, "${label(d, k)} radius ${whole(inner[q])} in ${label(d, around)} radius ${whole(outer[q])}, ${whole(gap)} px in: use ${whole(outer[q] - gap)}")
+            break
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The report
+
+fn topic_number(name: str) -> Option<u64> {
+    let n = std.num.parse_u64(std.text.trim(base_name(name))) catch { std.Malformed | std.Overflow => return .None }
+    if n > 4294967295 { .None } else { .Some(n) }
+}
+
+/// The screens of a section, or of the page itself ("").
+struct Placement { section: str, names: Vec<str> }
+
+/// Screens outside a section, sections numbered out of order, catch-all sections and states away
+/// from their screen.
+fn Project.organization(p: Project, d: Doc) -> Vec<str> {
+    let out: Vec<str> = []
+    for pg in p.pages {
+        if !pg.device.is_some() { continue }
+        let page = pg.name.clone()
+        let placed: Vec<Placement> = [Placement { section: "", names: screen_names(d, pg.children) }]
+        for name in placed[0].names { out.push("'$name' (page $page): outside a section; put it in the section of its flow") }
+        let numbers: Vec<str> = []
+        let in_order = true
+        for i in 0..pg.children.len() {
+            let s = d.at(pg.children, i)
+            if !d.is_section(s) { continue }
+            let n = topic_number(d.word(s, K_NAME)) ?? continue
+            numbers.push("$n")
+            if n != numbers.len() { in_order = false }
+        }
+        if !in_order { out.push("page $page: sections numbered ${commas(numbers)}; number them 1, 2, 3… in the order of the journey") }
+        for i in 0..pg.children.len() {
+            let s = d.at(pg.children, i)
+            if !d.is_section(s) { continue }
+            let title = d.word(s, K_NAME)
+            let topic = if topic_number(title) is .Some(_) && title.contains(" · ") { title[base_name(title).len() + 4..title.len()].clone() } else { title.clone() }
+            if ["states", "misc", "other", "others"].any({ s => s == lowercase(std.text.trim(topic)) }) {
+                out.push("section '$title' (page $page): a catch-all; put each state right after its screen, in that screen's flow")
+            }
+            placed.push(Placement { section: title, names: screen_names(d, d.get(s, K_CHILDREN)) })
+        }
+        for one in placed {
+            for i in 0..one.names.len() {
+                let name = one.names[i].clone()
+                let base = base_name(name)
+                if base == name { continue }
+                for home in placed {
+                    let at = home.names.find_index({ n => n == base }) ?? continue
+                    if home.section != one.section {
+                        out.push("'$name' (page $page) is in '${one.section}', its screen '$base' in '${home.section}'; put it right after its screen")
+                    } else {
+                        let apart = at > i
+                        for k in at..i { if base_name(one.names[k]) != base { apart = true } }
+                        if apart { out.push("'$name' (page $page): not right after '$base' and its other states") }
+                    }
+                    break
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The names of the screens right in `list`.
+fn screen_names(d: Doc, list: V) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..d.count(list) { if is_screen_candidate(d, d.at(list, i)) { out.push(d.word(d.at(list, i), K_NAME)) } }
+    out
+}
+
+fn holds_any_instance(d: Doc, v: V) -> bool {
+    if d.get(v, K_OF).is_some() { return true }
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) { if holds_any_instance(d, d.at(kids, i)) { return true } }
+    false
+}
+
+/// Components drawn alike (same layers, same radius, a fill and a border or not) under different
+/// names: one component with a variant or a boolean prop, each group on a line.
+fn Library.look_alikes(lib: Library, d: Doc) -> Vec<str> {
+    let groups: Vec<(str, Vec<str>)> = []
+    for name in lib.names(d) {
+        let m = lib.mains_of(name)[0]
+        if d.count(d.get(m, K_CHILDREN)) < 2 { continue }
+        let radius = d.get(m, K_RADIUS)
+        let look = "${signature(d, m)} ${if radius.is_some() { d.written(radius) } else { "" }} ${d.get(m, K_FILL).is_some()} ${d.get(m, K_STROKE).is_some()}"
+        if groups.find_index({ g => g.0 == look }) is .Some(i) { groups[i].1.push(name.clone()) } else { groups.push((look, [name.clone()])) }
+    }
+    groups.sort_by { a, b => std.text.cmp(a.0, b.0) }
+    let out: Vec<str> = []
+    for g in groups { if g.1.len() > 1 { out.push(commas(g.1)) } }
+    out
+}
+
+/// Adds the lowercase names of the variables that the texts in `v` refer to.
+fn add_referenced(d: Doc, v: V, mut out: Set<str>) {
+    if v.tag == ARR { for i in 0..v.len() { add_referenced(d, d.at(v, i), mut out) } }
+    if v.tag == OBJ { for i in v.a..v.a + v.len() { add_referenced(d, d.entries[i].v, mut out) } }
+    let s = d.str(v)
+    let at = find(s, '$')
+    while at < s.len() {
+        let start = at + 1
+        let end = start
+        // "$$" is an escaped, literal "$".
+        if start < s.len() && s[start] == '$' { end += 1 } else {
+            while end < s.len() && is_name_char(s[end]) { end += 1 }
+            let stop = end
+            while stop > start && (s[stop - 1] == '.' || s[stop - 1] == '-') { stop -= 1 }
+            if stop > start { let _ = out.insert(lower_text(s[start..stop])) }
+        }
+        at = find_from(s, '$', end)
+    }
+}
+
+/// Variables no layer, page, text style or other variable refers to.
+fn Project.unused_variables(p: Project, d: Doc) -> Vec<str> {
+    let used: Set<str> = Set.new()
+    for pg in p.pages {
+        if pg.generated(d) { continue }
+        add_referenced(d, pg.children, mut used)
+        add_referenced(d, pg.background, mut used)
+    }
+    add_referenced(d, d.named(p.styles, "text"), mut used)
+    let names: Vec<str> = []
+    for i in 0..d.count(p.variables) {
+        let vars = d.named(d.at(p.variables, i), "vars")
+        if vars.tag != OBJ { continue }
+        add_referenced(d, vars, mut used)
+        for k in vars.a..vars.a + vars.len() { names.push(d.key_text(d.entries[k].key).to_owned()) }
+    }
+    names.retain { n => !used.contains(std.text.ascii_lower_str(n)) }
+    names
+}
+
+/// The components used `wanted` times: none (unused), or once and drawn as one main, without
+/// variants (a part of one screen; a control with its states stays a component).
+fn Tally.components_used(t: Tally, d: Doc, lib: Library, wanted: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for name in lib.names(d) {
+        let mains = lib.mains_of(name)
+        if (t.uses.of.lookup(name) ?? 0) != wanted || (wanted > 0 && mains.len() != 1) { continue }
+        let id = d.get(mains[0], K_ID)
+        out.push("$name ${if id.tag == STR { d.text_of(id) } else { "?" }}")
+    }
+    out.sort()
+    out
+}
+
+/// The frames drawn alike three times or more, on two screens or more, most drawn first: alike on
+/// one screen only (a list, an illustration) is no reason for a component.
+fn Tally.repeated_frames(t: Tally) -> str {
+    let found: Vec<(u64, u64, str)> = []
+    for list in t.drawings {
+        let screens: Set<str> = Set.new()
+        for one in list { let _ = screens.insert(one.screen.clone()) }
+        if list.len() < 3 || screens.len() < 2 { continue }
+        let some: Vec<str> = []
+        for i in 0..std.num.min(list.len(), 4) { some.push(list[i].label.clone()) }
+        found.push((list.len(), screens.len(), commas(some)))
+    }
+    // Those drawn as often stay in the order of the maquette.
+    found.sort_by { a, b => b.0.cmp(a.0) }
+    let out = ""
+    for i in 0..std.num.min(found.len(), 8) { out = "$out- ${found[i].0}× on ${found[i].1} screens, e.g. ${found[i].2}\n" }
+    out
+}
+
+/// The section of the report on `found`, a line each, then how many more; nothing without any.
+fn push_findings(mut out: str, title: str, found: Vec<str>) {
+    if found.len() == 0 { return }
+    out.push("\n$title:\n")
+    for i in 0..std.num.min(found.len(), SHOWN) { out.push("- ${found[i]}\n") }
+    if found.len() > SHOWN { out.push("- … and ${found.len() - SHOWN} more\n") }
+}
+
+fn Open.audit(mut m: Open, mut st: Studio) -> str needs { std.sys.Fs } {
+    let t = Tally {
+        layers: 0, instances: 0, texts: 0, raw_text: 0, colors: Counts.new(), radii: Counts.new(), shadows: Counts.new(), spacing: Counts.new(), repeated: Map.new(), drawings: []
+        screen: "", glyphs: [], restyled: [], fixed: [], controls: Map.new(), screens: Set.new(), uses: Counts.new(), free: [], space: space_scale(m.d, m.p.variables)
+    }
+    let bare: Vec<str> = []
+    for pg in m.p.pages {
+        if !pg.device.is_some() { continue }
+        for s in m.d.page_screens(pg) {
+            let known = m.d.get(s, K_ID).tag == STR
+            let id = if known { m.d.word(s, K_ID) } else { "?" }
+            let _ = t.screens.insert(id.clone())
+            if !pg.generated(m.d) && !holds_any_instance(m.d, s) {
+                let name = if m.d.get(s, K_NAME).tag == STR { m.d.word(s, K_NAME) } else { "?" }
+                bare.push("$name ($id, page ${pg.name})")
+            }
+        }
+    }
+    for pg in m.p.pages { if !pg.generated(m.d) { for i in 0..pg.children.len() { t.walk(m.d, m.d.at(pg.children, i), false) } } }
+
+    let lib = m.p.library(m.d)
+    let out = "${t.layers} layers, ${lib.names(m.d).len()} components, ${t.instances} instances\n"
+    if bare.len() > 0 { out.push("\nScreens without any component instance (${bare.len()}):\n- ${std.text.join(bare, "\n- ")}\n") }
+    let repeated = t.repeated_frames()
+    if repeated != "" { out.push("\nStructures repeated on several screens (one component would draw them all; a row or grid that only arranges instances stays a frame):\n$repeated") }
+    if t.colors.of.len() > 0 { out.push("\nRaw colors instead of variables ${t.colors.most_used()}\n") }
+    if t.radii.of.len() > 0 { out.push("\nRaw radii instead of $$radius.* variables ${t.radii.most_used()}\n") }
+    if t.shadows.of.len() > 0 { out.push("\nRaw shadows instead of $$shadow.* variables ${t.shadows.most_used()}\n") }
+    if t.spacing.of.len() > 0 {
+        let what = if t.space.len() == 0 { "off the spacing scale (1 px or multiples of 2 px, preferably of 4: code writes the others as arbitrary values)" } else { "instead of $$space.* variables" }
+        out.push("\nRaw spacing $what ${t.spacing.most_used()}\n")
+    }
+    if t.raw_text > 0 { out.push("\nTexts with a size but no textStyle: ${t.raw_text} of ${t.texts}\n") }
+    if t.glyphs.len() > 0 {
+        t.glyphs.truncate(SHOWN)
+        out.push("\nSymbols written as text, not centered in their box: use an icon ({\"icon\": \"check\"}, x, plus, chevron-right…): ${commas(t.glyphs)}\n")
+    }
+
+    let seen = Seen { screens: t.screens.clone(), controls: t.controls.clone(), cut: [], shadows: [], corners: [], overflow: [], heights: [] }
+    let sc = st.scene(mut m.d, m.p, m.assets)
+    for i in 0..m.p.pages.len() {
+        if m.p.pages[i].generated(m.d) { continue }
+        let root = st.lay_out_page(mut sc, mut m.d, m.p, i)
+        let clips: Vec<Clip> = []
+        seen.walk(st.g, m.d, root, 0.0, 0.0, false, mut clips)
+        sc.done(mut m.d)
+    }
+    t.fixed.sort_by { a, b => std.text.cmp(a.0, b.0) }
+    let fixed: Vec<str> = []
+    for f in t.fixed { fixed.push(f.1.clone()) }
+    push_findings(mut out, "Components set to a width around a text as wide as its words (a longer text overflows: let the component hug its text with padding and minW, or give the text w fill and maxLines)", fixed)
+    push_findings(mut out, "Texts that do not fit (a longer text breaks the layout: let the box hug its text, or w fill with maxLines)", seen.overflow)
+    push_findings(mut out, "Controls of different heights in one row (one height per size: give them the same size variant)", seen.heights)
+    push_findings(mut out, "Components drawn alike under different names (one component with a variant or a boolean prop)", lib.look_alikes(m.d))
+    push_findings(mut out, "Variables nothing uses (use them in place of raw values, or delete them)", m.p.unused_variables(m.d))
+    push_findings(mut out, "Instances restyled instead of using a variant (a component looks the same everywhere: change the main, or add a variant for another look, e.g. kind=danger)", t.restyled)
+    push_findings(mut out, "Layers cut by a container inside the screen (a carousel or a row runs to the screen's edge: clip:false on that container and its parents up to the screen)", seen.cut)
+    push_findings(mut out, "Shadows cut by a container (give it padding as wide as the shadow, offset + blur + spread, or clip:false)", seen.shadows)
+    push_findings(mut out, "Nested corners as round as the corner around them (inner radius = outer radius − the space between them)", seen.corners)
+    push_findings(mut out, "Containers placed by x/y instead of an auto-layout (row, column or grid with gap and padding, children hug or fill; only an overlay is absolute, anchored by right, bottom or center)", t.free)
+    push_findings(mut out, "Components nothing uses (use them, or delete them)", t.components_used(m.d, lib, 0))
+    push_findings(mut out, "Components used once (a part of one screen: draw it in its screen unless another screen will use it)", t.components_used(m.d, lib, 1))
+    push_findings(mut out, "Screens out of order (one titled section per flow, numbered 1, 2, 3… in the order of the journey; each state named \"Screen · state\", right after its screen)", m.p.organization(m.d))
+    "$out\nComponent states:\n${m.p.states_report(m.d)}"
+}

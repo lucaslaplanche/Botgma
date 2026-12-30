@@ -1,0 +1,144 @@
+namespace engine
+
+const ICONS: str = "../crates/botgma-core/assets/lucide-icons.tsv"
+
+/// Without a home folder: the system's fonts only.
+fn opened(dir: str) -> Engine needs { std.sys.Fs } fails { Fail } {
+    provide { std.sys.Env.Empty } { Engine.open(dir, "features", [], ICONS)? }
+}
+
+/// `fixtures/features/expected.txt` is what the Rust engine draws of the maquette beside it:
+/// `mise run blood-compare maquette blood-engine/fixtures/features/botgma` writes it again.
+test "the pages of a maquette are drawn as the Rust engine draws them" {
+    provide { std.sys.SystemFs } {
+        let e = opened("fixtures/features/botgma")?
+        let drawn = std.bytes.Bytes.new()
+        for i in 0..e.m.p.pages.len() {
+            let page = e.draw(i)
+            drawn.push_bytes(e.written(page))
+        }
+        let expected = std.sys.Fs.read("fixtures/features/expected.txt")?
+        let same: u64 = 0
+        while same < drawn.len() && same < expected.len() && drawn.byte(same) == expected[same] { same += 1 }
+        // What is around the first difference.
+        let around = ""
+        if same < std.num.max(drawn.len(), expected.len()) {
+            around = std.text.from_utf8_lossy(drawn.view_range(std.u64.saturating_sub(same, 80), std.num.min(same + 80, drawn.len())))
+        }
+        assert around == ""
+        assert drawn.len() == expected.len()
+    }
+}
+
+test "a page drawn again, or after another, is the same" {
+    provide { std.sys.SystemFs } {
+        let e = opened("fixtures/features/botgma")?
+        let first = e.draw(1)
+        let _ = e.draw(0)
+        let again = e.draw(1)
+        assert std.bytes.eq(first.svg, again.svg)
+        assert std.bytes.eq(first.frames, again.frames)
+    }
+}
+
+fn unreadable(dir: str) -> str needs { std.sys.Fs } {
+    let _ = opened(dir) catch { Fail { why } => return why }
+    ""
+}
+
+test "a maquette that cannot be read is an error that names the file" {
+    provide { std.sys.SystemFs } {
+        assert unreadable("fixtures/none") == "cannot read fixtures/none/maquette.json"
+    }
+}
+
+fn plain(v: f32) -> str {
+    let out = std.bytes.Bytes.new()
+    push_plain(mut out, v)
+    std.text.from_utf8_lossy(out)
+}
+
+fn coordinate(v: f32) -> str {
+    let out = std.bytes.Bytes.new()
+    push_num(mut out, v)
+    std.text.from_utf8_lossy(out)
+}
+
+// Expected: what Rust's `{}` writes.
+test "a number is written in full, with its shortest digits" {
+    assert plain(0.1) == "0.1"
+    assert plain(-12.0) == "-12"
+    assert plain(1e-7) == "0.0000001"
+    assert plain(1e10) == "10000000000"
+    assert plain(2684.03125) == "2684.0313"
+    assert plain(0.0) == "0"
+}
+
+test "a coordinate has two decimals at most" {
+    assert coordinate(12.345) == "12.35"
+    assert coordinate(-0.001) == "0"
+    assert coordinate(-3.5) == "-3.5"
+    assert coordinate(1234567.8) == "1234567.8"
+    assert coordinate(1e30) == "9223372036854775807"
+}
+
+fn image_header(start: [u8], sizes: [u8]) -> Vec<u8> {
+    let out = start.to_vec()
+    for b in sizes { out.push(b) }
+    while out.len() < 40 { out.push(0) }
+    out
+}
+
+// 321 × 123, in the header each format's specification describes.
+test "the size of an image is read from its header" {
+    let png = image_header([0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R'], [0, 0, 1, 65, 0, 0, 0, 123])
+    let gif = image_header(b"GIF89a", [65, 1, 123, 0])
+    let jpeg = image_header([0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xC0, 0, 17, 8], [0, 123, 1, 65])
+    let webp = image_header(b"RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00", [64, 1, 0, 122, 0, 0])
+    for file in [png, gif, jpeg, webp] { assert (raster_size(file) ?? (0.0, 0.0)) == (321.0, 123.0) }
+    assert raster_size(image_header(b"text", [])) is .None
+    assert raster_size(b"") is .None
+}
+
+test "markup keeps what draws, and nothing that runs" {
+    let m = parse_markup(b"<svg viewBox='0 0 1 2'><script>x</script><g id='a' onload='x'><use href='#a'/><use href='http://x'/></g></svg>")?
+    let out = std.bytes.Bytes.new()
+    m.push_content(b"p", mut out)
+    assert std.text.from_utf8_lossy(out) == "<g id=\"p_a\"><use href=\"#p_a\"></use><use></use></g>"
+    assert (m.size() ?? (0.0, 0.0)) == (1.0, 2.0)
+}
+
+fn drawn_text(svg: [u8]) -> str fails { BadMarkup } {
+    let m = parse_markup(svg)?
+    let out = std.bytes.Bytes.new()
+    m.push_content(b"p", mut out)
+    std.text.from_utf8_lossy(out)
+}
+
+test "markup is read whatever its characters" {
+    assert drawn_text(std.bytes.of_str("<svg><title>it’s — fine &#0000000060;</title></svg>"))? == "<title>it’s — fine &lt;</title>"
+    for bad in ["<svg>é", "<svg a='é", "<svg><?xml x?></svg>", "<?xml version='9' foo?><svg/>", "<svg/><svg/>"] {
+        let refused = false
+        let _ = drawn_text(std.bytes.of_str(bad)) catch { BadMarkup => {
+            refused = true
+            ""
+        } }
+        assert refused
+    }
+    assert svg_size([0xFF, 0xC3]) is .None
+}
+
+// The final sigma of the Unicode standard (Final_Sigma), as Rust's `to_lowercase` writes it.
+test "a sigma that ends a word has its own form" {
+    let out = std.bytes.Bytes.new()
+    push_transformed(mut out, std.bytes.of_str("ΣΑΣ ΑΣ'Α Α.Σ"), b"lowercase")
+    assert std.text.from_utf8_lossy(out) == "σας ασ'α α.ς"
+}
+
+// Expected: what serde_json writes.
+test "a number of the JSON is written back as serde_json does" {
+    let d = Doc.new()
+    let out = std.bytes.Bytes.new()
+    d.write(d.parse(b"[1234567890123456789, -0, 12, 98765432109876543210, 1.5e-5, -0.00002, 1.5e-6]")?, mut out)
+    assert std.text.from_utf8_lossy(out) == "[1234567890123456789,-0.0,12,9.876543210987654e+19,0.000015,-0.00002,1.5e-6]"
+}

@@ -1,0 +1,15 @@
+{"do": "write_file", "path": "ROOT/repo/.git/HEAD", "text": "ref: refs/heads/main\n"}
+{"do": "open", "folder": "ROOT/repo"}
+{"do": "write_file", "path": "ROOT/repo/.git/worktrees/x/commondir", "text": "../..\n"}
+{"do": "write_file", "path": "ROOT/repo/.git/worktrees/x/HEAD", "text": "ref: refs/heads/x\n"}
+{"do": "write_file", "path": "ROOT/trees/x/.git", "text": "gitdir: ROOT/repo/.git/worktrees/x\n"}
+{"do": "make_folder", "path": "ROOT/trees/x/src"}
+{"do": "project_at", "folder": "ROOT/trees/x/src"}
+{"do": "project_at", "folder": "ROOT/trees/x"}
+{"do": "open", "folder": "ROOT/trees/x"}
+{"do": "open", "folder": "ROOT/trees/x/src"}
+{"do": "ids"}
+{"do": "write_file", "path": "ROOT/sub/.git", "text": "gitdir: ROOT/repo/.git/modules/sub\n"}
+{"do": "project_at", "folder": "ROOT/sub"}
+{"do": "open", "folder": "ROOT/sub"}
+{"do": "ids"}

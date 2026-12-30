@@ -1,0 +1,99 @@
+namespace engine
+
+// Layers found by name, text, component, type or source file, with the screen and page holding
+// each. The Rust engine's `find.rs`.
+
+/// What to look for: each given field must match, ignoring case, as part of the value; "" for a
+/// field not given.
+struct Query { name: str, text: str, of: str, ty: str, source: str }
+
+struct Hit { id: V, name: V, ty: str, text: V, of: V, screen: V, page: str }
+
+struct Search { q: Query, lib: Library, within: str, page: str, hits: Vec<Hit> }
+
+fn searched(s: str) -> str { lowercase(trim(s)) }
+
+fn Query.new(name: str, text: str, of: str, ty: str, source: str) -> Query { Query { name: searched(name), text: searched(text), of: searched(of), ty: searched(ty), source: searched(source) } }
+
+/// Layers of the pages `pages` (their ranks) matching `q`, in page order; with `within` (a
+/// layer's id), only that layer and those inside it. Instances are not expanded: a layer of a
+/// component is found once, on its main.
+fn Project.search(p: Project, d: Doc, pages: Vec<u64>, within: str, q: Query) -> Vec<Hit> {
+    let trees: Vec<V> = []
+    for pg in p.pages { trees.push(pg.children) }
+    let s = Search { q: q.clone(), lib: Library.new(d, trees), within: within.clone(), page: "", hits: [] }
+    for i in pages {
+        let pg = p.pages[i]
+        let device = pg.device.is_some()
+        s.page = pg.name.clone()
+        for t in 0..pg.children.len() {
+            let top = d.at(pg.children, t)
+            if !d.is_section(top) {
+                s.walk(d, top, if device { top } else { V.none() }, within == "")
+                continue
+            }
+            // A section's layers are screens; the section itself is in none.
+            let inside = s.visit(d, top, V.none(), within == "")
+            let kids = d.get(top, K_CHILDREN)
+            for k in 0..d.count(kids) { s.walk(d, d.at(kids, k), if device { d.at(kids, k) } else { V.none() }, inside) }
+        }
+    }
+    s.hits
+}
+
+fn Search.walk(mut s: Search, d: Doc, v: V, screen: V, inside: bool) {
+    let inside = s.visit(d, v, screen, inside)
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) { s.walk(d, d.at(kids, i), screen, inside) }
+}
+
+/// Adds `v` when it is inside `within` and matches; whether the layers in it are inside.
+fn Search.visit(mut s: Search, d: Doc, v: V, screen: V, inside: bool) -> bool {
+    if v.tag != OBJ { return inside }
+    let inside = inside || d.is(d.get(v, K_ID), s.within)
+    if inside { s.matching(d, v, screen) }
+    inside
+}
+
+/// Whether the text `v` holds `wanted`; anything does when nothing is wanted.
+fn Doc.holds_text(d: Doc, v: V, wanted: str) -> bool { wanted == "" || (v.tag == STR && lowercase(d.str(v)).contains(wanted)) }
+
+fn Doc.type_name(d: Doc, o: V) -> str {
+    let ty = d.get(o, K_TYPE)
+    if ty.tag == STR { return d.text_of(ty) }
+    match infer_ty(d, o) {
+        .None => "instance"
+        .Some(Ty.Text) => "text"
+        .Some(Ty.Icon) => "icon"
+        .Some(Ty.Image) => "image"
+        .Some(Ty.Svg) => "svg"
+        .Some(Ty.Path) => "path"
+        .Some(Ty.Line) => "line"
+        .Some(Ty.Frame) => "frame"
+        _ => "rect"
+    }
+}
+
+fn Search.matching(mut s: Search, d: Doc, o: V, screen: V) {
+    let ty = d.type_name(o)
+    if s.q.ty != "" && s.q.ty != ty && !(s.q.ty == "component" && d.get(o, K_COMPONENT).is_some()) { return }
+    if !d.holds_text(d.get(o, K_NAME), s.q.name) || !d.holds_text(d.named(o, "source"), s.q.source) { return }
+    let of = d.get(o, K_OF)
+    of = if of.tag == STR { s.lib.component_of(d, of) } else { V.none() }
+    if !d.holds_text(of, s.q.of) { return }
+    let text = d.get(o, K_TEXT).only_text()
+    // An instance's props say its text only when one is what was looked for.
+    if s.q.text != "" && !(text.is_some() && d.holds_text(text, s.q.text)) {
+        text = V.none()
+        let props = d.get(o, K_PROPS)
+        if props.tag == OBJ { for i in 0..props.len() {
+            let p = d.entries[props.a + i].v
+            if p.tag == STR && d.holds_text(p, s.q.text) {
+                text = p
+                break
+            }
+        } }
+        if !text.is_some() { return }
+    }
+    s.hits.push(Hit { id: d.get(o, K_ID), name: d.get(o, K_NAME), ty, text, of, screen, page: s.page.clone() })
+}

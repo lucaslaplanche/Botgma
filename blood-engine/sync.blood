@@ -1,0 +1,216 @@
+namespace engine
+
+// Code to maquette: layers say which project file draws them (`source`, a path in the project),
+// so a change in the code points at the layers to update. The Claude Code hook, after each edit,
+// names the layers that draw the file, or says that it is UI code the maquette does not show yet.
+// The Rust engine's `sync.rs`.
+
+/// Whether `source` is a path inside the project: relative, without `..`, not empty.
+fn is_relative_source(source: [u8]) -> bool {
+    let path = std.text.from_utf8_lossy(trim(source))
+    path != "" && !path.starts_with("~") && !path.starts_with("/") && !std.text.split(path, "/").any({ part => part == ".." })
+}
+
+/// `./src/A.tsx` and `src/A.tsx` are the same file.
+fn plain_path(path: [u8]) -> str {
+    let parts: Vec<str> = []
+    for part in std.text.split(std.text.from_utf8_lossy(trim(path)), "/") {
+        if part != "" && part != "." && part != ".." { parts.push(part.clone()) }
+    }
+    std.text.join(parts, "/")
+}
+
+/// A layer drawn by a project file: "component", "screen" or "layer".
+struct Drawn { id: str, name: str, kind: str, page: str }
+
+/// Adds the layers of `list` and those under them, each before its own.
+fn Doc.add_layers(d: Doc, list: V, mut out: Vec<V>) {
+    for i in 0..d.count(list) {
+        let v = d.at(list, i)
+        out.push(v)
+        d.add_layers(d.get(v, K_CHILDREN), mut out)
+    }
+}
+
+/// The layers whose `source` is `file` (relative to the project folder), in page order.
+fn Project.drawn_by(p: Project, d: Doc, file: str) -> Vec<Drawn> {
+    let wanted = plain_path(file)
+    let out: Vec<Drawn> = []
+    for pg in p.pages {
+        let screens = Set.new<str>()
+        if pg.device.is_some() { for s in d.screens(pg) { let _ = screens.insert(d.word(s, K_ID)) } }
+        let layers: Vec<V> = []
+        d.add_layers(pg.children, mut layers)
+        for v in layers {
+            let source = d.named(v, "source")
+            if source.tag != STR || plain_path(d.str(source)) != wanted { continue }
+            let id = d.word(v, K_ID)
+            let kind = if d.get(v, K_COMPONENT).is_some() { "component" } else if id != "" && screens.contains(id) { "screen" } else { "layer" }
+            out.push(Drawn { id, name: d.word(v, K_NAME), kind, page: pg.name.clone() })
+        }
+    }
+    out
+}
+
+/// The project files that draw layers of the maquette, each once, by path.
+fn Project.sources(p: Project, d: Doc) -> Vec<str> {
+    let found = Set.new<str>()
+    for pg in p.pages {
+        let layers: Vec<V> = []
+        d.add_layers(pg.children, mut layers)
+        for v in layers {
+            let source = d.named(v, "source")
+            if is_relative_source(d.str(source)) { let _ = found.insert(plain_path(d.str(source))) }
+        }
+    }
+    let out = found.items_view().to_vec()
+    out.sort()
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// The hook
+
+/// Whether a file's name says it may draw an interface: surely (markup, styles, native UI),
+/// maybe (scripts, when they hold markup), or not at all.
+@derive(Copy, Eq)
+enum Ui { Yes, Maybe, No }
+
+fn ui_kind(path: str) -> Ui {
+    let name = std.bytes.of_str(last_part(path))
+    let dot = rfind(name, '.')
+    match if dot > 0 && dot < name.len() { lower_text(name[dot + 1..name.len()]) } else { "" } {
+        "tsx" | "jsx" | "vue" | "svelte" | "astro" | "html" | "htm" | "liquid" | "erb" | "hbs" | "njk" | "twig" => .Yes
+        "swift" | "dart" | "css" | "scss" | "sass" | "less" => .Yes
+        "ts" | "js" | "mjs" | "kt" => .Maybe
+        // A Blade template is `name.blade.php`.
+        _ => if path.ends_with(".blade.php") { .Yes } else { .No }
+    }
+}
+
+fn holds_markup(path: str) -> bool needs { std.sys.Fs } {
+    let s = text_at(path) ?? return false
+    s.contains("className=") || s.contains("html`") || s.contains("@Composable")
+}
+
+/// What an agent did, as Claude Code tells it: wrote `file` (whole path), or is about to stop.
+/// Nothing for what the maquette has no say in: the hook runs after every edit, in any folder,
+/// and reads a maquette only when it must.
+enum HookEvent {
+    Nothing
+    Edited { file: str, event: str }
+    Stopped { session: str, folder: str, transcript: str }
+}
+
+/// Reads the input of the hook.
+fn hook_event(input: [u8]) -> HookEvent needs { std.sys.Fs } {
+    let d = Doc.new()
+    let v = d.parse(input) catch { BadJson => return .Nothing }
+    let event = d.text_of(d.named(v, "hook_event_name"))
+    if event == "Stop" { return d.stop_event(v) }
+    let given = d.named(v, "tool_input")
+    let file = d.named(given, "file_path").or(d.named(given, "notebook_path"))
+    if file.tag != STR { return .Nothing }
+    let cwd = d.named(v, "cwd")
+    let path = std.path.join(if cwd.tag == STR { d.text_of(cwd) } else { "." }, d.text_of(file))
+    if ui_kind(path) == .No { return .Nothing }
+    let found = resolved(path) ?? return .Nothing
+    .Edited { file: found, event: if d.named(v, "hook_event_name").tag == STR { event } else { "PostToolUse" } }
+}
+
+fn Doc.stop_event(d: Doc, v: V) -> HookEvent {
+    // A stop the hook already made go on is let through, so the agent can always stop.
+    let session = d.text_of(d.named(v, "session_id"))
+    let folder = d.named(v, "cwd")
+    if d.named(v, "stop_hook_active").is_true() || !safe_name(session) || folder.tag != STR { return .Nothing }
+    .Stopped { session, folder: d.text_of(folder), transcript: d.text_of(d.named(v, "transcript_path")) }
+}
+
+/// What the hook tells the agent, as the JSON it answers; "" for nothing.
+fn Store.hook(mut s: Store, e: HookEvent) -> str needs { std.os.Libc, std.sys.Clock, std.sys.Fs } {
+    let d = Doc.new()
+    match e {
+        .Nothing => ""
+        .Edited { file, event } => {
+            let message = s.after_edit(file)
+            if message == "" { return "" }
+            let name = d.new_str(event)
+            let context = d.new_str(message)
+            let out = d.object_of([("hookEventName", name), ("additionalContext", context)])
+            d.json(d.object_of([("hookSpecificOutput", out)]))
+        }
+        .Stopped { session, folder, transcript } => {
+            let reason = s.on_stop(session, folder, transcript)
+            if reason == "" { return "" }
+            let decision = d.new_str("block")
+            let why = d.new_str(reason)
+            d.json(d.object_of([("decision", decision), ("reason", why)]))
+        }
+    }
+}
+
+/// The message for the agent after it wrote the file at `path`, "" when it is not UI code of a
+/// project that has a maquette.
+fn Store.after_edit(mut s: Store, path: str) -> str needs { std.sys.Fs } {
+    let project = s.project_at(folder_of(path))
+    if project == "" { return "" }
+    let folder = resolved(s.project_folder(project) ?? return "") ?? return ""
+    // A file of a worktree stands for the same file of the main checkout, whose maquette it is.
+    let in_main = main_checkout_path(path) ?? path.clone()
+    if !is_inside(in_main, folder) { in_main = path.clone() }
+    if in_main == folder || !is_inside(in_main, folder) { return "" }
+    let rel = plain_path(in_main[folder.len()..])
+    // The maquette's own files, and what the project does not ship.
+    let first = rel[0..find(rel, '/')].clone()
+    if first.starts_with(".") || is_skipped(first) || (ui_kind(path) == .Maybe && !holds_markup(path)) { return "" }
+    let i = s.load(project) catch { Fail => return "" }
+    let drawn = s.open[i].p.drawn_by(s.open[i].d, rel)
+    edit_message(rel, s.open[i].p.name, drawn)
+}
+
+fn edit_message(file: str, project: str, drawn: Vec<Drawn>) -> str {
+    if drawn.len() == 0 {
+        let source = "no layer of its maquette has `source` \"$file\""
+        return "Botgma: $file is UI code of \"$project\" and $source. If it draws a screen, a component or design tokens, put it in the maquette now, with `source` set, the way the botgma-from-code skill does (one `add` or `update`, then `render` to check). Otherwise, ignore this."
+    }
+    let list: Vec<str> = []
+    for l in drawn { list.push("${l.kind} \"${l.name}\" (${l.id}, page ${l.page})") }
+    let them = if drawn.len() == 1 { "it" } else { "them" }
+    "Botgma: $file draws ${std.text.join(list, ", ")} in the maquette of \"$project\". Update $them now so the maquette shows what this code does (`get_tree` the id, one `update`, then `render` to check)."
+}
+
+/// Why an agent about to stop goes on: the user wrote new notes or replies on the maquette of
+/// its folder. Once per note: the next stop counts only newer ones. "" to let it stop.
+fn Store.on_stop(mut s: Store, session: str, folder: str, transcript: str) -> str needs { std.os.Libc, std.sys.Clock, std.sys.Fs } {
+    let project = s.project_at(folder)
+    if project == "" { return "" }
+    let seen = std.path.join(s.sessions_dir(), "$session.$project")
+    // First stop of the session in this maquette: the notes written since it started (its
+    // transcript's birth). Notes an agent listed are not new.
+    let said = count_in(seen)
+    if said is .None { said = born_ms(transcript) }
+    let read = s.read_mark(project)
+    let since = if said is .None && read is .None { now_ms() } else { std.num.max(said ?? 0, read ?? 0) }
+    let (new, newest) = s.from_user_since(project, since)
+    s.forget_old_sessions()
+    try_make_dirs(s.sessions_dir())
+    write_whole(seen, "$newest") catch { Fail => () }
+    if new == 0 { return "" }
+    "The user wrote $new new note(s) or replies on the Botgma maquette $project: read them (`annotations`) and fix them with the botgma-annotations skill, or answer them."
+}
+
+/// When a file was made, which writing to it does not change: only the system says it.
+fn born_ms(path: str) -> Option<u64> needs { std.os.Libc } {
+    let st = std.os.stat_bytes(path) catch { std.os.Errno => return .None }
+    let at = std.sys.stat_birth(st) ?? return .None
+    .Some((at.sec * 1000 + at.nsec / 1000000).to_u64())
+}
+
+/// Sessions not heard of for 30 days: their files go, one per agent session otherwise.
+fn Store.forget_old_sessions(s: Store) needs { std.sys.Clock, std.sys.Fs } {
+    let month: u64 = 30 * 24 * 3600 * 1000
+    for e in list_dir(s.sessions_dir()) {
+        let path = std.path.join(s.sessions_dir(), e.name)
+        if (changed_at(path) / 1000000).to_u64() + month < now_ms() { remove_file(path) }
+    }
+}

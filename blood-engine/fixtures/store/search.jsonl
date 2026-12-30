@@ -1,0 +1,37 @@
+{"do": "create", "name": "Demo"}
+{"do": "save", "project": "demo", "maquette": {"id": "demo", "name": "Demo", "variables": [], "styles": {"text": {}}, "pages": [{"id": "p1", "name": "Components", "kind": "components", "children": [{"id": "n1", "name": "Button", "component": "Button", "children": [{"id": "n2", "name": "Label", "text": "{label}"}]}]}, {"id": "p2", "name": "Design system", "kind": "design-system", "children": []}, {"id": "p4", "name": "Mobile", "kind": "mobile", "children": [{"id": "n10", "type": "section", "name": "Onboarding", "children": [{"id": "n11", "name": "Welcome", "source": "src/Welcome.tsx", "children": [{"id": "n12", "name": "Title", "text": "Welcome back"}, {"id": "n13", "name": "Cta", "of": "Button", "props": {"label": "Sign in"}}, {"id": "n14", "name": "Footer", "children": [{"id": "n15", "name": "Help", "of": "n1", "props": {"label": "Get help"}}]}]}]}, {"icon": "x"}, {"id": "n20", "src": "asset:x"}, {"d": "M0"}, {"x2": 1}, {"svg": "<svg/>"}, {"spans": []}, {}], "device": [390.0, 844.0]}, {"id": "p7", "name": "Inspiration", "kind": "inspiration", "children": []}], "next_id": 7}}
+{"do": "search", "project": "demo", "text": "SIGN"}
+{"do": "search", "project": "demo", "of": "button"}
+{"do": "search", "project": "demo", "type": "component"}
+{"do": "search", "project": "demo", "name": "welcome"}
+{"do": "search", "project": "demo", "source": "Welcome.tsx"}
+{"do": "search", "project": "demo", "of": "Button", "text": "help"}
+{"do": "search", "project": "demo", "name": "nothing"}
+{"do": "search", "project": "demo", "name": "onboarding"}
+{"do": "search", "project": "demo"}
+{"do": "search", "project": "demo", "type": " ICON "}
+{"do": "search", "project": "demo", "of": "Button", "within": "n14"}
+{"do": "search", "project": "demo", "of": "Button", "within": "n10"}
+{"do": "search", "project": "demo", "of": "Button", "page": "p1"}
+{"do": "search", "project": "demo", "name": "label", "page": "Components"}
+{"do": "search", "project": "demo", "name": "label", "page": "zz"}
+{"do": "set_brief", "project": "demo", "fields": {"references": ["ROOT/a.png", {"note": " Calm ", "tag": "color", "url": "https://a.b"}, {"id": "r2", "source": "s"}]}}
+{"do": "set_brief", "project": "demo", "append": true, "fields": {"references": {"id": "r2", "note": "x"}}}
+{"do": "set_brief", "project": "demo", "append": true, "fields": {"references": "", "goal": 1, "zzz": 2}}
+{"do": "set_brief", "project": "demo", "fields": {"references": 3}}
+{"do": "set_brief", "project": "demo", "fields": {"references": [{}]}}
+{"do": "set_brief", "project": "demo", "fields": {"references": [1]}}
+{"do": "set_brief", "project": "demo", "fields": {"directions": []}}
+{"do": "set_brief", "project": "demo", "fields": {"goal": "x"}}
+{"do": "brief", "project": "demo"}
+{"do": "remove_references", "project": "demo", "ids": ["r1", "r9"]}
+{"do": "brief", "project": "demo"}
+{"do": "undo", "project": "demo"}
+{"do": "load", "project": "demo"}
+{"do": "set_brief", "project": "demo", "fields": {"references": null}}
+{"do": "brief", "project": "demo"}
+{"do": "load", "project": "demo"}
+{"do": "save", "project": "demo", "maquette": {"id": "demo", "name": "Demo", "variables": [], "styles": {"text": {}}, "pages": [{"id": "a", "name": "Demo · Tablette", "children": [{"w": 800, "children": []}, {"w": 800.2, "layout": "row"}, {"w": 300, "layout": "row"}]}, {"id": "b", "name": "COMPOSANTS"}, {"id": "c", "name": "My Web", "children": []}, {"id": "d", "name": "Icônes"}, {"id": "e", "name": "Notes"}], "next_id": 7}}
+{"do": "ensure_pages", "project": "demo"}
+{"do": "load", "project": "demo"}
+{"do": "ensure_pages", "project": "demo"}

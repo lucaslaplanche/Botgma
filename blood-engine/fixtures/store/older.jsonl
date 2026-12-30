@@ -1,0 +1,38 @@
+{"do": "create", "name": "Demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/maquette.json", "text": "{\"id\": \"demo\", \"name\": \"Demo\", \"variables\": [], \"styles\": {\"text\": {\"body\": {\"fontSize\": 14}}}, \"pages\": [{\"id\": \"p1\", \"name\": \"Components\", \"kind\": \"components\"}, {\"id\": \"p2\", \"name\": \"Design system\", \"kind\": \"design-system\"}, {\"id\": \"p4\", \"name\": \"Mobile\", \"kind\": \"mobile\", \"device\": [390.0, 844.0]}, {\"id\": \"p7\", \"name\": \"Moodboard\", \"kind\": \"moodboard\"}], \"tokens\": {\"colors\": {\"bg\": \"#fff\"}, \"typography\": {\"title\": {\"fontSize\": 20}}}, \"unknown\": 1, \"brief\": {\"goal\": \"Split bills with friends\", \"keywords\": [\"warm\", \"fair\"], \"flows\": [{\"name\": \"Pay\", \"steps\": [\"a\", \"b\"]}, \"Join\"], \"rules\": \" \", \"colors\": [{\"hex\": \"#fff\", \"role\": \"bg\"}], \"directions\": [{\"name\": \"x\"}], \"fonts\": [\"Inter\"], \"other\": 3, \"references\": [{\"id\": \"r1\", \"note\": \"Calm\", \"src\": \"\", \"x\": 1}]}}"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/pages/p1.json", "text": "{\"children\": [{\"id\": \"s1\", \"type\": \"frame\", \"set\": \"Button\", \"stroke\": {\"width\": 1.5, \"color\": \"#9747ff\", \"dash\": [6, 4]}}, {\"id\": \"m\", \"type\": \"section\", \"children\": [{\"id\": \"s2\", \"set\": \"Tab\", \"stroke\": {\"color\": \"#9747ff\"}}]}, {\"id\": \"f1\", \"type\": \"frame\", \"stroke\": {\"color\": \"#9747ff\"}}, {\"id\": \"s3\", \"set\": \"Card\", \"stroke\": \"1 $color.line\"}]}"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/pages/p4.json", "text": "{\"children\": [{\"id\": \"n41\", \"children\": [{\"id\": \"n57\"}, {\"id\": \"nope\"}, {\"id\": 3}]}]}"}
+{"do": "remove", "path": "ROOT/ws/demo/botgma/pages/p2.json"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/project.md", "text": "# Kwitzy\r\n\r\n## Goal\r\n\r\nFair splits.\r\n"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/versions/1.json", "text": "{\"id\": \"demo\", \"name\": \"Demo\", \"variables\": [], \"styles\": {\"text\": {\"body\": {\"fontSize\": 14}}}, \"pages\": [{\"id\": \"p1\", \"name\": \"Components\", \"kind\": \"components\"}, {\"id\": \"p2\", \"name\": \"Design system\", \"kind\": \"design-system\"}, {\"id\": \"p4\", \"name\": \"Mobile\", \"kind\": \"mobile\", \"device\": [390.0, 844.0]}, {\"id\": \"p7\", \"name\": \"Moodboard\", \"kind\": \"moodboard\"}], \"tokens\": {\"colors\": {\"bg\": \"#fff\"}, \"typography\": {\"title\": {\"fontSize\": 20}}}, \"unknown\": 1, \"brief\": {\"goal\": \"Split rent\"}}"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/versions/2.json", "text": "{\"id\": \"demo\", \"name\": \"Demo\", \"variables\": [], \"styles\": {\"text\": {\"body\": {\"fontSize\": 14}}}, \"pages\": [{\"id\": \"p1\", \"name\": \"Components\", \"kind\": \"components\"}, {\"id\": \"p2\", \"name\": \"Design system\", \"kind\": \"design-system\"}, {\"id\": \"p4\", \"name\": \"Mobile\", \"kind\": \"mobile\", \"device\": [390.0, 844.0]}, {\"id\": \"p7\", \"name\": \"Moodboard\", \"kind\": \"moodboard\"}], \"tokens\": {\"colors\": {\"bg\": \"#fff\"}, \"typography\": {\"title\": {\"fontSize\": 20}}}, \"unknown\": 1, \"brief\": {\"goal\": \"Split bills with friends\", \"keywords\": [\"warm\", \"fair\"], \"flows\": [{\"name\": \"Pay\", \"steps\": [\"a\", \"b\"]}, \"Join\"], \"rules\": \" \", \"colors\": [{\"hex\": \"#fff\", \"role\": \"bg\"}], \"directions\": [{\"name\": \"x\"}], \"fonts\": [\"Inter\"], \"other\": 3, \"references\": [{\"id\": \"r1\", \"note\": \"Calm\", \"src\": \"\", \"x\": 1}]}}"}
+{"do": "restart"}
+{"do": "load", "project": "demo"}
+{"do": "versions", "project": "demo"}
+{"do": "documents", "project": "demo"}
+{"do": "restart"}
+{"do": "load", "project": "demo"}
+{"do": "brief", "project": "demo"}
+{"do": "ensure_pages", "project": "demo"}
+{"do": "save", "project": "demo", "maquette": {"id": "demo", "name": "Demo", "variables": [], "styles": {"text": {}}, "pages": [{"id": "p1", "name": "Components", "kind": "components", "children": []}, {"id": "p2", "name": "Design system", "kind": "design-system", "children": []}, {"id": "p4", "name": "Mobile", "kind": "mobile", "children": [], "device": [390.0, 844.0]}, {"id": "p7", "name": "Inspiration", "kind": "inspiration", "children": []}], "next_id": 7}}
+{"do": "undo", "project": "demo"}
+{"do": "load", "project": "demo"}
+{"do": "undo", "project": "demo"}
+{"do": "undo", "project": "demo"}
+{"do": "save", "project": "demo", "maquette": {"id": "demo", "name": "Renamed", "variables": [], "styles": {"text": {}}, "pages": [{"id": "p1", "name": "Components", "kind": "components", "children": []}, {"id": "p2", "name": "Design system", "kind": "design-system", "children": []}, {"id": "p4", "name": "Mobile", "kind": "mobile", "children": [], "device": [390.0, 844.0]}, {"id": "p7", "name": "Inspiration", "kind": "inspiration", "children": []}], "next_id": 7}}
+{"do": "write_file", "path": "ROOT/machine/history/demo/undo/00000009.json", "text": "{\"meta\": {\"name\": \"Demo\", \"brief\": {\"goal\": \"Split bills\", \"references\": [{\"id\": \"r1\", \"note\": \"Calm\"}]}}, \"page_order\": [\"p1\", \"p7\", \"p9\"], \"pages\": {\"p7\": {\"header\": {\"name\": \"Moodboard\", \"background\": null, \"modes\": null, \"kind\": \"moodboard\", \"device\": null}}}}"}
+{"do": "undo", "project": "demo"}
+{"do": "load", "project": "demo"}
+{"do": "redo", "project": "demo"}
+{"do": "write_file", "path": "ROOT/machine/history/demo/undo/00000019.json", "text": "{\"id\": \"demo\", \"name\": \"Whole\", \"variables\": [], \"styles\": {\"text\": {}}, \"pages\": [{\"id\": \"p1\", \"name\": \"Components\", \"kind\": \"components\", \"children\": [{\"id\": \"n3\"}]}, {\"id\": \"p2\", \"name\": \"Design system\", \"kind\": \"design-system\", \"children\": []}, {\"id\": \"p4\", \"name\": \"Mobile\", \"kind\": \"mobile\", \"children\": [], \"device\": [390.0, 844.0]}, {\"id\": \"p7\", \"name\": \"Inspiration\", \"kind\": \"inspiration\", \"children\": []}], \"next_id\": 7}"}
+{"do": "undo", "project": "demo"}
+{"do": "load", "project": "demo"}
+{"do": "write_file", "path": "ROOT/machine/history/demo/undo/00000029.json", "text": "not json"}
+{"do": "undo", "project": "demo"}
+{"do": "undo", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/maquette.json", "text": "{\"id\": \"demo\", \"name\": \"Demo\", \"variables\": [], \"styles\": {\"text\": {\"body\": {\"fontSize\": 14}}}, \"pages\": [{\"id\": \"p1\", \"name\": \"Components\", \"kind\": \"components\"}, {\"id\": \"p2\", \"name\": \"Design system\", \"kind\": \"design-system\"}, {\"id\": \"p4\", \"name\": \"Mobile\", \"kind\": \"mobile\", \"device\": [390.0, 844.0]}, {\"id\": \"p7\", \"name\": \"Moodboard\", \"kind\": \"moodboard\"}], \"tokens\": {\"colors\": {\"bg\": \"#fff\"}, \"typography\": {\"title\": {\"fontSize\": 20}}}, \"unknown\": 1, \"brief\": {\"goal\": \"Split bills with friends\", \"keywords\": [\"warm\", \"fair\"], \"flows\": [{\"name\": \"Pay\", \"steps\": [\"a\", \"b\"]}, \"Join\"], \"rules\": \" \", \"colors\": [{\"hex\": \"#fff\", \"role\": \"bg\"}], \"directions\": [{\"name\": \"x\"}], \"fonts\": [\"Inter\"], \"other\": 3, \"references\": [{\"id\": \"r1\", \"note\": \"Calm\", \"src\": \"\", \"x\": 1}]}}"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/project.md", "bytes": [255, 254]}
+{"do": "remove", "path": "ROOT/ws/demo/botgma/versions"}
+{"do": "restart"}
+{"do": "load", "project": "demo"}
+{"do": "documents", "project": "demo"}

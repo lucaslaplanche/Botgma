@@ -1,0 +1,288 @@
+namespace engine
+
+// What the unit tests of the Rust app assert (`agent_apps.rs`, `updater.rs`), with stand-ins for
+// the programs called.
+
+/// Writes a program the user can run.
+fn program(path: str, body: str) needs { std.sys.Fs } fails { Fail } { write_in_place(path, std.bytes.of_str(body), 0o755)? }
+
+fn a_note(id: str, text: str, layer: str, version: Option<u64>) -> Note {
+    let on: Option<str> = if layer == "" { .None } else { .Some(layer.clone()) }
+    Note { id: id.clone(), agent: false, page: .None, node: .None, node_name: on, text: text.clone(), x: 0.0, y: 0.0, general: layer == "" && version is .None, version, replies: [], created: 1, working: .None, sent: .None, edited: .None, thread: .None }
+}
+
+test "the prompt names each note and the way to fix it" {
+    let notes = [a_note("a1", "Three theme directions", "", .None), a_note("a3", "Bigger", "Header", .Some(2)), a_note("a4", "Air here", "", .Some(0))].to_vec()
+    let p = notes_prompt("T3 Code", "/work/app", "app", notes)
+    for part in ["(/work/app)", "project `app`", "`botgma-annotations`", "sent to T3 Code: that is this thread", "switch to it first (`versions`)"] { assert p.contains(part) }
+    assert p.ends_with("- a1 (the whole maquette): Three theme directions\n- a3 (on Header, alternative 2): Bigger\n- a4 (a spot on the canvas, the default version): Air here\n")
+    assert notes_title(notes[..1].to_vec()) == "Botgma: Three theme directions"
+    assert notes_title(notes) == "Botgma: Three theme directions (+2)"
+    let long = a_note("a5", "${std.text.repeat("é", 70)}\nsecond line", "", .None)
+    assert notes_title([long]) == "Botgma: ${std.text.repeat("é", 60)}…"
+}
+
+test "links of T3 Code threads open in its app, and no other" {
+    let web = "https://app.t3.codes/threads/4965d9f3-566a/3f2a0460-07ca"
+    assert (thread_app_link(web) ?? "") == "t3code://threads/4965d9f3-566a/3f2a0460-07ca"
+    assert (thread_app_link("$web/") ?? "") == "t3code://threads/4965d9f3-566a/3f2a0460-07ca"
+    assert (thread_app_link("https://app.t3.codes/threads/4965d9f3-566a/mcp%3Aec5d457c-62b9") ?? "") == "t3code://threads/4965d9f3-566a/mcp%3Aec5d457c-62b9"
+    for other in ["https://app.t3.codes/threads/a b/c", "https://app.t3.codes/threads/a/b#c", "https://app.t3.codes/threads/a", "https://app.t3.codes/threads/a/b/c", "https://example.com/threads/a/b", "https://app.t3.codes/threads/a/b?x=1", "file:///etc/passwd", "javascript:alert(1)", "t3code://threads/a/b"] { assert thread_app_link(other) is .None }
+}
+
+test "the terminal script starts the agent with the prompt as it is" {
+    provide { std.sys.Host } {
+        let prompt = "Fix 'a1': it's \"$$HOME\" `pwd`\nsecond line"
+        let folder = std.r#test.TempDir.with_prefix("botgma-agents")?
+        defer folder.close_quiet()
+        let dir = folder.path()
+        let place = std.path.join(dir, "My project's folder")
+        make_dirs(place)?
+        // A stand-in agent: writes where it runs and its first argument.
+        let agent = std.path.join(dir, "agent")
+        program(agent, "#!/bin/sh\nbasename \"$$PWD\" > '$dir/ran'\nprintf '%s' \"$$1\" >> '$dir/ran'\n")?
+        let script = terminal_script(agent, place, prompt)?
+        assert script.ends_with(".command")
+        let _ = run_agent("/bin/sh", [script.clone()], .None)?
+        let (ran, gone) = (text_or_empty(std.path.join(dir, "ran")), !exists(script))
+        assert ran == "My project's folder\n$prompt"
+        assert gone
+    }
+}
+
+test "a T3 Code thread starts in the project, added when it is missing" {
+    provide { std.sys.Host } {
+        let folder = std.r#test.TempDir.with_prefix("botgma-agents")?
+        defer folder.close_quiet()
+        let dir = folder.path()
+        // A stand-in `t3`: the folder is no project until `project add`; it logs each call and the
+        // message it reads.
+        let (t3, log) = (std.path.join(dir, "t3"), std.path.join(dir, "calls"))
+        program(t3, "#!/bin/sh\nlog='$log'\necho \"$$*\" >> \"$$log\"\ncase \"$$1 $$2\" in\n  \"project add\") touch \"$$log.added\" ;;\n  \"thread start\")\n    [ -f \"$$log.added\" ] || { echo \"No T3 Code project matches '$$3'. Pass a project id.\" >&2; exit 1; }\n    cat >> \"$$log\"; echo '{\"threadId\":\"t-1\",\"resumed\":false}' ;;\n  \"thread show\") echo '{\"thread\":{\"threadId\":\"t-1\",\"link\":\"https://app.t3.codes/threads/env-1/t-1\"}}' ;;\nesac\n")?
+        let started = t3_start(t3, "/work/app", "Fix a1", "Botgma: a1")?
+        let link = thread_link(t3, "t-1")?
+        let calls = text_or_empty(log)
+        program(t3, "#!/bin/sh\necho 'Could not reach the T3 Code server.' >&2\nexit 1\n")?
+        let err = ((try {
+            let _ = t3_start(t3, "/work/app", "x", "y")?
+            ""
+        } catch { Fail { why } => why }))
+        assert started == "t-1"
+        assert link == "https://app.t3.codes/threads/env-1/t-1"
+        let start = "thread start /work/app - --title Botgma: a1 --json"
+        assert calls == "$start\nproject add /work/app\n$start\nFix a1thread show t-1 --json\n"
+        // T3 Code not running: its message comes back.
+        assert err == "t3 thread failed: Could not reach the T3 Code server."
+    }
+}
+
+test "notes go to a T3 Code thread already started" {
+    provide { std.sys.Host } {
+        let apps = agent_apps()
+        let folder = std.r#test.TempDir.with_prefix("botgma-agents")?
+        defer folder.close_quiet()
+        let dir = folder.path()
+        let t3 = std.path.join(dir, "t3")
+        program(t3, "#!/bin/sh\necho '[{\"threadId\":\"t-2\",\"title\":\"Library bento\",\"settled\":false},{\"threadId\":\"t-1\",\"title\":\"Old work\",\"settled\":true},{\"threadId\":\"t-0\",\"title\":\"\",\"settled\":false}]'\n")?
+        let listed = agent_threads(apps[0], t3, "/work/app")?
+        // A folder T3 Code does not know has no threads yet; the terminal apps have none.
+        program(t3, "#!/bin/sh\necho \"No T3 Code project matches '/work/app'. Pass a project id.\" >&2\nexit 1\n")?
+        let note = a_note("a1", "Bigger", "", .None)
+        let (listed, unknown, other, refused) = (listed, agent_threads(apps[0], t3, "/work/app")?.len(), agent_threads(apps[1], t3, "/work/app")?.len(), (try {
+            let _ = send_notes(apps[1], t3, "/work/app", "app", [note], .Some("t-2"))?
+            ""
+        } catch { Fail { why } => why }))
+        assert listed.len() == 2
+        assert listed[0].0 == "t-2" && listed[0].1 == "Library bento"
+        assert listed[1].0 == "t-0" && listed[1].1 == "Untitled thread"
+        assert unknown == 0 && other == 0
+        assert refused == "Claude Code takes notes in a new session only"
+    }
+}
+
+test "the user's reply goes to the note's T3 Code thread" {
+    provide { std.sys.Host } {
+        let folder = std.r#test.TempDir.with_prefix("botgma-agents")?
+        defer folder.close_quiet()
+        let dir = folder.path()
+        let (bin, log) = (std.path.join(dir, "bin"), std.path.join(dir, "calls"))
+        make_dirs(bin)?
+        let t3 = std.path.join(bin, "t3")
+        program(t3, "#!/bin/sh\necho \"$$*\" >> '$log'\ncat >> '$log'\n")?
+        let a = Agents { store: opened_in(dir), dirs: .Some([bin]) }
+        defer a.store.close()
+        let project = a.store.open[a.store.create("Kwitzy")?].id.clone()
+        let on = Spot { page: .None, node: .None, node_name: .None, x: .None, y: .None }
+        let _ = a.store.add_note(project, true, on, "Proposal: bolder titles\nand a darker header")?
+        let out: Vec<str> = []
+        // A note with no thread: saved only.
+        out.push(a.told(project, "Yes"))
+        let _ = a.store.set_thread(project, "a1", "mcp:t-9")?
+        out.push(a.told(project, "Yes, and bigger"))
+        // An id that would read as an option never reaches `t3`.
+        let _ = a.store.set_thread(project, "a1", "--project=/other")?
+        out.push(a.told(project, "More"))
+        // T3 Code missing: the reply is saved, and the page says why it did not go.
+        a.dirs = .Some([])
+        out.push(a.told(project, "Again"))
+        let (calls, out) = (text_or_empty(log), out)
+        assert calls == "thread send mcp:t-9 -\nMy reply to Botgma annotation a1 (maquette `kwitzy`: \"Proposal: bolder titles\"):\n\nYes, and bigger\n\nAct on it with the Botgma MCP server: the `annotations` tool lists the note with all its replies. Ask me with a reply when something is unclear, and resolve the note once it is done."
+        assert out[0] == "Yes /  / "
+        assert out[1] == "Yes, and bigger / T3 Code / "
+        assert out[2] == "More /  / '--project=/other' is not a T3 Code thread id"
+        assert out[3] == "Again /  / T3 Code is not installed on this computer (no `t3` command)"
+    }
+}
+
+/// The user answers note a1: the reply as saved, the app it went to and why it did not go.
+fn Agents.told(mut a: Agents, project: str, text: str) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let r = a.call("reply_annotation", std.bytes.of_str("{\"project\":\"$project\",\"id\":\"a1\",\"text\":\"$text\"}"))
+    let d = Doc.new()
+    let v = d.parse(r.parts[0].1) catch { BadJson => return std.text.from_utf8_lossy(r.parts[0].1) }
+    let replies = d.named(d.named(v, "note"), "replies")
+    let last = d.at(replies, d.count(replies) - 1)
+    "${d.text_of(d.named(last, "text"))} / ${d.text_of(d.named(v, "sent"))}${if d.text_of(d.named(last, "sent")) == d.text_of(d.named(v, "sent")) { "" } else { "?" }} / ${d.text_of(d.named(v, "unsent"))}"
+}
+
+test "a command that hangs is stopped, and one that leaves another running is not waited for" {
+    provide { std.sys.Host } {
+        let started = std.sys.Clock.now()
+        assert (try {
+            let _ = run_within("/bin/sh", ["-c", "sleep 5"], .None, 1)?
+            ""
+        } catch { Fail { why } => why }) == "no answer after 1 s"
+        let ran = run_within("/bin/sh", ["-c", "echo started; sleep 5 &"], .None, 10)?
+        assert ran.ok && ran.out == "started\n"
+        assert std.sys.Clock.now() - started < 4000000000
+        // Writes 200 kB before it reads its 200 kB of input.
+        let big = run_within("/bin/sh", ["-c", "head -c 200000 /dev/zero; wc -c"], .Some(std.text.repeat("x", 200000)), 10)?
+        assert big.out.len() > 200000 && trimmed(big.out[200000..].clone()) == "200000"
+        assert (try {
+            let _ = run_within("/nonexistent/agent", [], .None, 1)?
+            ""
+        } catch { Fail { why } => why }).starts_with("could not start")
+    }
+}
+
+test "apps are found by their command" {
+    provide { std.sys.Host } {
+        let folder = std.r#test.TempDir.with_prefix("botgma-agents")?
+        defer folder.close_quiet()
+        let dir = folder.path()
+        program(std.path.join(dir, "codex"), "#!/bin/sh\n")?
+        write_whole(std.path.join(dir, "claude"), std.bytes.of_str("not executable"))?
+        let dirs: Vec<str> = [std.path.join(dir, "missing"), dir.clone()]
+        let a = Agents { store: opened_in(dir), dirs: .Some(dirs.clone()) }
+        defer a.store.close()
+        let (codex, claude, unknown) = (locate("codex", dirs) == .Some(std.path.join(dir, "codex")), locate("claude", dirs) is .None, (try {
+            let _ = a.find("cursor-agent-x")?
+            ""
+        } catch { Fail { why } => why }))
+        assert codex && claude
+        assert unknown == "'cursor-agent-x' is not an agent app Botgma knows"
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Updates
+
+// Made with the Tauri CLI releases are signed with (`signer generate`, then `signer sign` of a file
+// holding SIGNED): an independent check of [[need_signed]].
+const TEST_KEY: str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM4N0IwNTVGQzYxQkM5RDgKUldUWXlSdkdYd1Y3T09UMTV0cFpYVjQxamlYN3M2MkRxdThuRjBabExSVlNyZ1NqaFBjMVdRZzQK"
+const TEST_SIGNATURE: str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUWXlSdkdYd1Y3T1BMcjMzM0kyRzYxV0J3RS9wdG1oQmxxT1hjZUo1cGYvYm85NkJhS2QrV0ZURW9QdDBmQVZFRUNIMk5mOGNsMDJYSkZyejlaYU50U3hQUkUxM2hpc3dnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDYyMTYwCWZpbGU6ZGF0YS50eHQKditQSG5zOVk2Z3JObEJvMEVRRkM3SGlyMjd4djFBM3Q3WjlYdjFuVGU3SzdsVWoreFNsVHRCMVBkYm1IYmpGUmlBbkJPWnhrQlB5YlUvbWhhcC8zQ0E9PQo="
+const SIGNED: str = "Botgma update archive"
+
+test "only signed archives pass" {
+    assert (try {
+            let _ = need_signed(std.bytes.of_str(SIGNED), TEST_SIGNATURE, TEST_KEY)?
+            ""
+        } catch { Fail { why } => why }) == ""
+    let refused = "the update's signature does not match: not installed"
+    assert (try {
+            let _ = need_signed(std.bytes.of_str("Botgma update archivE"), TEST_SIGNATURE, TEST_KEY)?
+            ""
+        } catch { Fail { why } => why }) == refused
+    assert (try {
+            let _ = need_signed(std.bytes.of_str(SIGNED), TEST_SIGNATURE, PUBLIC_KEY)?
+            ""
+        } catch { Fail { why } => why }) == refused
+    assert (try {
+            let _ = need_signed(std.bytes.of_str(SIGNED), "not base64!", TEST_KEY)?
+            ""
+        } catch { Fail { why } => why }) == "bad update signature"
+    // The comment is signed too: another time in it is another signature.
+    let text = std.text.from_utf8_lossy(std.enc.base64_decode_vec(std.bytes.of_str(TEST_SIGNATURE), .Standard)?)
+    let changed = std.enc.base64_str(std.bytes.of_str(text.replace("timestamp:1", "timestamp:2")), .Standard)
+    assert changed != TEST_SIGNATURE
+    assert (try {
+            let _ = need_signed(std.bytes.of_str(SIGNED), changed, TEST_KEY)?
+            ""
+        } catch { Fail { why } => why }) == refused
+}
+
+test "newer versions only" {
+    assert is_newer("0.4.0", "0.3.9") && is_newer("1.0.0", "0.10.0") && is_newer("0.3.10", "0.3.9")
+    assert !is_newer("0.3.0", "0.3.0") && !is_newer("0.2.9", "0.3.0") && !is_newer("next", "0.3.0")
+    let manifest = std.bytes.of_str("{\"version\": \"0.5.0\", \"notes\": \"- A fix.\", \"platforms\": {\"darwin-aarch64\": {\"url\": \"https://x/Botgma.app.tar.gz\", \"signature\": \"S\"}}}")
+    let u = newer_in(manifest, "0.4.2", "darwin-aarch64")?.get()?
+    assert u.version == "0.5.0" && u.notes == "- A fix."
+    assert u.archive == .Some(("https://x/Botgma.app.tar.gz", "S"))
+    // Another platform: the version is known, not its update.
+    assert newer_in(manifest, "0.4.2", "linux-x86_64")?.get()?.archive is .None
+    assert newer_in(manifest, "0.5.0", "darwin-aarch64")? is .None
+    assert (try {
+            let _ = newer_in(std.bytes.of_str("{}"), "0.5.0", "darwin-aarch64")?
+            ""
+        } catch { Fail { why } => why }) == "bad update manifest: no version"
+}
+
+/// An archive made by the system's `tar` of `name`.app of `version`, whose program holds `exe`.
+fn update_archive(dir: str, name: str, version: str, exe: str) -> Vec<u8> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let made = std.path.join(dir, "made")
+    let contents = std.path.join(made, "$name/Contents")
+    make_dirs(std.path.join(contents, "MacOS"))?
+    write_whole(std.path.join(contents, "Info.plist"), std.bytes.of_str("<plist version=\"1.0\">\n<dict>\n  <key>CFBundleShortVersionString</key><string>$version</string>\n</dict>\n</plist>\n"))?
+    program(std.path.join(contents, "MacOS/botgma-app"), exe)?
+    let file = std.path.join(dir, "made.tar.gz")
+    let _ = run_agent("/usr/bin/tar", ["-czf", file.clone(), "-C", made.clone(), name.clone()], .None)?
+    remove_all(made)
+    let out = std.sys.Fs.read(file) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    remove_file(file)
+    out
+}
+
+test "the bundle is swapped, or kept" {
+    provide { std.sys.Host } {
+        let folder = std.r#test.TempDir.with_prefix("botgma-agents")?
+        defer folder.close_quiet()
+        let dir = folder.path()
+        let apps = std.path.join(dir, "apps")
+        let bundle = std.path.join(apps, "Botgma.app")
+        let exe = std.path.join(bundle, "Contents/MacOS/botgma-app")
+        make_dirs(folder_of(exe))?
+        write_whole(exe, std.bytes.of_str("old"))?
+        let out: Vec<str> = [bundle_of(exe) ?? "no Info.plist"]
+        replace_bundle(bundle, update_archive(dir, "Botgma.app", "0.5.0", "new")?, "0.5.0")?
+        out.push(text_or_empty(exe))
+        out.push(if (bundle_of(exe) ?? "") == bundle { "bundle" } else { "" })
+        out.push((try {
+            let _ = replace_bundle(bundle, std.bytes.of_str("not an archive"), "0.5.0")?
+            ""
+        } catch { Fail { why } => why })[0..18].clone())
+        out.push((try {
+            let _ = replace_bundle(bundle, update_archive(dir, "readme", "0.5.0", "x")?, "0.5.0")?
+            ""
+        } catch { Fail { why } => why }).clone())
+        // An older app offered as a newer version.
+        out.push((try {
+            let _ = replace_bundle(bundle, update_archive(dir, "Botgma.app", "0.4.0", "older")?, "0.6.0")?
+            ""
+        } catch { Fail { why } => why }).clone())
+        out.push(text_or_empty(exe))
+        // Nothing left next to the app.
+        out.push("${list_dir(apps).len()}")
+        // A checkout in a folder named like an app.
+        out.push(bundle_of(std.path.join(dir, "tools.app/target/release/botgma-app")) ?? "none")
+        assert out == ["no Info.plist", "new", "bundle", "bad update archive", "the update archive has no app", "the update archive is not version 0.6.0: not installed", "new", "1", "none"].to_vec()
+    }
+}

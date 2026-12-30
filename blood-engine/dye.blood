@@ -1,0 +1,269 @@
+namespace engine
+
+// The colors that fill shapes: plain, gradients, pictures. `tiny-skia`'s shaders.
+
+@derive(Copy, Eq)
+enum DyeKind { Plain, Linear, Round, Cone, Texture }
+
+/// The colors of a gradient from `at` on: `t · k + b`.
+@derive(Copy)
+struct Ramp { at: f32, k: simd<f32, 4>, b: simd<f32, 4> }
+
+struct Dye {
+    kind: DyeKind
+    /// Plain: its color, multiplied by its alpha.
+    color: u32
+    /// Nothing shows through: what it covers in part is mixed, not laid over.
+    opaque: bool
+    /// From pixels to the gradient (0 to 1 across), or to the picture.
+    m: Matrix
+    spread: Spread
+    /// Gradients: places are brought back in 0..1 first.
+    bounded: bool
+    /// Its colors are multiplied by their alpha once found.
+    see_through: bool
+    ramps: Vec<Ramp>
+    /// Cone: whether its focal point is inside, on or out of its circle, and one over its radius.
+    focal: Focal
+    p0: f32
+    /// Texture: one of [[Painter.sheets]].
+    sheet: u64
+    opacity: f32
+    /// Its pixels are kept, not smoothed.
+    sharp: bool
+}
+
+@derive(Copy, Eq)
+enum Focal { Inside, On, Outside }
+
+fn new_dye(kind: DyeKind) -> Dye {
+    Dye {
+        kind, color: 0, opaque: false, m: SAME, spread: Spread.Pad, bounded: false, see_through: false, ramps: [],
+        focal: Focal.Inside, p0: 1.0, sheet: 0, opacity: 1.0, sharp: false,
+    }
+}
+
+/// An alpha in 255ths, as it is once stored.
+@inline
+fn whole_alpha(a: f32) -> f32 { (clamp(a, 0.0, 1.0) * 255.0 + 0.5).to_u8().to_f32() / 255.0 }
+
+/// The color a stop has: channels 0 to 1, not multiplied by the alpha.
+fn stop_color(c: Color, alpha: f32) -> simd<f32, 4> {
+    std.simd.f32x4.from_array([c.r.to_f32() / 255.0, c.g.to_f32() / 255.0, c.b.to_f32() / 255.0, alpha])
+}
+
+fn plain_dye(c: simd<f32, 4>) -> Dye {
+    let a = c.lane(3)
+    let all = c * std.simd.f32x4.from_array([a, a, a, 1.0])
+    let whole = (all.max(all4(0.0)).min(all4(1.0)) * all4(255.0) + all4(0.5)).to_u32()
+    Dye { color: (whole << std.simd.u32x4.from_array([0, 8, 16, 24])).reduce_add(), opaque: a == 1.0, ..new_dye(DyeKind.Plain) }
+}
+
+/// The dye of a color or a gradient; `m`: from the shape to the pixels. `fade`: a thin line's.
+fn Painting.dye(p: Painting, b: Brush, opacity: f32, fade: f32, m: Matrix) -> Option<Dye> {
+    if b.kind == BrushKind.Color { return .Some(plain_dye(stop_color(b.color, whole_alpha(opacity) * fade))) }
+    let stops: Vec<Stopped> = []
+    for i in b.stop..b.stop + b.stops {
+        let s = p.stops[i]
+        stops.push(Stopped { pos: clamp(s.pos, 0.0, 1.0), c: stop_color(s.color, whole_alpha(s.color.a * opacity) * fade) })
+    }
+    if stops.is_empty() { return .None }
+    let last = stops[stops.len() - 1]
+    let (a, z) = (pt(b.x1, b.y1), pt(b.x2, b.y2))
+    let round = b.kind == BrushKind.Radial
+    if round && !(b.r > TINY) { return .None }
+    if stops.len() == 1 { return .Some(plain_dye(last.c)) }
+    let far = z.sub(a).length()
+    if !far.is_finite() { return .None }
+    let dye = new_dye(if round { DyeKind.Round } else { DyeKind.Linear })
+    let unit = SAME
+    if far <= 0.000030517578 {
+        if !round { return .Some(plain_dye(if b.spread == Spread.Pad { last.c } else { average_color(stops) })) }
+        unit = scaling(1.0 / b.r, 1.0 / b.r).after(shift(0.0 - a.x, 0.0 - a.y))
+    } else if round {
+        unit = dye.set_cone(a, z, b.r)?
+    } else {
+        unit = along_line(a, z)
+    }
+    let back = m.after(b.m).undo()?
+    dye.m = unit.after(back)
+    dye.spread = b.spread
+    dye.set_stops(move stops)
+    dye.opaque = !round && !dye.see_through
+    .Some(dye)
+}
+
+fn Pt.length(a: Pt) -> f32 {
+    let d = a.x * a.x + a.y * a.y
+    if d.is_finite() { d.sqrt() } else { (a.x.to_f64() * a.x.to_f64() + a.y.to_f64() * a.y.to_f64()).sqrt().to_f32() }
+}
+
+/// From a line to (0, 0)..(1, 0).
+fn along_line(a: Pt, z: Pt) -> Matrix {
+    let v = z.sub(a)
+    let inv = 1.0 / v.length()
+    let (sin, cos) = (0.0 - v.y * inv, v.x * inv)
+    let turn = Matrix {
+        a: cos, b: sin, c: 0.0 - sin, d: cos
+        e: sin * a.y + (1.0 - cos) * a.x, f: (0.0 - sin) * a.x + (1.0 - cos) * a.y
+    }
+    scaling(inv, inv).after(shift(0.0 - a.x, 0.0 - a.y).after(turn))
+}
+
+/// A cone from a focal point to a circle: https://skia.org/docs/dev/design/conical/.
+fn Dye.set_cone(mut dye: Dye, focus: Pt, center: Pt, r: f32) -> Option<Matrix> {
+    let placed = Matrix { a: center.y - focus.y, b: focus.x - center.x, c: center.x - focus.x, d: center.y - focus.y, e: focus.x, f: focus.y }
+    let unit = Matrix { a: 0.0, b: -1.0, c: 1.0, d: 0.0, e: 0.0, f: 0.0 }.after(placed.undo()?)
+    let r1 = r / focus.sub(center).length()
+    dye.kind = DyeKind.Cone
+    dye.p0 = 1.0 / r1
+    if nearly_zero(1.0 - r1) {
+        dye.focal = Focal.On
+        return .Some(scaling(0.5, 0.5).after(unit))
+    }
+    dye.focal = if r1 > 1.0 { Focal.Inside } else { Focal.Outside }
+    let k = r1 * r1 - 1.0
+    .Some(scaling(r1 / k, 1.0 / k.abs().sqrt()).after(unit))
+}
+
+@derive(Copy)
+struct Stopped { pos: f32, c: simd<f32, 4> }
+
+fn average_color(stops: Vec<Stopped>) -> simd<f32, 4> {
+    let (first, last) = (stops[0], stops[stops.len() - 1])
+    let sum = all4(0.0)
+    for i in 0..stops.len() - 1 { sum = sum + all4(0.5 * (stops[i + 1].pos - stops[i].pos)) * (stops[i + 1].c + stops[i].c) }
+    sum + all4(first.pos) * first.c + all4(1.0 - last.pos) * last.c
+}
+
+/// Makes the ramps between stops, those at the ends going on as they are.
+fn Dye.set_stops(mut dye: Dye, move given: Vec<Stopped>) {
+    let stops: Vec<Stopped> = []
+    let early = given[0].pos != 0.0
+    if early { stops.push(Stopped { pos: 0.0, c: given[0].c }) }
+    for s in given { stops.push(s) }
+    if given[given.len() - 1].pos != 1.0 { stops.push(Stopped { pos: 1.0, c: given[given.len() - 1].c }) }
+    for s in stops { if s.c.lane(3) != 1.0 { dye.see_through = true } }
+
+    // Places only go up; whether they are evenly apart says if they are brought back in 0..1.
+    let from: u64 = if early { 0 } else { 1 }
+    let (last, prev): (f32, f32) = (0.0, 0.0)
+    let step = stops[from].pos
+    let even = true
+    for i in from..stops.len() {
+        let pos = if i + 1 == stops.len() { 1.0 } else { clamp(stops[i].pos, prev, 1.0) }
+        even = even && nearly_zero(step - (pos - prev))
+        stops[i].pos = pos
+        prev = pos
+    }
+    dye.bounded = even || dye.spread != Spread.Pad
+    let n = stops.len()
+    if n == 2 {
+        dye.ramps.push(Ramp { at: 0.0, k: stops[1].c - stops[0].c, b: stops[0].c })
+        return
+    }
+    let first: u64 = if same_color(stops[0].c, stops[1].c) { 1 } else { 0 }
+    let end = if same_color(stops[n - 2].c, stops[n - 1].c) { n - 2 } else { n - 1 }
+    let zero = all4(0.0)
+    dye.ramps.push(Ramp { at: 0.0, k: zero, b: stops[first].c })
+    last = stops[first].pos
+    let color = stops[first].c
+    for i in first..std.num.max(end, first) {
+        let s = stops[i + 1]
+        if last < s.pos {
+            let k = (s.c - color) / all4(s.pos - last)
+            dye.ramps.push(Ramp { at: last, k, b: color - k * all4(last) })
+        }
+        last = s.pos
+        color = s.c
+    }
+    dye.ramps.push(Ramp { at: last, k: zero, b: color })
+}
+
+fn same_color(a: simd<f32, 4>, b: simd<f32, 4>) -> bool { (a == b).all() }
+
+/// Brings a place in a gradient back in 0..1.
+@inline(always)
+fn Dye.bound(dye: Dye, t: f32) -> f32 {
+    if !dye.bounded { return t }
+    let v = match dye.spread {
+        .Pad => t
+        .Repeat => t - t.floor()
+        .Reflect => {
+            let half = ((t - 1.0) * 0.5).floor()
+            ((t - 1.0) - (half + half) - 1.0).abs()
+        }
+    }
+    unit(v)
+}
+
+/// The ramp `t` is on, looked for from the one before.
+@inline(always)
+fn Dye.ramp_at(dye: Dye, t: f32, from: u64) -> u64 {
+    let i = from
+    while i + 1 < dye.ramps.len() && t >= dye.ramps[i + 1].at { i += 1 }
+    while i > 0 && !(t >= dye.ramps[i].at) { i -= 1 }
+    i
+}
+
+/// The colors of `n` pixels of a linear or round gradient, from (x, y), multiplied by their alpha.
+fn Dye.shade(dye: Dye, x: u32, y: u32, n: u64, mut row: Vec<u32>) {
+    row.clear()
+    let (cy, m) = (y.to_f32() + 0.5, dye.m)
+    let (ex, ey) = (cy * m.c + m.e, cy * m.d + m.f)
+    if dye.kind == DyeKind.Linear && m.a == 0.0 {
+        let t = dye.bound(ex)
+        let color = dye.color_at(t, dye.ramp_at(t, 0))
+        for _ in 0..n { row.push(color) }
+        return
+    }
+    let at: u64 = 0
+    for i in 0..n {
+        let cx = (x + i.to_u32()).to_f32() + 0.5
+        let t = cx * m.a + ex
+        if dye.kind == DyeKind.Round {
+            let v = cx * m.b + ey
+            t = (t * t + v * v).sqrt()
+        }
+        t = dye.bound(t)
+        at = dye.ramp_at(t, at)
+        row.push(dye.color_at(t, at))
+    }
+}
+
+@inline(always)
+fn Dye.color_at(dye: Dye, t: f32, at: u64) -> u32 {
+    let r = dye.ramps[at]
+    let c = (all4(t) * r.k + r.b).max(all4(0.0)).min(all4(1.0)) * all4(255.0) + all4(0.5)
+    let whole = (c.to_u32() << std.simd.u32x4.from_array([0, 8, 16, 24])).reduce_add()
+    if dye.see_through { scale_pixel(whole | 0xFF000000, whole >> 24) } else { whole }
+}
+
+/// The colors of a cone, four floats a pixel.
+fn Dye.shade_cone(dye: Dye, x: u32, y: u32, n: u64, mut row: Vec<f32>) {
+    let (cy, m) = (y.to_f32() + 0.5, dye.m)
+    let at: u64 = 0
+    for i in 0..n {
+        let cx = (x + i.to_u32()).to_f32() + 0.5
+        let u = cx * m.a + (cy * m.c + m.e)
+        let v = cx * m.b + (cy * m.d + m.f)
+        let t = match dye.focal {
+            .Inside => (u * u + v * v).sqrt() - u * dye.p0
+            .On => u + v * v / u
+            .Outside => (u * u - v * v).sqrt() - u * dye.p0
+        }
+        if dye.focal != Focal.Inside && !(t > 0.0) {
+            all4(0.0).store_slice(mut row, i * 4)
+            continue
+        }
+        t = dye.bound(t)
+        at = dye.ramp_at(t, at)
+        let r = dye.ramps[at]
+        let c = all4(t) * r.k + r.b
+        if dye.see_through {
+            let a = c.lane(3)
+            c = c * std.simd.f32x4.from_array([a, a, a, 1.0])
+        }
+        c.store_slice(mut row, i * 4)
+    }
+}

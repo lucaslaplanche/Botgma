@@ -1,0 +1,536 @@
+namespace engine
+
+// The filters of an SVG document, as the steps `effects.blood` applies: what
+// `usvg/src/parser/filter.rs` does for the Rust engine.
+
+const PLAIN_STEP: EffectStep = EffectStep {
+    kind: .Flood, box: [0.0, 0.0, 0.0, 0.0], linear: false, a: .Graphic, b: .Graphic
+    n: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], color: Color { r: 0, g: 0, b: 0, a: 0.0 }
+    blend: .Normal, joined: .Over, edge: .None, on: false, both: false, channels: [3, 3], number: 0, numbers: 0, source: 0, sources: 0, item: NOWHERE
+}
+
+/// Adds the filters an element asks for, as (first, count); none when none of them is there, and
+/// what they filter is then left out. `b`: the box of what they filter.
+fn Reader.convert_filters(mut r: Reader, n: u32, s: Setting, b: [f32; 4]) -> Option<(u64, u64)> needs { std.sys.Fs } fails { Fail } {
+    let value = r.d.attr(n, .Filter) ?? return .Some((0, 0))
+    let list = value.to_vec()
+    let made: Vec<Effect> = []
+    let missing = false
+    let at: u64 = 0
+    loop {
+        skip_blank(list, mut at)
+        if at >= list.len() { break }
+        let start = at
+        while at < list.len() && (starts_ident(list[at]) || list[at] == '-') { at += 1 }
+        let name = list[start..at]
+        skip_blank(list, mut at)
+        if eq(name, "none") && at >= list.len() { break }
+        let end = call_end(list, at)
+        if at >= list.len() || list[at] != '(' || end >= list.len() { return .Some((0, 0)) }
+        let inner = trim(list[at + 1..end])
+        at = end + 1
+        if eq(name, "url") {
+            // Any part of the list that cannot be read leaves out the whole of it.
+            if inner.len() < 2 || inner[0] != '#' || find(inner, ' ') < inner.len() { return .Some((0, 0)) }
+            let link = r.d.ids.lookup_bytes(inner[1..inner.len()]) ?? NOWHERE
+            let found: Option<Effect> = if link == NOWHERE || r.busy.contains(link) { .None } else { r.filter(link, s, b)? }
+            if found is .Some(e) { made.push(e) } else { missing = true }
+            continue
+        }
+        let step = r.filter_call(n, name, inner, s) ?? return .Some((0, 0))
+        if !is_solid(b) { continue }
+        // A function has no zone: a large one does.
+        let wide = step.kind == .Blur || step.kind == .DropShadow
+        let area = in_box(if wide { [-0.5, -0.5, 2.0, 2.0] } else { [-0.1, -0.1, 1.2, 1.2] }, b)
+        r.p.steps.push(EffectStep { box: area, ..step })
+        made.push(Effect { box: area, step: r.p.steps.len() - 1, steps: 1 })
+    }
+    if made.len() == 0 && missing { return .None }
+    let first = r.p.effects.len()
+    for e in made { r.p.effects.push(e) }
+    .Some((first, made.len()))
+}
+
+/// Where the parenthesis opened at `at` closes.
+fn call_end(s: [u8], at: u64) -> u64 {
+    let depth: u64 = 0
+    for i in at..s.len() {
+        if s[i] == '(' { depth += 1 }
+        if s[i] == ')' {
+            if depth <= 1 { return i }
+            depth -= 1
+        }
+    }
+    s.len()
+}
+
+/// The step of a filter function such as `blur(2px)`; none when it cannot be read.
+fn Reader.filter_call(mut r: Reader, n: u32, name: [u8], inner: [u8], s: Setting) -> Option<EffectStep> {
+    if eq(name, "blur") {
+        let l = if inner.len() == 0 { ZERO_LENGTH } else { svg_length(inner) ?? return .None }
+        if l.n < 0.0 || l.unit == .Percent { return .None }
+        let x = r.convert(l, n, .Dx, s)
+        let step = EffectStep { kind: .Blur, ..PLAIN_STEP }
+        step.n[0] = x
+        step.n[1] = x
+        return .Some(step)
+    }
+    if eq(name, "drop-shadow") { return r.shadow_call(n, inner, s) }
+    if eq(name, "hue-rotate") {
+        let angle: f32 = 0.0
+        if inner.len() > 0 {
+            angle = svg_angle(inner) ?? return .None
+            // Only 0 goes without a unit.
+            if angle != 0.0 && is_digit(inner[inner.len() - 1]) { return .None }
+        }
+        return .Some(r.matrix_step(hue_matrix(angle)))
+    }
+    let x: f32 = 1.0
+    if inner.len() > 0 {
+        let at: u64 = 0
+        x = (svg_number_at(inner, mut at) ?? return .None).to_f32()
+        if at < inner.len() && inner[at] == '%' {
+            at += 1
+            x /= 100.0
+        }
+        if at < inner.len() || x < 0.0 { return .None }
+    }
+    let part = min(x, 1.0)
+    if eq(name, "grayscale") { return .Some(r.matrix_step(toward_gray(part, [0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722]))) }
+    if eq(name, "sepia") { return .Some(r.matrix_step(toward_gray(part, [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131]))) }
+    if eq(name, "saturate") { return .Some(r.matrix_step(saturation_matrix(x))) }
+    let start = r.p.numbers.len()
+    if eq(name, "opacity") {
+        for v in [0.0f32, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 0.0, part] { r.p.numbers.push(v) }
+    } else {
+        let f: [f32; 4] = if eq(name, "brightness") { [3.0, 2.0, x, 0.0] } else if eq(name, "contrast") { [3.0, 2.0, x, 0.5 - 0.5 * x] } else if eq(name, "invert") { [1.0, 2.0, part, 1.0 - part] } else { return .None }
+        for _ in 0..3 { for v in f { r.p.numbers.push(v) } }
+        r.p.numbers.push(0.0)
+        r.p.numbers.push(0.0)
+    }
+    .Some(EffectStep { kind: .Transfer, number: start, numbers: r.p.numbers.len() - start, ..PLAIN_STEP })
+}
+
+/// `drop-shadow(color x y blur)`, the color first or last.
+fn Reader.shadow_call(r: Reader, n: u32, inner: [u8], s: Setting) -> Option<EffectStep> {
+    let lengths: [f32; 3] = [0.0, 0.0, 0.0]
+    let count: u64 = 0
+    let color: Option<Color> = .None
+    let named = false
+    let at: u64 = 0
+    loop {
+        skip_blank(inner, mut at)
+        if at >= inner.len() { break }
+        if is_digit(inner[at]) || inner[at] == '-' || inner[at] == '+' || inner[at] == '.' {
+            let l = svg_length_at(inner, mut at) ?? return .None
+            if count == 3 || l.unit == .Percent || (count == 2 && l.n < 0.0) { return .None }
+            lengths[count] = r.convert(l, n, if count == 1 { .Dy } else { .Dx }, s)
+            count += 1
+            continue
+        }
+        if named { return .None }
+        named = true
+        let start = at
+        while at < inner.len() && !is_blank(inner[at]) && inner[at] != '(' { at += 1 }
+        if at < inner.len() && inner[at] == '(' { at = std.num.min(call_end(inner, at) + 1, inner.len()) }
+        let word = inner[start..at]
+        if !eq(word, "currentColor") { color = .Some(svg_color(word) ?? return .None) }
+    }
+    if count < 2 { return .None }
+    let step = EffectStep { kind: .DropShadow, color: color ?? svg_color(r.d.styled(n, .Color)) ?? BLACK, ..PLAIN_STEP }
+    step.n[0] = lengths[0]
+    step.n[1] = lengths[1]
+    step.n[2] = lengths[2]
+    step.n[3] = lengths[2]
+    .Some(step)
+}
+
+/// An angle in degrees.
+fn svg_angle(s: [u8]) -> Option<f32> {
+    let at: u64 = 0
+    let x = svg_number_at(s, mut at) ?? return .None
+    let unit = s[at..s.len()]
+    let turn = if unit.len() == 0 || eq(unit, "deg") { 1.0f64 } else if eq(unit, "grad") { 180.0 / 200.0 } else if eq(unit, "rad") { 180.0 / PI } else if eq(unit, "turn") { 360.0 } else { return .None }
+    .Some((x * turn).to_f32())
+}
+
+/// Adds the 9 numbers that mix red, green and blue as a matrix of 20.
+fn Reader.matrix_step(mut r: Reader, m: [f32; 9]) -> EffectStep {
+    let start = r.p.numbers.len()
+    for row in 0..3 {
+        for i in 0..3 { r.p.numbers.push(m[row * 3 + i]) }
+        r.p.numbers.push(0.0)
+        r.p.numbers.push(0.0)
+    }
+    for x in [0.0f32, 0.0, 0.0, 1.0, 0.0] { r.p.numbers.push(x) }
+    EffectStep { kind: .Matrix, number: start, numbers: 20, ..PLAIN_STEP }
+}
+
+/// `part` of the way from the colors as they are to those of `to`.
+fn toward_gray(part: f32, to: [f32; 9]) -> [f32; 9] {
+    let out = to
+    for i in 0..9 { out[i] = to[i] + ((if i % 4 == 0 { 1.0 } else { 0.0 }) - to[i]) * (1.0 - part) }
+    out
+}
+
+fn saturation_matrix(v: f32) -> [f32; 9] {
+    [
+        0.213 + 0.787 * v, 0.715 - 0.715 * v, 0.072 - 0.072 * v, 0.213 - 0.213 * v, 0.715 + 0.285 * v, 0.072 - 0.072 * v
+        0.213 - 0.213 * v, 0.715 - 0.715 * v, 0.072 + 0.928 * v
+    ]
+}
+
+fn hue_matrix(degrees: f32) -> [f32; 9] {
+    let (s, c) = (degrees * RADIAN).sin_cos()
+    [
+        0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928
+        0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283
+        0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072
+    ]
+}
+
+/// Adds the steps of a `<filter>`; none when it cannot be used.
+fn Reader.filter(mut r: Reader, n: u32, s: Setting, b: [f32; 4]) -> Option<Effect> needs { std.sys.Fs } fails { Fail } {
+    if r.d.nodes[n.to_u64()].tag != .Filter { return .None }
+    let by_box = r.d.by_box(n, .FilterUnits, true)
+    let steps_by_box = r.d.by_box(n, .PrimitiveUnits, false)
+    if !by_box && !steps_by_box { if r.made.lookup(n) is .Some(known) { return .Some(r.p.effects[known.to_u64()]) } }
+    let (edge, size) = (in_percent(-10.0), in_percent(120.0))
+    let area = [r.given(n, .X, by_box, s, edge), r.given(n, .Y, by_box, s, edge), r.given(n, .Width, by_box, s, size), r.given(n, .Height, by_box, s, size)]
+    if !is_area(area) { return .None }
+    if (by_box || steps_by_box) && !is_solid(b) { return .None }
+    if by_box { area = in_box(area, b) }
+    // The element that has the steps.
+    let holder = n
+    for i in 0..r.d.nodes.len() {
+        if r.d.nodes[holder.to_u64()].first != NOWHERE { break }
+        holder = r.d.linked(holder, .Href) ?? return .None
+        if holder == n || i + 1 == r.d.nodes.len() || r.d.nodes[holder.to_u64()].tag != .Filter { return .None }
+    }
+    r.enter(n)?
+    defer { r.leave() }
+    let f = Steps { by_box: steps_by_box, box: b, area, made: [], names: [], next: 1 }
+    let child = r.d.nodes[holder.to_u64()].first
+    while child != NOWHERE {
+        let fe = child
+        child = r.d.nodes[child.to_u64()].next
+        let zone = r.step_region(fe, f, s) ?? break
+        let step = r.filter_step(fe, f, zone, s)? ?? continue
+        step.box = zone
+        step.linear = !eq(r.d.styled(fe, .ColorInterpolationFilters), "sRGB")
+        f.made.push(step)
+        r.d.name_step(fe, mut f)
+    }
+    if f.made.len() == 0 { return .None }
+    let e = Effect { box: area, step: r.p.steps.len(), steps: f.made.len() }
+    for step in f.made { r.p.steps.push(step) }
+    if !by_box && !steps_by_box {
+        // Kept among the effects, for the next element that asks for it.
+        r.made.insert(n, r.p.effects.len().to_u32())
+        r.p.effects.push(e)
+    }
+    .Some(e)
+}
+
+/// The steps of a filter being read, and the name of the result of each.
+struct Steps { by_box: bool, box: [f32; 4], area: [f32; 4], made: Vec<EffectStep>, names: Vec<str>, next: u64 }
+
+/// Names the result of the last step.
+fn SvgDoc.name_step(d: SvgDoc, fe: u32, mut f: Steps) {
+    if d.attr(fe, .Result) is .Some(v) {
+        f.names.push(std.text.from_utf8_lossy(v))
+        f.next += 1
+        return
+    }
+    loop {
+        let name = "result${f.next}"
+        f.next += 1
+        if !f.names.contains(name) {
+            f.names.push(name)
+            return
+        }
+    }
+}
+
+/// The area of a step; none when it has no size.
+fn Reader.step_region(r: Reader, fe: u32, f: Steps, s: Setting) -> Option<[f32; 4]> {
+    let names: [Att; 4] = [.X, .Y, .Width, .Height]
+    let out: [f32; 4] = if f.by_box { [0.0, 0.0, 1.0, 1.0] } else { f.area }
+    for i in 0..4 { if r.d.length_attr(fe, names[i]) is .Some(l) { out[i] = r.measure(fe, names[i], f.by_box, s, l) } }
+    if !is_area(out) { return .None }
+    if !f.by_box { return .Some(out) }
+    let tag = r.d.nodes[fe.to_u64()].tag
+    if tag == .FeFlood || tag == .FeImage { return .Some(in_box(out, f.box)) }
+    .Some(in_box(f.area, [out[0], out[1], out[0] + out[2], out[1] + out[3]]))
+}
+
+fn SvgDoc.number(d: SvgDoc, n: u32, name: Att, other: f32) -> f32 { svg_number(d.attr(n, name) ?? return other) ?? other }
+
+fn SvgDoc.is_set(d: SvgDoc, n: u32, name: Att, word: str) -> bool { eq(d.attr(n, name) ?? b"", word) }
+
+/// What a step takes: what is filtered, or an earlier step.
+fn SvgDoc.source(d: SvgDoc, fe: u32, name: Att, f: Steps) -> Source {
+    let count = f.made.len()
+    let last: Source = if count == 0 { .Graphic } else { .Step(count - 1) }
+    let v = d.attr(fe, name) ?? return last
+    if eq(v, "SourceAlpha") { return .Alpha }
+    if eq(v, "SourceGraphic") || eq(v, "BackgroundImage") || eq(v, "BackgroundAlpha") || eq(v, "FillPaint") || eq(v, "StrokePaint") { return .Graphic }
+    let i = count
+    while i > 0 {
+        i -= 1
+        if eq(v, f.names[i]) { return .Step(i) }
+    }
+    last
+}
+
+/// The color of a `flood-color`, its opacity in it.
+fn SvgDoc.flood(d: SvgDoc, fe: u32) -> Color {
+    let c = svg_color(d.attr(fe, .FloodColor) ?? b"") ?? BLACK
+    Color { a: c.a * d.opacity(fe, .FloodOpacity), ..c }
+}
+
+/// One or two numbers, for x then y.
+fn SvgDoc.pair(d: SvgDoc, fe: u32, name: Att, other: f32) -> (f32, f32) {
+    let v = d.attr(fe, name) ?? return (other, other)
+    let whole = true
+    let list = svg_numbers(v, mut whole)
+    if list.len() == 1 { (list[0], list[0]) } else if list.len() == 2 { (list[0], list[1]) } else { (0.0, 0.0) }
+}
+
+/// The step an element of a filter asks for; none for an element that is not one.
+fn Reader.filter_step(mut r: Reader, fe: u32, f: Steps, zone: [f32; 4], s: Setting) -> Option<EffectStep> needs { std.sys.Fs } fails { Fail } {
+    let (kx, ky) = if f.by_box { (f.box[2] - f.box[0], f.box[3] - f.box[1]) } else { (1.0f32, 1.0f32) }
+    let step = EffectStep { a: r.d.source(fe, .In, f), b: r.d.source(fe, .In2, f), ..PLAIN_STEP }
+    match r.d.nodes[fe.to_u64()].tag {
+        .FeFlood => step.color = r.d.flood(fe)
+        .FeGaussianBlur | .FeDropShadow => {
+            let shadow = r.d.nodes[fe.to_u64()].tag == .FeDropShadow
+            let (x, y) = r.d.pair(fe, .StdDeviation, if shadow { 2.0 } else { 0.0 })
+            step.kind = if shadow { .DropShadow } else { .Blur }
+            let at: u64 = if shadow { 2 } else { 0 }
+            step.n[at] = max(x * kx, 0.0)
+            step.n[at + 1] = max(y * ky, 0.0)
+            if shadow {
+                step.n[0] = r.d.number(fe, .Dx, 2.0) * kx
+                step.n[1] = r.d.number(fe, .Dy, 2.0) * ky
+                step.color = r.d.flood(fe)
+            }
+        }
+        .FeOffset => {
+            step.kind = .Offset
+            step.n[0] = r.d.number(fe, .Dx, 0.0) * kx
+            step.n[1] = r.d.number(fe, .Dy, 0.0) * ky
+        }
+        .FeBlend => {
+            step.kind = .Blend
+            step.blend = blend_named(r.d.attr(fe, .Mode) ?? b"")
+        }
+        .FeComposite => {
+            step.kind = .Composite
+            step.joined = joined_named(r.d.attr(fe, .Operator) ?? b"")
+            let names: [Att; 4] = [.K1, .K2, .K3, .K4]
+            if step.joined == .Arithmetic { for i in 0..4 { step.n[i] = r.d.number(fe, names[i], 0.0) } }
+        }
+        .FeMerge => {
+            step.kind = .Merge
+            step.source = r.p.sources.len()
+            let child = r.d.nodes[fe.to_u64()].first
+            while child != NOWHERE {
+                r.p.sources.push(r.d.source(child, .In, f))
+                child = r.d.nodes[child.to_u64()].next
+            }
+            step.sources = r.p.sources.len() - step.source
+        }
+        .FeTile => step.kind = .Tile
+        .FeImage => if r.filter_picture(fe, zone, s)? is .Some(item) {
+            step.kind = .Picture
+            step.item = item
+        }
+        .FeComponentTransfer => {
+            step.kind = .Transfer
+            step.number = r.p.numbers.len()
+            let tags: [Tag; 4] = [.FeFuncR, .FeFuncG, .FeFuncB, .FeFuncA]
+            for tag in tags { r.add_curve(fe, tag) }
+            step.numbers = r.p.numbers.len() - step.number
+        }
+        .FeColorMatrix => {
+            let m = r.color_matrix(fe)
+            step.kind = .Matrix
+            step.number = m.number
+            step.numbers = m.numbers
+        }
+        .FeMorphology => {
+            step.kind = .Morph
+            step.on = r.d.is_set(fe, .Operator, "dilate")
+            let (x, y) = r.d.pair(fe, .Radius, 1.0)
+            if x == 0.0 { x = 1.0 }
+            if y == 0.0 { y = 1.0 }
+            if !(x > 0.0 && y > 0.0) {
+                x = 1.0
+                y = 1.0
+            }
+            step.n[0] = x * kx
+            step.n[1] = y * ky
+        }
+        .FeDisplacementMap => {
+            step.kind = .Displace
+            step.n[0] = r.d.number(fe, .Scale, 0.0) * (kx + ky) / 2.0
+            step.channels = [channel_named(r.d.attr(fe, .XChannelSelector) ?? b""), channel_named(r.d.attr(fe, .YChannelSelector) ?? b"")]
+        }
+        .FeTurbulence => {
+            step.kind = .Turbulence
+            let (x, y) = r.d.pair(fe, .BaseFrequency, 0.0)
+            if x >= 0.0 && y >= 0.0 {
+                step.n[0] = x
+                step.n[1] = y
+            }
+            step.n[2] = max(r.d.number(fe, .NumOctaves, 1.0), 0.0).round()
+            step.n[3] = r.d.number(fe, .Seed, 0.0).trunc()
+            step.on = r.d.is_set(fe, .Type, "fractalNoise")
+            step.both = r.d.is_set(fe, .StitchTiles, "stitch")
+        }
+        .FeConvolveMatrix => if r.kernel(fe, step) is .Some(done) { step = done }
+        .FeDiffuseLighting | .FeSpecularLighting => if r.d.light(fe, step) is .Some(done) { step = done }
+        _ => return .None
+    }
+    .Some(step)
+}
+
+fn joined_named(s: [u8]) -> Joined {
+    if eq(s, "in") { .In } else if eq(s, "out") { .Out } else if eq(s, "atop") { .Atop } else if eq(s, "xor") { .Xor } else if eq(s, "arithmetic") { .Arithmetic } else { .Over }
+}
+
+fn channel_named(s: [u8]) -> u8 { if eq(s, "R") { 0 } else if eq(s, "G") { 1 } else if eq(s, "B") { 2 } else { 3 } }
+
+fn SvgDoc.numbers(d: SvgDoc, n: u32, name: Att) -> Option<Vec<f32>> { svg_number_list(d.attr(n, name) ?? return .None) }
+
+/// Adds how a channel changes: the last element for it says.
+fn Reader.add_curve(mut r: Reader, fe: u32, tag: Tag) {
+    let kind: f32 = 0.0
+    let list: Vec<f32> = []
+    let child = r.d.nodes[fe.to_u64()].first
+    while child != NOWHERE {
+        let c = child
+        child = r.d.nodes[child.to_u64()].next
+        if r.d.nodes[c.to_u64()].tag != tag { continue }
+        let word = r.d.attr(c, .Type) ?? continue
+        if eq(word, "identity") {
+            kind = 0.0
+            list = []
+        } else if eq(word, "table") || eq(word, "discrete") {
+            kind = if eq(word, "table") { 1.0 } else { 2.0 }
+            list = r.d.numbers(c, .TableValues) ?? []
+        } else if eq(word, "linear") {
+            kind = 3.0
+            list = [r.d.number(c, .Slope, 1.0), r.d.number(c, .Intercept, 0.0)]
+        } else if eq(word, "gamma") {
+            kind = 4.0
+            list = [r.d.number(c, .Amplitude, 1.0), r.d.number(c, .Exponent, 1.0), r.d.number(c, .Offset, 0.0)]
+        }
+    }
+    r.p.numbers.push(kind)
+    r.p.numbers.push(list.len().to_f32())
+    for x in list { r.p.numbers.push(x) }
+}
+
+fn Reader.color_matrix(mut r: Reader, fe: u32) -> EffectStep {
+    let same: [f32; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    if r.d.is_set(fe, .Type, "luminanceToAlpha") {
+        let start = r.p.numbers.len()
+        for _ in 0..15 { r.p.numbers.push(0.0) }
+        for x in [0.2125f32, 0.7154, 0.0721, 0.0, 0.0] { r.p.numbers.push(x) }
+        return EffectStep { number: start, numbers: 20, ..PLAIN_STEP }
+    }
+    let list = r.d.numbers(fe, .Values) ?? return r.matrix_step(same)
+    if r.d.is_set(fe, .Type, "saturate") { return r.matrix_step(saturation_matrix(if list.len() > 0 { clamp(list[0], 0.0, 1.0) } else { 1.0 })) }
+    if r.d.is_set(fe, .Type, "hueRotate") { return r.matrix_step(hue_matrix(if list.len() > 0 { list[0] } else { 0.0 })) }
+    if list.len() != 20 { return r.matrix_step(same) }
+    let start = r.p.numbers.len()
+    for x in list { r.p.numbers.push(x) }
+    EffectStep { number: start, numbers: 20, ..PLAIN_STEP }
+}
+
+/// A convolution; none when its kernel cannot be used.
+fn Reader.kernel(mut r: Reader, fe: u32, step: EffectStep) -> Option<EffectStep> {
+    let (x, y) = (3.0f32, 3.0f32)
+    let whole = true
+    let order = svg_numbers(r.d.attr(fe, .Order) ?? b"", mut whole)
+    if order.len() > 0 {
+        let (a, b) = (order[0].trunc(), (if order.len() > 1 { order[1] } else { order[0] }).trunc())
+        if a > 0.0 && b > 0.0 {
+            x = a
+            y = b
+        }
+    }
+    let list = r.d.numbers(fe, .KernelMatrix) ?? return .None
+    if list.len().to_f32() != x * y { return .None }
+    let sum: f32 = 0.0
+    for v in list { sum += v }
+    sum = (sum * 1000000.0).round() / 1000000.0
+    let divisor = r.d.number(fe, .Divisor, if sum == 0.0 { 1.0 } else { sum })
+    let (tx, ty) = (r.d.number(fe, .TargetX, (x / 2.0).floor()).trunc(), r.d.number(fe, .TargetY, (y / 2.0).floor()).trunc())
+    if divisor == 0.0 || !(tx >= 0.0 && tx < x && ty >= 0.0 && ty < y) { return .None }
+    let out = EffectStep { kind: .Convolve, number: r.p.numbers.len(), numbers: list.len(), on: r.d.is_set(fe, .PreserveAlpha, "true"), ..step }
+    let n: [f32; 7] = [x, y, tx, ty, divisor, r.d.number(fe, .Bias, 0.0), 0.0]
+    for i in 0..6 { out.n[i] = n[i] }
+    out.edge = if r.d.is_set(fe, .EdgeMode, "none") { .None } else if r.d.is_set(fe, .EdgeMode, "wrap") { .Wrap } else { .Duplicate }
+    for v in list { r.p.numbers.push(v) }
+    .Some(out)
+}
+
+/// A lighting; none without a light.
+fn SvgDoc.light(d: SvgDoc, fe: u32, step: EffectStep) -> Option<EffectStep> {
+    let c = d.nodes[fe.to_u64()].first
+    loop {
+        if c == NOWHERE { return .None }
+        let tag = d.nodes[c.to_u64()].tag
+        if tag == .FeDistantLight || tag == .FePointLight || tag == .FeSpotLight { break }
+        c = d.nodes[c.to_u64()].next
+    }
+    let out = EffectStep { kind: .Light, ..step }
+    out.color = Color { r: 255, g: 255, b: 255, a: 1.0 }
+    if d.attr(fe, .LightingColor) is .Some(v) {
+        let word = if eq(v, "currentColor") { svg_color(d.styled(fe, .Color)) ?? BLACK } else { svg_color(v) ?? out.color }
+        out.color = Color { a: 1.0, ..word }
+    }
+    out.n[0] = d.number(fe, .SurfaceScale, 1.0)
+    if d.nodes[fe.to_u64()].tag == .FeDiffuseLighting {
+        out.n[1] = d.number(fe, .DiffuseConstant, 1.0)
+        out.n[2] = -1.0
+    } else {
+        out.n[1] = d.number(fe, .SpecularConstant, 1.0)
+        out.n[2] = d.number(fe, .SpecularExponent, 1.0)
+        if !(out.n[2] >= 1.0 && out.n[2] <= 128.0) { return .None }
+    }
+    let tag = d.nodes[c.to_u64()].tag
+    if tag == .FeDistantLight {
+        out.n[4] = d.number(c, .Azimuth, 0.0)
+        out.n[5] = d.number(c, .Elevation, 0.0)
+        return .Some(out)
+    }
+    out.n[3] = if tag == .FePointLight { 1.0 } else { 2.0 }
+    let names: [Att; 6] = [.X, .Y, .Z, .PointsAtX, .PointsAtY, .PointsAtZ]
+    let count: u64 = if tag == .FePointLight { 3 } else { 6 }
+    for i in 0..count { out.n[4 + i] = d.number(c, names[i], 0.0) }
+    if tag == .FeSpotLight {
+        let power = d.number(c, .SpecularExponent, 1.0)
+        out.n[10] = if power >= 0.0 { power } else { 1.0 }
+        out.n[11] = -1.0
+        if svg_number(d.attr(c, .LimitingConeAngle) ?? b"") is .Some(angle) { out.n[11] = angle.abs() }
+    }
+    .Some(out)
+}
+
+/// The items an `<feImage>` draws: an element of the document, or a picture at the size of `zone`.
+fn Reader.filter_picture(mut r: Reader, fe: u32, zone: [f32; 4], s: Setting) -> Option<u32> needs { std.sys.Fs } fails { Fail } {
+    let inside = EMPTY_CHAIN
+    if r.link(fe, .Href) is .Some(link) {
+        r.convert_element(link, Setting { m: SAME, ..s }, mut inside)?
+    } else {
+        if r.d.linked(fe, .Href) is .Some(_) { return .None }
+        let i = r.d.find_attr(fe, .Href) ?? return .None
+        let image = r.load_picture(i)? ?? return .None
+        r.add_picture(image, [0.0, 0.0, zone[2], zone[3]], fe, true, mut inside)
+    }
+    if inside.first == NOWHERE { .None } else { .Some(inside.first) }
+}

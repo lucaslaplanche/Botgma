@@ -1,0 +1,316 @@
+namespace engine
+
+// Style sheets as drawings use them: what the `simplecss` crate reads for the Rust engine. A
+// place is always a range of the whole text read.
+
+@derive(Copy)
+struct Declared { name: u64, name_end: u64, value: u64, value_end: u64, important: bool }
+
+@derive(Copy, Eq)
+enum Kinship { Same, Descendant, Child, Next }
+
+@derive(Copy, Eq)
+enum Matching { Exists, Is, HasWord, StartsWith, FirstChild, Never }
+
+/// A condition on an attribute (`[name="value"]`), or on a place among siblings.
+struct Condition { by: Matching, name: str, at: u64, end: u64 }
+
+/// `name.class[attribute]`; an empty name fits every element.
+struct Compound { kin: Kinship, at: u64, end: u64, conditions: Vec<Condition> }
+
+struct StyleRule { selector: Vec<Compound>, rank: u64, first: u64, last: u64 }
+
+struct StyleSheet { rules: Vec<StyleRule>, declared: Vec<Declared> }
+
+fn skip_css_blank(s: [u8], mut at: u64) fails { BadValue } {
+    loop {
+        while at < s.len() && (is_blank(s[at]) || s[at] == '\x0C') { at += 1 }
+        if at >= s.len() || s[at] != '/' { return }
+        if at + 1 >= s.len() || s[at + 1] != '*' { fail bad("bad comment") }
+        at += 2
+        while at + 1 < s.len() && !(s[at] == '*' && s[at + 1] == '/') { at += 1 }
+        if at + 1 >= s.len() { fail bad("bad comment") }
+        at += 2
+    }
+}
+
+fn starts_ident(c: u8) -> bool { (c | 32 >= 'a' && c | 32 <= 'z') || c == '_' || c >= 0x80 }
+
+fn css_ident(s: [u8], mut at: u64) -> (u64, u64) fails { BadValue } {
+    let start = at
+    if at < s.len() && s[at] == '-' { at += 1 }
+    if at < s.len() && !starts_ident(s[at]) { fail bad("bad name") }
+    while at < s.len() && (starts_ident(s[at]) || is_digit(s[at]) || s[at] == '-') { at += 1 }
+    if at == start { fail bad("bad name") }
+    (start, at)
+}
+
+fn css_string(s: [u8], mut at: u64) -> (u64, u64) fails { BadValue } {
+    if at >= s.len() { fail bad("bad text") }
+    let quote = s[at]
+    if quote != '"' && quote != '\'' { return css_ident(s, mut at)? }
+    at += 1
+    let start = at
+    while at < s.len() && (s[at] != quote || (at > start && s[at - 1] == '\\')) { at += 1 }
+    if at >= s.len() { fail bad("bad text") }
+    at += 1
+    (start, at - 1)
+}
+
+/// Goes past a part of a value.
+fn skip_term(s: [u8], mut at: u64) fails { BadValue } {
+    if at >= s.len() { fail bad("no value") }
+    let c = s[at]
+    if c == '#' {
+        at += 1
+        while at < s.len() && (starts_ident(s[at]) || is_digit(s[at]) || s[at] == '-') { at += 1 }
+    } else if is_digit(c) || c == '+' || c == '-' || c == '.' {
+        at += 1
+        skip_digits(s, mut at)
+        if at < s.len() && s[at] == '.' {
+            at += 1
+            skip_digits(s, mut at)
+        }
+        if at < s.len() && s[at] == '%' {
+            at += 1
+        } else if at < s.len() && (starts_ident(s[at]) || s[at] == '-') {
+            let unit = at
+            if (try css_ident(s, mut unit)) is .Ok(_) { at = unit }
+        }
+    } else if c == '"' || c == '\'' {
+        let _ = css_string(s, mut at)?
+    } else if c == ',' {
+        at += 1
+    } else {
+        let _ = css_ident(s, mut at)?
+        if at < s.len() && s[at] == '(' {
+            at = find_from(s, ')', at)
+            if at >= s.len() { fail bad("bad call") }
+            at += 1
+        }
+    }
+}
+
+fn css_declaration(s: [u8], mut at: u64) -> Declared fails { BadValue } {
+    skip_css_blank(s, mut at)?
+    if at < s.len() && s[at] == '*' { at += 1 }
+    let (name, name_end) = css_ident(s, mut at)?
+    skip_css_blank(s, mut at)?
+    if at >= s.len() || s[at] != ':' { fail bad("no value") }
+    at += 1
+    skip_css_blank(s, mut at)?
+    let (value, value_end) = (at, at)
+    loop {
+        let next = at
+        if (try skip_term(s, mut next)) is .Err(_) { break }
+        at = next
+        value_end = at
+        skip_css_blank(s, mut at)?
+    }
+    let important = false
+    if at < s.len() && s[at] == '!' {
+        at += 1
+        skip_css_blank(s, mut at)?
+        important = starts(s[at..s.len()], "important")
+        if important { at += 9 }
+    }
+    skip_css_blank(s, mut at)?
+    while at < s.len() && s[at] == ';' {
+        at += 1
+        skip_css_blank(s, mut at)?
+    }
+    if value == value_end { fail bad("no value") }
+    Declared { name, name_end, value, value_end, important }
+}
+
+/// The declarations of a `style="…"`: `s` from `at` on.
+fn css_declarations(s: [u8], mut at: u64) -> Vec<Declared> {
+    let out: Vec<Declared> = []
+    while at < s.len() { out.push(css_declaration(s, mut at) catch { BadValue { .. } => return out }) }
+    out
+}
+
+/// Goes past the end of a block, whatever it holds.
+fn skip_block(s: [u8], mut at: u64) {
+    let depth: u64 = 0
+    while at < s.len() {
+        let c = s[at]
+        at += 1
+        if c == '{' { depth += 1 }
+        if c == '}' {
+            if depth == 0 { return }
+            depth -= 1
+        }
+    }
+}
+
+/// Adds the rules of a style sheet, `s` from `at` on.
+fn StyleSheet.read(mut sheet: StyleSheet, s: [u8], mut at: u64) {
+    loop {
+        if (try skip_css_blank(s, mut at)) is .Err(_) { break }
+        if at >= s.len() { break }
+        // Media queries, imports… are left out.
+        if s[at] == '@' {
+            while at < s.len() && s[at] != ';' && s[at] != '{' { at += 1 }
+            let block = at < s.len() && s[at] == '{'
+            at += 1
+            if block { skip_block(s, mut at) }
+            continue
+        }
+        let end = find_from(s, '{', at)
+        if end >= s.len() { break }
+        let from = sheet.rules.len()
+        while at < end {
+            if css_selector(s[0..end], mut at) is .Some(selector) {
+                let rank = selector_rank(selector)
+                sheet.rules.push(StyleRule { selector, rank, first: 0, last: 0 })
+            }
+            at = find_from(s[0..end], ',', at) + 1
+        }
+        at = end + 1
+        let first = sheet.declared.len()
+        while at < s.len() && s[at] != '}' {
+            let next = at
+            if (try css_declaration(s, mut next)) is .Ok(d) {
+                sheet.declared.push(d)
+                at = next
+            } else {
+                skip_block(s, mut at)
+                at -= 1
+                break
+            }
+        }
+        at += 1
+        for i in from..sheet.rules.len() {
+            sheet.rules[i].first = first
+            sheet.rules[i].last = sheet.declared.len()
+        }
+    }
+    sheet.rules.sort_by { a, b => a.rank.cmp(b.rank) }
+}
+
+/// Ids weigh more than classes, that weigh more than names.
+fn selector_rank(selector: Vec<Compound>) -> u64 {
+    let rank: u64 = 0
+    for c in selector {
+        if c.at < c.end { rank += 1 }
+        for x in c.conditions { rank += if x.name == "id" { 0x10000 } else { 0x100 } }
+    }
+    rank
+}
+
+/// A selector up to a comma; none when it is one the engine does not know.
+fn css_selector(s: [u8], mut at: u64) -> Option<Vec<Compound>> {
+    let out: Vec<Compound> = []
+    let kin: Kinship = .Same
+    // Whether the next part is a new element.
+    let fresh = true
+    while at < s.len() && s[at] != ',' {
+        let c = s[at]
+        if is_blank(c) || c == '>' || c == '+' || c == '/' {
+            if (try skip_css_blank(s, mut at)) is .Err(_) { return .None }
+            if at >= s.len() || s[at] == ',' { break }
+            let next: Kinship = if s[at] == '>' { .Child } else if s[at] == '+' { .Next } else { .Descendant }
+            if next != .Descendant {
+                at += 1
+                if (try skip_css_blank(s, mut at)) is .Err(_) { return .None }
+            }
+            if fresh && next != .Descendant { return .None }
+            if out.len() > 0 { kin = next }
+            fresh = true
+            continue
+        }
+        if fresh {
+            out.push(Compound { kin, at, end: at, conditions: [] })
+            if c == '*' {
+                at += 1
+            } else if starts_ident(c) || c == '-' {
+                let (_, end) = css_ident(s, mut at) catch { BadValue { .. } => return .None }
+                out[out.len() - 1].end = end
+            }
+            fresh = false
+            if starts_ident(c) || c == '-' || c == '*' { continue }
+        }
+        let condition = css_condition(s, mut at) catch { BadValue { .. } => return .None }
+        out[out.len() - 1].conditions.push(condition)
+    }
+    if fresh { .None } else { .Some(out) }
+}
+
+fn css_condition(s: [u8], mut at: u64) -> Condition fails { BadValue } {
+    let c = s[at]
+    at += 1
+    if c == '#' || c == '.' {
+        let (a, b) = css_ident(s, mut at)?
+        return Condition { by: if c == '#' { .Is } else { .HasWord }, name: if c == '#' { "id" } else { "class" }, at: a, end: b }
+    }
+    if c == ':' {
+        let (a, b) = css_ident(s, mut at)?
+        let name = s[a..b]
+        if eq(name, "first-child") { return Condition { by: .FirstChild, name: "", at: 0, end: 0 } }
+        if eq(name, "lang") { at = find_from(s, ')', at) + 1 } else if !(eq(name, "link") || eq(name, "visited") || eq(name, "hover") || eq(name, "active") || eq(name, "focus")) { fail bad("unknown selector") }
+        if at > s.len() { fail bad("bad selector") }
+        return Condition { by: .Never, name: "", at: 0, end: 0 }
+    }
+    if c != '[' { fail bad("bad selector") }
+    let (a, b) = css_ident(s, mut at)?
+    let name = std.text.from_utf8_lossy(s[a..b])
+    if at >= s.len() { fail bad("bad selector") }
+    let by: Matching = if s[at] == '=' { .Is } else if s[at] == '~' { .HasWord } else if s[at] == '|' { .StartsWith } else { .Exists }
+    let (from, end) = (at, at)
+    if by != .Exists {
+        if by != .Is { at += 1 }
+        if at >= s.len() || s[at] != '=' { fail bad("bad selector") }
+        at += 1
+        let (v, w) = css_string(s, mut at)?
+        from = v
+        end = w
+    }
+    if at >= s.len() || s[at] != ']' { fail bad("bad selector") }
+    at += 1
+    Condition { by, name, at: from, end }
+}
+
+/// Whether the element a step opens is one the rule is for.
+fn Grower.fits(g: Grower, rule: StyleRule, part: u64, step: u32) -> bool {
+    let c = rule.selector[part]
+    let m = g.d.m
+    let s = m.steps[step.to_u64()]
+    if c.at < c.end && !std.bytes.eq(m.name_of(s.at, s.end), m.text.view_range(c.at, c.end)) { return false }
+    for x in c.conditions { if !g.holds_true(x, step) { return false } }
+    if c.kin == .Same { return true }
+    if c.kin == .Next {
+        let before = g.befores[step.to_u64()]
+        return before != NOWHERE && g.fits(rule, part - 1, before)
+    }
+    let above = g.parents[step.to_u64()]
+    while above != NOWHERE {
+        if g.fits(rule, part - 1, above) { return true }
+        if c.kin == .Child { return false }
+        above = g.parents[above.to_u64()]
+    }
+    false
+}
+
+fn Grower.holds_true(g: Grower, x: Condition, step: u32) -> bool {
+    if x.by == .Never { return false }
+    if x.by == .FirstChild { return g.befores[step.to_u64()] == NOWHERE }
+    let m = g.d.m
+    let .Some(a) = m.step_attr(m.steps[step.to_u64()], x.name) else { return false }
+    let value = m.value(a)
+    let word = m.text.view_range(x.at, x.end)
+    match x.by {
+        .Exists => true
+        .Is => std.bytes.eq(value, word)
+        .StartsWith => std.bytes.starts_with(value, word) && (value.len() == word.len() || value[word.len()] == '-')
+        _ => {
+            let from: u64 = 0
+            while from <= value.len() {
+                let end = find_from(value, ' ', from)
+                if std.bytes.eq(value[from..end], word) { return true }
+                from = end + 1
+            }
+            false
+        }
+    }
+}

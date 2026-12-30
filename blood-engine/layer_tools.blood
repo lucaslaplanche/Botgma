@@ -1,0 +1,620 @@
+namespace engine
+
+// The tools that read and change layers: get_tree, find, add, update, delete, move, duplicate.
+// The Rust command's `mcp/tools.rs`.
+
+// ---------------------------------------------------------------------------------------------
+// Changes to the layers of a maquette
+
+/// `list` with the layer at `path` replaced by `v`, or without it when `v` is none.
+fn Doc.with_layer_at(mut d: Doc, list: V, path: Vec<u64>, depth: u64, v: V) -> V {
+    let made = v
+    if depth + 1 < path.len() {
+        let one = d.at(list, path[depth])
+        let kids = d.with_layer_at(d.get(one, K_CHILDREN), path, depth + 1, v)
+        made = d.with(one, K_CHILDREN, kids)
+    }
+    let base = d.open_items.len()
+    for i in 0..list.len() {
+        let k = if i == path[depth] { made } else { d.at(list, i) }
+        if k.is_some() { d.open_items.push(k) }
+    }
+    d.close_list(base)
+}
+
+/// Replaces layer `id` by `v`, or removes it when `v` is none; whether it is there.
+fn Project.put(mut p: Project, mut d: Doc, id: str, v: V) -> bool {
+    for i in 0..p.pages.len() {
+        let path = d.path_to(p.pages[i].children, id)
+        if path.len() == 0 { continue }
+        p.pages[i].children = d.with_layer_at(p.pages[i].children, path, 0, v)
+        return true
+    }
+    false
+}
+
+/// The layers of a parent: a page's (by id or name) or a layer's.
+fn Project.children_of(p: Project, mut d: Doc, parent: str) -> V fails { Fail } {
+    for pg in p.pages { if pg.id == parent || eq_fold(pg.name, parent) { return pg.children } }
+    let v = p.find(d, parent)
+    if !v.is_some() { fail Fail { why: "parent '$parent' not found" } }
+    if d.get(v, K_OF).is_some() { fail Fail { why: "'$parent' is a component instance; use overrides or detach it first" } }
+    let kids = d.get(v, K_CHILDREN)
+    if !kids.is_some() { return d.empty_list() }
+    if kids.tag != ARR { fail Fail { why: "children is not an array" } }
+    kids
+}
+
+/// [[Project.children_of]] in this maquette.
+fn Open.children_of(mut m: Open, parent: str) -> V fails { Fail } { m.p.children_of(mut m.d, parent)? }
+
+/// Puts `nodes` among the layers of `parent`, from rank `at` on.
+fn Project.insert(mut p: Project, mut d: Doc, parent: str, at: u64, nodes: Vec<V>) fails { Fail } {
+    let list = p.children_of(mut d, parent)?
+    let all: Vec<V> = []
+    for i in 0..at { all.push(d.at(list, i)) }
+    all.append_copy(nodes)
+    for i in at..list.len() { all.push(d.at(list, i)) }
+    let made = d.list_of(all)
+    for i in 0..p.pages.len() { if p.pages[i].id == parent || eq_fold(p.pages[i].name, parent) {
+        p.pages[i].children = made
+        return
+    } }
+    let v = d.with(p.find(d, parent), K_CHILDREN, made)
+    let _ = p.put(mut d, parent, v)
+}
+
+/// The id of the layer or page that holds layer `id`, and the rank of the layer there; none when
+/// there is no such layer.
+fn Project.parent_of(p: Project, d: Doc, id: str) -> Option<(str, u64)> {
+    for pg in p.pages {
+        let path = d.path_to(pg.children, id)
+        if path.len() == 0 { continue }
+        let (parent, list) = (pg.id.clone(), pg.children)
+        for i in 0..path.len() - 1 {
+            let v = d.at(list, path[i])
+            parent = d.word(v, K_ID)
+            list = d.get(v, K_CHILDREN)
+        }
+        return .Some((parent, path[path.len() - 1]))
+    }
+    .None
+}
+
+/// A `parent` as the agent names it: a page by id or name (so the page's rules apply to what goes
+/// in it), else a layer id.
+fn Project.parent_id(p: Project, d: Doc, parent: str) -> str {
+    let i = p.page_index(d, parent) catch { Fail => return parent.clone() }
+    p.pages[i].id.clone()
+}
+
+/// The ids of the top-level layers holding the given layers, each once.
+fn Project.top_levels(p: Project, d: Doc, ids: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for id in ids {
+        let top = id.clone()
+        for pg in p.pages {
+            let path = d.path_to(pg.children, id)
+            if path.len() == 0 { continue }
+            top = d.word(d.at(pg.children, path[0]), K_ID)
+            break
+        }
+        if !out.contains(top) { out.push(top) }
+    }
+    out
+}
+
+/// Whether the layers of a page are screens of its device where layer `id` is: at the top of the
+/// page or of one of its sections.
+fn Project.screen_width(p: Project, d: Doc, id: str) -> Option<f64> {
+    let i = p.page_of(d, id) ?? return .None
+    let pg = p.pages[i]
+    if !pg.device.is_some() { return .None }
+    let path = d.path_to(pg.children, id)
+    if path.len() == 1 || (path.len() == 2 && d.is_section(d.at(pg.children, path[0]))) { .Some(pg.size(d).0) } else { .None }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What an answer says of layers
+
+/// Problems of the props of layer `o`, named `who`: unknown, or of a bad value.
+fn Doc.prop_warnings(mut d: Doc, who: str, o: V, mut warnings: Vec<str>) {
+    let unknown = unknown_keys(d, o)
+    if unknown.len() > 0 { warnings.push("$who: unknown props ${commas(unknown)} (ignored)") }
+    for bad in d.bad_values(o) { warnings.push("$who: unsupported $bad") }
+}
+
+/// [[Doc.prop_warnings]] for layer `v` and those inside it.
+fn Doc.layer_warnings(mut d: Doc, v: V, mut warnings: Vec<str>) {
+    if v.tag != OBJ { return }
+    let who = d.get(v, K_NAME)
+    if who.tag != STR { who = d.get(v, K_ID) }
+    d.prop_warnings(if who.tag == STR { d.text_of(who) } else { "node" }, v, mut warnings)
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) { d.layer_warnings(d.at(kids, i), mut warnings) }
+}
+
+/// Imports the image sources found anywhere in `v` into the maquette's assets.
+fn Store.import_images(mut s: Store, i: u64, v: V, mut warnings: Vec<str>) -> V needs { std.sys.Fs, std.sys.Process } {
+    let project = s.open[i].id.clone()
+    if v.tag == ARR {
+        let items: Vec<V> = []
+        for n in 0..v.len() { items.push(s.import_images(i, s.open[i].d.at(v, n), mut warnings)) }
+        return s.open[i].d.list_of(items)
+    }
+    if v.tag != OBJ { return v }
+    let out = v
+    let src = s.open[i].d.get(v, K_SRC)
+    if src.tag == STR {
+        match try s.import_asset(project, s.open[i].d.text_of(src)) {
+            .Ok(name) => out = s.open[i].d.with_word(out, K_SRC, name)
+            .Err(e) => warnings.push(e.why.clone())
+        }
+    }
+    for n in v.a..v.a + v.len() {
+        let e = s.open[i].d.entries[n]
+        if e.key == K_SRC || (e.v.tag != ARR && e.v.tag != OBJ) { continue }
+        let made = s.import_images(i, e.v, mut warnings)
+        out = s.open[i].d.with(out, e.key, made)
+    }
+    out
+}
+
+/// Warnings about the given layers only ("n12: …", "n12/n3: …"); those that name no layer
+/// (missing fonts) are kept. Problems elsewhere on the page are not repeated.
+fn warnings_for(warnings: Vec<str>, ids: Set<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for w in warnings {
+        let head = w[0..find(w, ':')].clone()
+        if head.contains(" ") || ids.contains(root_id(head)) { out.push(w.clone()) }
+    }
+    out
+}
+
+/// Scale of a PNG for the agent: 1× (enough to check a design, and images cost about
+/// w × h / 750 tokens), smaller when the longest side passes 1568 px, the size models see.
+fn auto_scale(area: Box) -> f32 { clamp(1568.0 / max(max(area.w, area.h), 1.0), 0.05, 1.0) }
+
+/// How an answer shows the layers it changed: in one line, or outlined `depth` levels deep; with
+/// `render`, their images too.
+struct View { one_line: bool, depth: u64, render: bool }
+
+/// The summary after a change: the outline of each layer (or, in one line, their ids), and the
+/// warnings about them.
+fn Server.report(mut s: Server, i: u64, ids: Vec<str>, view: View, warnings: Vec<str>) -> Answer needs { std.sys.Fs } {
+    let warnings = warnings.clone()
+    let text = ""
+    if view.one_line { text = "updated ${ids.len()} layers: ${commas(ids)} (`outline: true` lists them)\n" } else { for id in ids { text.push(s.outline_of(i, id, view.depth)) } }
+    // Rendering the edited top-level layers surfaces warnings (unknown icons, bad colors,
+    // missing fonts...) about them; their pages' other layers need no layout.
+    let tops = s.store.open[i].p.top_levels(s.store.open[i].d, ids)
+    let touched: Set<str> = Set.new()
+    for id in tops {
+        let _ = touched.insert(id.clone())
+        let v = s.store.open[i].p.find(s.store.open[i].d, id)
+        s.store.open[i].d.add_ids(s.store.open[i].d.get(v, K_CHILDREN), mut touched)
+    }
+    let images: Vec<Part> = []
+    let failed: Vec<str> = []
+    let copies = s.store.copies_dir(s.store.open[i].id)
+    let sc = s.store.open[i].scene(mut s.studio)
+    for n in 0..tops.len() {
+        let render = view.render && n < 4
+        match try s.store.open[i].draw(mut s.studio, mut sc, tops[n], copies) {
+            .Ok(r) => {
+                warnings.append_move(warnings_for(r.warnings, touched))
+                if render { match try s.studio.g.texts.fonts.encode(r.svg, "png", auto_scale(r.area)) {
+                    .Ok(png) => images.push(Part.Image(png.clone()))
+                    .Err(e) => failed.push("render failed for ${tops[n]}: ${e.why}")
+                } }
+            }
+            .Err(e) => if render { failed.push("render failed for ${tops[n]}: ${e.why}") }
+        }
+    }
+    sc.done(mut s.store.open[i].d)
+    warnings.append_move(move failed)
+    let once: Vec<str> = []
+    for w in warnings { if !once.contains(w) { once.push(w.clone()) } }
+    let parts: Vec<Part> = [Part.Text(with_warnings(text, once))]
+    parts.append_move(move images)
+    Answer { parts, data: V.none() }
+}
+
+/// The outline of layer `id`; "" when it is no longer there.
+fn Server.outline_of(mut s: Server, i: u64, id: str, depth: u64) -> str needs { std.sys.Fs } {
+    let at = s.store.open[i].p.page_of(s.store.open[i].d, id) ?? return ""
+    let name = debug_text(s.store.open[i].d.word(s.store.open[i].p.find(s.store.open[i].d, id), K_NAME))
+    match try s.studio.outline(mut s.store.open[i], at, id, depth, false) {
+        // A layer the outline cannot show (hidden by a prop of its component…) still names its id
+        // first, which scripts read.
+        .Ok(text) => if trim(text).len() > 0 { text.clone() } else { "$id $name (hidden now)\n" }
+        .Err(e) => "$id $name (no outline: ${e.why})\n"
+    }
+}
+
+/// Levels of new layers an answer outlines: a whole screen would cost the agent thousands of
+/// characters it rarely reads.
+const NEW_LAYERS_DEPTH: u64 = 2
+
+/// [[Server.report]] of new layers, saying where the ids of deeper ones are.
+fn Server.new_layers_report(mut s: Server, i: u64, ids: Vec<str>, warnings: Vec<str>, render: bool) -> Answer needs { std.sys.Fs } {
+    let out = s.report(i, ids, View { one_line: false, depth: NEW_LAYERS_DEPTH, render }, warnings)
+    let deeper = false
+    for id in ids {
+        let kids = s.store.open[i].d.get(s.store.open[i].p.find(s.store.open[i].d, id), K_CHILDREN)
+        for n in 0..s.store.open[i].d.count(kids) { if s.store.open[i].d.count(s.store.open[i].d.get(s.store.open[i].d.at(kids, n), K_CHILDREN)) > 0 { deeper = true } }
+    }
+    if deeper { if out.parts[0] is .Text(text) { out.parts[0] = Part.Text("${text}deeper layers: their ids in the result's `layers` (code mode), or `find` / `get_tree` with an id\n") } }
+    out
+}
+
+/// The id of each named layer in `ids` and inside them, by its path of names ("Home/Header/
+/// Title"); a name met twice keeps its first layer.
+fn Open.layer_paths(m: Open, ids: Vec<str>) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let seen: Set<str> = Set.new()
+    for id in ids { m.d.add_paths(m.p.find(m.d, id), "", mut seen, mut out) }
+    out
+}
+
+fn Doc.add_paths(d: Doc, v: V, path: str, mut seen: Set<str>, mut out: Vec<(str, str)>) {
+    let name = d.word(v, K_NAME)
+    let here = if name == "" { path.clone() } else if path == "" { name.clone() } else { "$path/$name" }
+    if name != "" && d.get(v, K_ID).is_some() && !seen.contains(here) {
+        let _ = seen.insert(here.clone())
+        out.push((here.clone(), d.word(v, K_ID)))
+    }
+    let kids = d.get(v, K_CHILDREN)
+    for i in 0..d.count(kids) { d.add_paths(d.at(kids, i), here, mut seen, mut out) }
+}
+
+fn Call.path_fields(mut c: Call, paths: Vec<(str, str)>) -> V {
+    let fields: Vec<(str, V)> = []
+    for one in paths { fields.push((one.0.clone(), c.d.new_str(one.1))) }
+    c.d.object_of(fields)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The tools
+
+fn Server.tool_get_tree(mut s: Server, c: Call) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let id = c.text("id")
+    let at = if id != "" { s.store.open[i].p.page_of_layer(s.store.open[i].d, id)? } else { s.page_of_call(c, i)? }
+    // The authored layers, whole, for code to filter (code mode): never cut, which would leave
+    // JSON that does not parse.
+    if c.text("format") == "json" { return said(s.store.open[i].layers_json(at, id)?) }
+    // A page: its sections and screens. A node: its whole subtree; props when asked, most calls
+    // look for ids and names.
+    let depth = c.arg("depth").count_of() ?? if id != "" { 50 } else { 2 }
+    let pg = s.store.open[i].p.pages[at].clone()
+    let head = "project ${s.store.open[i].id} · page ${pg.id} \"${pg.name}\"\n"
+    let text = s.studio.outline(mut s.store.open[i], at, id, depth, c.is_true("props"))?
+    said(capped("$head$text", "pass the id of one screen, or a lower depth"))
+}
+
+/// The authored layers as JSON: layer `id`, or those of page `at`. A layer inside an instance
+/// ("n12/n3") is its main component's, said in `insideInstance`: changing it changes every
+/// instance.
+fn Open.layers_json(mut m: Open, at: u64, id: str) -> str fails { Fail } {
+    if id == "" {
+        // Drawn from the brief, variables and icons: no layers of its own to filter.
+        if m.p.pages[at].generated(m.d) { fail Fail { why: "page \"${m.p.pages[at].name}\" is generated: it has no authored layers (get_tree without format lists what it shows)" } }
+        return m.d.json(m.p.pages[at].children)
+    }
+    let cut = rfind(id, '/')
+    if cut == id.len() {
+        let v = m.p.find(m.d, id)
+        return if v.is_some() { m.d.json(v) } else { m.layers_json(at, "")? }
+    }
+    let v = m.p.find(m.d, id[cut + 1..id.len()].clone())
+    if !v.is_some() { return m.layers_json(at, "")? }
+    let instance = id[0..cut].clone()
+    let why = m.d.new_str("$instance: this is its component's layer, the same in every instance; override it on $instance to change this one")
+    let key = m.d.key("insideInstance")
+    let mark = m.d.with(v, key, why)
+    m.d.json(mark)
+}
+
+/// Layers found by name, text, component, type or source file, each with its screen and page.
+fn Server.tool_find(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let q = Query.new(c.text("name"), c.text("text"), c.text("of"), c.text("type"), c.text("source"))
+    if q.is_empty() { fail Fail { why: "say what to find: name, text, of (a component), type or source" } }
+    let within = c.text("within")
+    // Every page the agent draws on, unless told where.
+    let pages: Vec<u64> = []
+    if within != "" {
+        pages.push(s.store.open[i].p.page_of(s.store.open[i].d, within) ?? fail Fail { why: "layer '$within' not found" })
+    } else if c.text("page") != "" { pages.push(s.store.open[i].p.page_index(s.store.open[i].d, c.text("page"))?) } else {
+        for n in 0..s.store.open[i].p.pages.len() { if !s.store.open[i].p.pages[n].generated(s.store.open[i].d) { pages.push(n) } }
+    }
+    let hits = s.store.open[i].p.search(s.store.open[i].d, pages, within, q)
+    let limit = std.num.max(c.arg("limit").count_of() ?? 50, 1)
+    let text = ""
+    let ids: Vec<str> = []
+    let list: Vec<V> = []
+    for h in hits {
+        if ids.len() == limit { break }
+        text.push(h.line(s.store.open[i].d))
+        ids.push(s.store.open[i].d.text_of(h.id))
+        // A field a hit does not have is null.
+        let v = c.d.hit_record(s.store.open[i].d, h)
+        let fields: Vec<(str, V)> = []
+        for name in ["id", "name", "type", "text", "of", "screen", "page"] { fields.push((name.clone(), c.d.named(v, name).or(V.null()))) }
+        list.push(c.d.object_of(fields))
+    }
+    if hits.len() == 0 { text = "no layer matches (each field given must match, ignoring case; instances are searched by their props, not their component's layers)" } else if hits.len() > ids.len() {
+        text.push("… ${hits.len() - ids.len()} more: narrow it (page, within, another field) or raise `limit`\n")
+    }
+    let out = said(text)
+    out.data = c.d.object_of([("ids", c.d.text_list(ids)), ("hits", c.d.list_of(list)), ("total", V.number(hits.len()))])
+    out
+}
+
+fn Query.is_empty(q: Query) -> bool { q.name == "" && q.text == "" && q.of == "" && q.ty == "" && q.source == "" }
+
+/// A layer found, on one line.
+fn Hit.line(h: Hit, d: Doc) -> str {
+    let out = "${d.text_of(h.id)} ${h.ty} ${debug_text(d.text_of(h.name))}"
+    if h.of.is_some() { out.push(" of ${debug_text(d.text_of(h.of))}") }
+    if h.text.is_some() { out.push(" · \"${shortened(d.text_of(h.text), 60)}\"") }
+    if h.screen.is_some() {
+        let screen = d.word(h.screen, K_ID)
+        out.push(if screen == d.text_of(h.id) { " · screen" } else { " · in $screen ${debug_text(d.word(h.screen, K_NAME))}" })
+    }
+    out.push(" · ${h.page}\n")
+    out
+}
+
+fn Server.tool_add(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let i = s.maquette(c)?
+    let before = s.store.open[i].p.clone()
+    let given = c.d.named(c.args, "nodes")
+    if given.tag == OBJ { given = c.d.list_of([given]) }
+    if given.tag != ARR { fail Fail { why: "'nodes' must be an array of node objects" } }
+    let warnings: Vec<str> = []
+    let made: Vec<V> = []
+    for n in 0..given.len() {
+        let one = c.d.at(given, n)
+        if one.tag != OBJ { fail Fail { why: "node must be an object, got ${c.d.json(one)}" } }
+        let v = s.store.open[i].d.import(c.d, one)
+        v = s.store.import_images(i, v, mut warnings)
+        v = s.store.open[i].p.with_ids(mut s.store.open[i].d, v, false)
+        s.store.open[i].d.layer_warnings(v, mut warnings)
+        made.push(v)
+    }
+    let parent = c.text("parent")
+    if parent != "" { parent = s.store.open[i].p.parent_id(s.store.open[i].d, parent) } else {
+        let at = s.page_of_call(c, i)?
+        parent = s.store.open[i].p.pages[at].id.clone()
+    }
+    let list = s.store.open[i].d.list_of(made)
+    list = s.store.open[i].prepared(parent, list, mut warnings)?
+    let index = c.arg("index").count_of()
+    // A state ("Screen · state") goes right after its screen unless the agent says where.
+    if index is .None && list.len() > 0 { if s.store.open[i].p.state_place(s.store.open[i].d, parent, s.store.open[i].d.at(list, 0)) is .Some(place) {
+        if place.0 != parent {
+            let title = s.store.open[i].d.get(s.store.open[i].p.find(s.store.open[i].d, place.0), K_NAME)
+            warnings.push("placed after its screen, in section '${if title.tag == STR { s.store.open[i].d.text_of(title) } else { place.0 }}'")
+        }
+        parent = place.0.clone()
+        index = .Some(place.1)
+    } }
+    let nodes: Vec<V> = []
+    let ids: Vec<str> = []
+    let has_mains = false
+    for n in 0..list.len() {
+        let v = s.store.open[i].d.at(list, n)
+        nodes.push(v)
+        ids.push(s.store.open[i].d.word(v, K_ID))
+        if holds_component(s.store.open[i].d, v) { has_mains = true }
+    }
+    let there = s.store.open[i].children_of(parent)?.len()
+    s.store.open[i].p.insert(mut s.store.open[i].d, parent, std.num.min(index ?? there, there), nodes)?
+    for n in 0..s.store.open[i].p.pages.len() { if s.store.open[i].p.pages[n].id == parent {
+        s.store.open[i].place_new(mut s.studio, n, ids)
+        break
+    } }
+    let page: Option<u64> = if ids.len() == 0 { .None } else { s.store.open[i].p.page_of(s.store.open[i].d, ids[0]) }
+    if has_mains { if page is .Some(at) {
+        if s.store.open[i].p.pages[at].is_kind(s.store.open[i].d, "components") { let _ = s.store.open[i].arrange_components(mut s.studio, at) } else if s.store.open[i].p.components_page(s.store.open[i].d) is .Some(_) {
+            warnings.push("main components belong on the Components page, in the section of their media when they are specific to one (components are arranged there in sets with all their variants)")
+        }
+    } }
+    s.save(i, before, mut warnings)?
+    if ids.len() > 0 { if s.store.open[i].p.page_of(s.store.open[i].d, ids[0]) is .Some(at) { s.store.work_on(s.store.open[i].id.clone(), s.store.open[i].p.pages[at].id.clone()) } }
+    warnings.append_move(s.store.open[i].p.drawn_elsewhere(s.store.open[i].d, ids))
+    let out = s.new_layers_report(i, ids, warnings, c.is_true("render"))
+    let first = if ids.len() > 0 { c.d.new_str(ids[0]) } else { V.null() }
+    let paths = c.path_fields(s.store.open[i].layer_paths(ids))
+    out.data = c.d.object_of([("id", first), ("ids", c.d.text_list(ids)), ("layers", paths)])
+    out
+}
+
+/// Most layers an `update` answers with their outline; a larger batch gets one line.
+const OUTLINED: u64 = 3
+
+fn Server.tool_update(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    let i = s.maquette(c)?
+    let before = s.store.open[i].p.clone()
+    let given = c.d.named(c.args, "updates")
+    if given.tag == OBJ { given = c.d.list_of([given]) }
+    if given.tag != ARR { fail Fail { why: "'updates' must be an array of {id, ...props}" } }
+    let warnings: Vec<str> = []
+    let ids: Vec<str> = []
+    // New children: the agent needs their ids, so the answer outlines each layer, whole.
+    let new_children = false
+    for n in 0..given.len() {
+        let one = c.d.at(given, n)
+        if c.d.get(one, K_ID).tag != STR { fail Fail { why: "each update needs an 'id'" } }
+        let id = c.d.word(one, K_ID)
+        let patch = s.store.open[i].d.import(c.d, one)
+        patch = s.store.import_images(i, patch, mut warnings)
+        if s.store.open[i].d.get(patch, K_CHILDREN).tag == ARR { new_children = true }
+        s.store.open[i].change_layer(id, patch, mut warnings)?
+        // A layer patched twice is one layer changed.
+        if !ids.contains(id) { ids.push(id) }
+    }
+    s.save(i, before, mut warnings)?
+    warnings.append_move(s.store.open[i].p.drawn_elsewhere(s.store.open[i].d, ids))
+    let list = c.d.text_list(ids)
+    // New children: outlined and named by path, as `add` gives them.
+    if new_children {
+        let out = s.new_layers_report(i, ids, warnings, c.is_true("render"))
+        let paths = c.path_fields(s.store.open[i].layer_paths(ids))
+        out.data = c.d.object_of([("ids", list), ("layers", paths)])
+        return out
+    }
+    // A batch is answered in one line: the agent knows what it patched.
+    let view = View { one_line: ids.len() > OUTLINED && !c.is_true("outline"), depth: 1, render: c.is_true("render") }
+    let out = s.report(i, ids, view, warnings)
+    out.data = c.d.object_of([("ids", list)])
+    out
+}
+
+/// Changes the props of layer `id` that `patch` names; null removes one.
+fn Open.change_layer(mut m: Open, id: str, given: V, mut warnings: Vec<str>) fails { Fail } {
+    let patch = given
+    let children = m.d.get(patch, K_CHILDREN)
+    if children.tag == NULL { fail Fail { why: "$id: `children: null` would delete every layer inside it: `delete` the layers to remove, or give the new `children`; nothing changed" } }
+    if children.tag == ARR {
+        let made: Vec<V> = []
+        for i in 0..children.len() {
+            let k = m.d.at(children, i)
+            m.d.layer_warnings(k, mut warnings)
+            made.push(m.p.with_ids(mut m.d, k, false))
+        }
+        let list = m.d.list_of(made)
+        patch = m.d.with(patch, K_CHILDREN, list)
+        // Every layer inside goes (new children get new ids): said, so that a patch meant for one
+        // child is not a silent loss.
+        let gone = m.d.ids_in(m.d.get(m.p.find(m.d, id), K_CHILDREN))
+        if gone.len() > 0 { warnings.push("$id: the ${gone.len()} layers inside it replaced by the new children (`history` action=undo brings them back)") }
+    }
+    let width = m.p.screen_width(m.d, id)
+    let v = m.p.find(m.d, id)
+    if !v.is_some() { fail Fail { why: "node '$id' not found" } }
+    for i in patch.a..patch.a + patch.len() {
+        let e = m.d.entries[i]
+        if e.key != K_ID { v = m.d.with(v, e.key, e.v.or_none()) }
+    }
+    // Screens of device pages keep the page width.
+    if width is .Some(w) { if m.d.get(v, K_W).is_some() {
+        let now = m.d.number(v, K_W)
+        let same = if now is .Some(x) { (x.to_f32() - w.to_f32()).abs() <= 0.5 } else { false }
+        if !same && m.d.type_name(v) == "frame" && !m.d.get(v, K_COMPONENT).is_some() {
+            warnings.push("$id: screens of this page are ${shown(w)} wide; width kept")
+            v = m.d.with(v, K_W, V.float(w))
+        }
+    } }
+    m.d.prop_warnings(id, v, mut warnings)
+    let _ = m.p.put(mut m.d, id, v)
+}
+
+fn Server.tool_delete(mut s: Server, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let before = s.store.open[i].p.clone()
+    let ids = c.id_list()?
+    for id in ids { if !s.store.open[i].p.put(mut s.store.open[i].d, id, V.none()) { fail Fail { why: "node '$id' not found" } } }
+    // A main component deleted changes the size of its instances.
+    s.saved(i, before, "deleted ${commas(ids)}")?
+}
+
+fn Server.tool_move(mut s: Server, c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let before = s.store.open[i].p.clone()
+    let ids = c.id_list()?
+    let moves: Vec<str> = []
+    let warnings: Vec<str> = []
+    let index = c.arg("index").count_of()
+    let target = c.text("parent")
+    if target != "" { target = s.store.open[i].p.parent_id(s.store.open[i].d, target) }
+    for id in ids {
+        let (old, rank) = s.store.open[i].p.parent_of(s.store.open[i].d, id) ?? fail Fail { why: "node '$id' not found" }
+        let v = s.store.open[i].p.find(s.store.open[i].d, id)
+        let _ = s.store.open[i].p.put(mut s.store.open[i].d, id, V.none())
+        let parent = if target == "" { old.clone() } else { target.clone() }
+        if parent == id || s.store.open[i].d.layer(s.store.open[i].d.get(v, K_CHILDREN), parent).is_some() { fail Fail { why: "cannot move '$id' inside itself" } }
+        // Into another parent: that page's rules, as for a layer added there.
+        if parent != old { v = s.store.open[i].prepared_layer(parent, v, mut warnings)? }
+        let there = s.store.open[i].children_of(parent)?.len()
+        let at = std.num.min(index ?? if parent == old { rank } else { there }, there)
+        s.store.open[i].p.insert(mut s.store.open[i].d, parent, at, [v])?
+        if index is .Some(n) { index = .Some(n + 1) }
+        moves.push("$id → $parent[$at]")
+    }
+    s.saved(i, before, with_warnings("moved ${commas(moves)}", warnings))?
+}
+
+/// Layers that go in `parent`, as the rules of its page want them.
+fn Open.prepared(mut m: Open, parent: str, list: V, mut warnings: Vec<str>) -> V fails { Fail } { m.p.prepare_nodes(mut m.d, parent, list, mut warnings)? }
+
+/// [[Open.prepared]] for one layer.
+fn Open.prepared_layer(mut m: Open, parent: str, v: V, mut warnings: Vec<str>) -> V fails { Fail } {
+    let one = m.d.list_of([v])
+    let list = m.prepared(parent, one, mut warnings)?
+    m.d.at(list, 0)
+}
+
+fn Server.tool_duplicate(mut s: Server, mut c: Call) -> Answer needs { std.sys.Fs } fails { Fail } {
+    let i = s.maquette(c)?
+    let before = s.store.open[i].p.clone()
+    let ids = c.id_list()?
+    let new_ids: Vec<str> = []
+    let notes: Vec<str> = []
+    let given = c.text("parent")
+    if given != "" { given = s.store.open[i].p.parent_id(s.store.open[i].d, given) }
+    // Each page's right edge, laid out once: copies line up past it, each 80 px after the last.
+    let edges: Map<u64, f32> = Map.new()
+    for id in ids {
+        let (parent, _) = s.store.open[i].p.parent_of(s.store.open[i].d, id) ?? fail Fail { why: "node '$id' not found" }
+        // Top-level copies go to the right of everything on the page, so they never overlap.
+        let on_page = false
+        for pg in s.store.open[i].p.pages { if pg.id == parent { on_page = true } }
+        let dx: f32 = 0.0
+        if c.number("dx") is .Some(x) { dx = x.to_f32() } else if on_page && given == "" { dx = s.past_the_page(i, id, mut edges) }
+        let dy = (c.number("dy") ?? 0.0).to_f32()
+        let v = s.store.open[i].p.find(s.store.open[i].d, id)
+        v = s.store.open[i].p.with_ids(mut s.store.open[i].d, v, false)
+        v = s.store.open[i].d.with(v, K_COMPONENT, V.none())
+        for (key, by) in [(K_X, dx), (K_Y, dy)] {
+            if by == 0.0 { continue }
+            let at = (s.store.open[i].d.number(v, key) ?? 0.0).to_f32() + by
+            v = s.store.open[i].d.with(v, key, V.float(at.to_f64()))
+        }
+        new_ids.push(s.store.open[i].d.word(v, K_ID))
+        let target = if given == "" { parent.clone() } else { given.clone() }
+        // Into another parent: that page's rules, as for a layer added there.
+        if target != parent { v = s.store.open[i].prepared_layer(target, v, mut notes)? }
+        let list = s.store.open[i].children_of(target)?
+        let at = list.len()
+        for n in 0..list.len() { if s.store.open[i].d.is(s.store.open[i].d.get(s.store.open[i].d.at(list, n), K_ID), id) {
+            at = n + 1
+            break
+        } }
+        s.store.open[i].p.insert(mut s.store.open[i].d, target, at, [v])?
+    }
+    s.save(i, before, mut notes)?
+    let out = s.report(i, new_ids, View { one_line: false, depth: 1, render: false }, notes)
+    out.data = c.d.object_of([("ids", c.d.text_list(new_ids))])
+    out
+}
+
+/// How far right a copy of top-level layer `id` goes, to be past everything on its page; `edges`
+/// holds the right edge of the pages laid out.
+fn Server.past_the_page(mut s: Server, i: u64, id: str, mut edges: Map<u64, f32>) -> f32 needs { std.sys.Fs } {
+    let at = s.store.open[i].p.page_of(s.store.open[i].d, id) ?? 0
+    let edge = edges.lookup(at) ?? s.store.open[i].right_edge(mut s.studio, at)
+    edges.insert(at, edge)
+    let b = s.store.open[i].bounds(mut s.studio, id) ?? return 40.0
+    edges.insert(at, edge + 80.0 + b.w)
+    edge + 80.0 - b.x
+}
+
+fn Open.right_edge(mut m: Open, mut st: Studio, at: u64) -> f32 needs { std.sys.Fs } {
+    let sc = st.scene(mut m.d, m.p, m.assets)
+    let r = st.draw_page(mut sc, mut m.d, m.p, at, "", 0.0, "")
+    sc.done(mut m.d)
+    r.area.x + r.area.w
+}

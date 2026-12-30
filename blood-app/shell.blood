@@ -1,0 +1,647 @@
+/// The shell: one Objective-C object that answers the page's requests and commands, the menus and
+/// the window. Its state is kept on that object. The engine works off the main thread: a thread
+/// draws the pages, others look for changes, each command has its own; what they answer comes
+/// back to the main thread as a message to the same object.
+namespace app.shell
+
+/// Pause between two looks for changes made by agents. While the page is hidden (minimized,
+/// another Space), one in `HIDDEN_EVERY` looks: shown again, it is noticed at the next one.
+const LIVE_PAUSE_US: u32 = 250_000
+const HIDDEN_EVERY: u32 = 8
+const INBOX_PAUSE_US: u32 = 2_000_000
+
+/// The stack of the threads: the engine calls itself for each layer in a layer, and the 512 KB a
+/// thread has by default would end the app on a deep maquette.
+const STACK_BYTES: u64 = 16 << 20
+
+/// `NSQualityOfService` and `qos_class_t`: the page waits for its requests; commands and live updates
+/// leave the cores to the user's other apps.
+const USER_INITIATED: u32 = 25
+const UTILITY: i64 = 17
+
+/// What `bridge.js` posts its messages to.
+const HOST_SCRIPT: str = "window.prismHost = webkit.messageHandlers.prismHost"
+const DOCUMENT_START: i64 = 0
+
+const ALERT_SAVE_FAILED: str = "The file could not be saved"
+
+/// A reply addressed to no command: the request came from the menus.
+const FROM_MENU: str = ""
+
+pub extern service Callbacks {
+    @c_symbol("botgma_shell_message") fn message() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_request") fn request() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_request_stopped") fn request_stopped() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_pages") fn pages() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_answer") fn answer() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_find_agents") fn find_agents() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_badge") fn badge() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_update") fn update() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_quit") fn quit() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_command") fn command() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_deliver") fn deliver() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_open_document") fn open_document() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_save") fn save() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_copy") fn copy() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_choose_folder") fn choose_folder() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_open_folder") fn open_folder() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_menu_folder") fn menu_folder() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_menu_import") fn menu_import() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_import") fn import_file() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_menu_updates") fn menu_updates() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_menu_agent") fn menu_agent() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_alert") fn alert() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_live") fn live() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_inbox") fn inbox() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_resized") fn resized() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_last_window") fn last_window() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> bool>
+}
+
+/// The shell's object, its class made on the way: once.
+pub fn create() -> app.mac.Obj needs { app.mac.Mac, Callbacks } {
+    let c = app.mac.Mac.new_class(app.mac.Mac.object(), c"BotgmaShell", 0)
+    app.mac.method(c, c"userContentController:didReceiveScriptMessage:", objc.Imp.from_c_fn(Callbacks.message()), c"v@:@@")
+    app.mac.method(c, c"webView:startURLSchemeTask:", objc.Imp.from_c_fn(Callbacks.request()), c"v@:@@")
+    app.mac.method(c, c"webView:stopURLSchemeTask:", objc.Imp.from_c_fn(Callbacks.request_stopped()), c"v@:@@")
+    app.mac.action(c, c"botgmaPages:", Callbacks.pages())
+    app.mac.action(c, c"botgmaAnswer:", Callbacks.answer())
+    app.mac.action(c, c"botgmaFindAgents:", Callbacks.find_agents())
+    app.mac.action(c, c"botgmaBadge:", Callbacks.badge())
+    app.mac.action(c, c"botgmaUpdate:", Callbacks.update())
+    app.mac.action(c, c"botgmaQuit:", Callbacks.quit())
+    app.mac.action(c, c"botgmaCommand:", Callbacks.command())
+    app.mac.action(c, c"botgmaDeliver:", Callbacks.deliver())
+    app.mac.action(c, c"botgmaOpenDocument:", Callbacks.open_document())
+    app.mac.action(c, c"botgmaSave:", Callbacks.save())
+    app.mac.action(c, c"botgmaCopy:", Callbacks.copy())
+    app.mac.action(c, c"botgmaChooseFolder:", Callbacks.choose_folder())
+    app.mac.action(c, c"botgmaFolderChosen:", Callbacks.open_folder())
+    app.mac.action(c, c"botgmaOpenFolder:", Callbacks.menu_folder())
+    app.mac.action(c, c"botgmaImportFile:", Callbacks.menu_import())
+    app.mac.action(c, c"botgmaFileChosen:", Callbacks.import_file())
+    app.mac.action(c, c"botgmaCheckUpdates:", Callbacks.menu_updates())
+    app.mac.action(c, c"botgmaConnectAgent:", Callbacks.menu_agent())
+    app.mac.action(c, c"botgmaAlert:", Callbacks.alert())
+    app.mac.action(c, c"botgmaLive:", Callbacks.live())
+    app.mac.action(c, c"botgmaInbox:", Callbacks.inbox())
+    app.mac.action(c, c"windowDidResize:", Callbacks.resized())
+    app.mac.action(c, c"windowDidEndLiveResize:", Callbacks.resized())
+    app.mac.action(c, c"windowDidExitFullScreen:", Callbacks.resized())
+    app.mac.method(c, c"applicationShouldTerminateAfterLastWindowClosed:", objc.Imp.from_c_fn(Callbacks.last_window()), c"B@:@")
+    app.mac.Mac.register(c)
+    let shell = app.mac.Mac.new(c)
+    set(shell, c"botgmaTasks", app.mac.Mac.autorelease(app.mac.Mac.new(app.mac.Mac.set())))
+    set(shell, c"botgmaRequests", app.mac.list([]))
+    set(shell, c"botgmaRequested", app.mac.Mac.autorelease(app.mac.Mac.new(app.mac.Mac.condition())))
+    let in_order = app.mac.Mac.autorelease(app.mac.Mac.new(app.mac.Mac.queue()))
+    app.mac.Mac.set_quality(in_order, UTILITY)
+    app.mac.Mac.set_max_operations(in_order, 1)
+    set(shell, c"botgmaStateQueue", in_order)
+    on_thread(shell, c"botgmaPages:", shell)
+    // Asks the user's login shell for its PATH: early, so that the page lists the agent apps at once.
+    on_thread(shell, c"botgmaFindAgents:", shell)
+    shell
+}
+
+/// Opens the window on the page.
+pub fn open_window(shell: app.mac.Obj) needs { app.mac.Mac, objc.Runtime } {
+    let config = app.mac.Mac.autorelease(app.mac.Mac.new(app.mac.Mac.web_config()))
+    app.mac.Mac.set_scheme(config, shell, app.mac.text("app"))
+    let controller = app.mac.Mac.controller(config)
+    app.mac.Mac.add_handler(controller, shell, app.mac.text("prismHost"))
+    let script = app.mac.Mac.init_script(app.mac.Mac.alloc(app.mac.Mac.user_script()), app.mac.text(HOST_SCRIPT), DOCUMENT_START, true)
+    app.mac.Mac.add_script(controller, app.mac.Mac.autorelease(script))
+    let frame = objc.CgRect.new(0.0, 0.0, 1280.0, 820.0)
+    let page_view = objc.Runtime.get_class(c"BotgmaPageView") ?? app.mac.Mac.web_view()
+    let view = app.mac.Mac.autorelease(app.mac.Mac.init_web_view(app.mac.Mac.alloc(page_view), frame, config))
+    let window = app.window.open(view, shell)
+    set(shell, c"botgmaView", view)
+    set(shell, c"botgmaWindow", window)
+    if app.mac.Mac.url_of(app.mac.Mac.url(), app.mac.text("app://main/")) is .Some(url) {
+        let _ = app.mac.Mac.load(view, app.mac.Mac.request_of(app.mac.Mac.url_request(), url))
+    }
+    app.mac.Mac.show(window, .None)
+}
+
+priv fn set(shell: app.mac.Obj, name: std.ffi.CStr, value: app.mac.Obj) needs { app.mac.Mac } {
+    app.mac.Mac.set_state(shell, app.mac.Mac.sel(name), .Some(value), app.mac.RETAIN)
+}
+
+priv fn state(shell: app.mac.Obj, name: std.ffi.CStr) -> Option<app.mac.Obj> needs { app.mac.Mac } {
+    app.mac.Mac.get_state(shell, app.mac.Mac.sel(name))
+}
+
+/// Runs the shell's method `name` with `job` on a thread of its own. What it leaves to autorelease
+/// goes with the thread.
+priv fn on_thread(shell: app.mac.Obj, name: std.ffi.CStr, job: app.mac.Obj) needs { app.mac.Mac } {
+    let thread = app.mac.Mac.init_target(app.mac.Mac.alloc(app.mac.Mac.thread()), shell, app.mac.Mac.sel(name), job)
+    app.mac.Mac.set_stack_size(thread, STACK_BYTES)
+    app.mac.Mac.set_quality(thread, UTILITY)
+    app.mac.Mac.start(app.mac.Mac.autorelease(thread))
+}
+
+/// Runs the shell's method `name` with `job` after the ones asked before. For what is short and
+/// draws nothing: a queue's threads have a stack of 512 KB.
+priv fn in_order(shell: app.mac.Obj, name: std.ffi.CStr, job: app.mac.Obj) needs { app.mac.Mac } {
+    let .Some(q) = state(shell, c"botgmaStateQueue") else { return }
+    let op = app.mac.Mac.init_target(app.mac.Mac.alloc(app.mac.Mac.operation()), shell, app.mac.Mac.sel(name), job)
+    app.mac.Mac.add_operation(q, app.mac.Mac.autorelease(op))
+}
+
+/// Runs the shell's method `name` with `job` on the main thread, soon.
+priv fn on_main(shell: app.mac.Obj, name: std.ffi.CStr, job: app.mac.Obj) needs { app.mac.Mac } {
+    app.mac.Mac.perform_on_main(shell, app.mac.Mac.sel(name), job, false)
+}
+
+/// Gives the page a message, or a JSON list of them, from any thread.
+priv fn send(shell: app.mac.Obj, messages: str) needs { app.mac.Mac } { on_main(shell, c"botgmaDeliver:", app.mac.text(app.page.script(messages))) }
+
+@c_fn("botgma_shell_deliver")
+pub fn on_deliver(this: app.mac.Obj, cmd: objc.ObjcSel, script: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        let .Some(view) = state(this, c"botgmaView") else { return }
+        app.mac.Mac.evaluate(view, script, .None)
+    }
+}
+
+// The page's requests.
+
+@c_fn("botgma_shell_request")
+pub fn on_request(this: app.mac.Obj, cmd: objc.ObjcSel, view: app.mac.Obj, task: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        let .Some(tasks) = state(this, c"botgmaTasks") else { return }
+        app.mac.Mac.add(tasks, task)
+        let (.Some(waiting), .Some(requested)) = (state(this, c"botgmaRequests"), state(this, c"botgmaRequested")) else { return }
+        app.mac.Mac.lock(requested)
+        app.mac.Mac.add(waiting, app.mac.list([task, app.mac.Mac.task_request(task)]))
+        app.mac.Mac.signal(requested)
+        app.mac.Mac.unlock(requested)
+    }
+}
+
+/// WebKit no longer wants this request's answer: giving it one would raise an exception.
+@c_fn("botgma_shell_request_stopped")
+pub fn on_request_stopped(this: app.mac.Obj, cmd: objc.ObjcSel, view: app.mac.Obj, task: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        if state(this, c"botgmaTasks") is .Some(tasks) { app.mac.Mac.remove(tasks, task) }
+    }
+}
+
+@c_fn("botgma_shell_answer")
+pub fn on_answer(this: app.mac.Obj, cmd: objc.ObjcSel, job: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        let .Some(tasks) = state(this, c"botgmaTasks") else { return }
+        let task = app.mac.Mac.at(job, 0)
+        if !app.mac.Mac.has(tasks, task) { return }
+        app.mac.Mac.did_response(task, app.mac.Mac.at(job, 1))
+        app.mac.Mac.did_data(task, app.mac.Mac.at(job, 2))
+        app.mac.Mac.did_finish(task)
+        app.mac.Mac.remove(tasks, task)
+    }
+}
+
+/// The thread that answers the page's requests, one after the other: the maquettes it reads, their
+/// fonts and the last pages drawn are its own.
+@c_fn("botgma_shell_pages")
+pub fn on_pages(this: app.mac.Obj, cmd: objc.ObjcSel, arg: app.mac.Obj) {
+    provide { app.mac.Mac, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host } {
+        let _ = app.mac.Mac.set_priority(USER_INITIATED, 0)
+        let viewer = engine.open_viewer(engine.resources_dir()) catch { engine.Fail { why } => return on_main(this, c"botgmaAlert:", app.mac.text("Botgma cannot start: ${why}")) }
+        while true { objc.with_autorelease_pool() { serve(this, mut viewer, next_request(this)) } }
+        viewer.close()
+    }
+}
+
+/// The next `[task, request]` of the page, waited for.
+priv fn next_request(shell: app.mac.Obj) -> app.mac.Obj needs { app.mac.Mac } {
+    let (.Some(waiting), .Some(requested)) = (state(shell, c"botgmaRequests"), state(shell, c"botgmaRequested")) else { return app.mac.list([]) }
+    app.mac.Mac.lock(requested)
+    while app.mac.Mac.count(waiting) == 0 { app.mac.Mac.wait(requested) }
+    let job = app.mac.Mac.at(waiting, 0)
+    // Of its own from here on: the list no longer keeps it.
+    let kept = app.mac.list([app.mac.Mac.at(job, 0), app.mac.Mac.at(job, 1)])
+    app.mac.Mac.remove_at(waiting, 0)
+    app.mac.Mac.unlock(requested)
+    kept
+}
+
+/// Answers `[task, request]`: a route of the viewer, or a dropped file to keep.
+priv fn serve(shell: app.mac.Obj, mut viewer: engine.Viewer, job: app.mac.Obj) needs { app.mac.Mac, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random } {
+    let request = app.mac.Mac.at(job, 1)
+    let .Some(url) = app.mac.Mac.url_in(request) else { return }
+    let address = app.mac.str_of(app.mac.Mac.url_text(url))
+    let method = app.mac.str_or(app.mac.Mac.method(request), "GET")
+    let r = if method == "POST" && address.starts_with("app://main/__drop") { keep_drop(address, request) } else { viewer.request(method, address) }
+    let fields = app.mac.Mac.autorelease(app.mac.Mac.new(app.mac.Mac.dictionary()))
+    for (name, value) in r.headers { app.mac.Mac.put(fields, app.mac.text(value), app.mac.text(name)) }
+    let body = app.mac.data(r.parts[0].1)
+    app.mac.Mac.put(fields, app.mac.text(r.parts[0].0), app.mac.text("Content-Type"))
+    app.mac.Mac.put(fields, app.mac.text("${app.mac.Mac.length(body)}"), app.mac.text("Content-Length"))
+    let response = app.mac.Mac.init_response(app.mac.Mac.alloc(app.mac.Mac.http_response()), url, r.status.to_i64(), .None, fields)
+    on_main(shell, c"botgmaAnswer:", app.mac.list([app.mac.Mac.at(job, 0), app.mac.Mac.autorelease(response), body]))
+}
+
+priv fn drops_root() -> str needs { app.mac.Mac, std.sys.Env } {
+    app.drops.root(std.sys.temp_dir(), app.mac.Mac.pid(app.mac.Mac.this_process(app.mac.Mac.process_info())))
+}
+
+/// `POST app://main/__drop?name=…`: keeps the dropped file and answers its path.
+priv fn keep_drop(address: str, request: app.mac.Obj) -> engine.Response needs { app.mac.Mac, std.sys.Fs, std.sys.Env } {
+    let .Some(name) = app.drops.name_of(address) else { return engine.Response.new(400, "text/plain", std.bytes.of_str("the file has no name")) }
+    let .Some(bytes) = read_body(request) else { return engine.Response.new(400, "text/plain", std.bytes.of_str("the file could not be read")) }
+    let folder = app.mac.str_of(app.mac.Mac.uuid_string(app.mac.Mac.autorelease(app.mac.Mac.new(app.mac.Mac.uuid()))))
+    match try app.drops.keep(drops_root(), folder, name, bytes) {
+        .Ok(path) => engine.Response.new(200, "application/json", std.bytes.of_str("{\"path\":${app.page.quoted(path)}}"))
+        .Err(e) => engine.Response.new(400, "text/plain", std.bytes.of_str("${e}"))
+    }
+}
+
+/// `None` too when WebKit gives no body: it does not for a file the page made itself.
+priv fn read_body(request: app.mac.Obj) -> Option<Vec<u8>> needs { app.mac.Mac } {
+    if app.mac.Mac.body_data(request) is .Some(data) { return .Some(app.mac.bytes_of(data)) }
+    let .Some(stream) = app.mac.Mac.body_stream(request) else { return .None }
+    let out: Vec<u8> = []
+    app.mac.Mac.open_stream(stream)
+    defer app.mac.Mac.close_stream(stream)
+    let chunk: Vec<u8> = Vec.filled(65536, 0)
+    loop {
+        let n = app.mac.Mac.read_stream(stream, mut chunk)
+        if n < 0 { return .None }
+        if n == 0 { return .Some(out) }
+        out.push_bytes(chunk.view_of()[0..n.to_u64()])
+    }
+}
+
+// The page's commands.
+
+@c_fn("botgma_shell_message")
+pub fn on_message(this: app.mac.Obj, cmd: objc.ObjcSel, controller: app.mac.Obj, message: app.mac.Obj) {
+    provide { app.mac.Mac, objc.Runtime, std.sys.SystemFs } {
+        let frame = app.mac.Mac.message_frame(message)
+        if !app.mac.Mac.is_main_frame(frame) || app.mac.str_of(app.mac.Mac.origin_scheme(app.mac.Mac.origin(frame))) != "app" { return }
+        let body = app.mac.Mac.message_body(message)
+        if !app.mac.Mac.is_a(body, app.mac.Mac.string()) { return }
+        match app.page.parse(app.mac.str_of(body)) {
+            .Invoke { id, cmd, args } => {
+                watch(this)
+                invoke(this, "${id}", cmd, args)
+            }
+            .DropFailed { error } => app.mac.Mac.perform_later(this, app.mac.Mac.sel(c"botgmaAlert:"), app.mac.text("The dropped files could not be read: ${error}"), 0.0)
+            .Unknown => ()
+        }
+    }
+}
+
+/// Commands of the system are answered here, on the main thread; the others go to the engine.
+priv fn invoke(shell: app.mac.Obj, id: str, cmd: str, args: str) needs { app.mac.Mac, objc.Runtime, std.sys.Fs } {
+    let answer = match cmd {
+        "window_chrome" => {
+            let left = match state(shell, c"botgmaWindow") {
+                .Some(w) => app.window.lights_width(w)
+                .None => 0.0
+            }
+            app.page.reply(id, "{\"left\":${std.json.encode(left)},\"right\":0}")
+        }
+        "drag_regions" => {
+            if state(shell, c"botgmaView") is .Some(view) { app.window.set_drag_regions(view, app.page.drag_regions(args)) }
+            app.page.reply(id, "null")
+        }
+        "page_visible" => {
+            set(shell, c"botgmaVisible", app.mac.Mac.number_of(app.mac.Mac.number(), app.page.flag_arg(args, "visible", true)))
+            app.page.reply(id, "null")
+        }
+        "copy_text" => {
+            let board = app.mac.Mac.clipboard(app.mac.Mac.pasteboard())
+            let _ = app.mac.Mac.clear(board)
+            let copied = app.mac.Mac.set_clip_text(board, app.mac.text(app.page.text_arg(args, "text") ?? ""), app.mac.text(app.page.pasteboard_type("text/plain")))
+            app.page.done(id, copied, "the clipboard is not available")
+        }
+        "cli_command" => app.page.reply(id, app.page.quoted(cli_command()))
+        "open_folder" => {
+            // A panel runs its own event loop: started from the main one, not from this message.
+            return app.mac.Mac.perform_later(shell, app.mac.Mac.sel(c"botgmaChooseFolder:"), app.mac.text(id), 0.0)
+        }
+        "install_update" => {
+            let .Some(update) = state(shell, c"botgmaNewVersion") else { return send(shell, app.page.failure(id, "Botgma is up to date")) }
+            // One at a time, even if the page is loaded again.
+            if state(shell, c"botgmaInstalling") is .Some(_) { return send(shell, app.page.failure(id, "the update is already being installed")) }
+            set(shell, c"botgmaInstalling", update)
+            return on_thread(shell, c"botgmaUpdate:", app.mac.text(id))
+        }
+        _ => {
+            // What the page shows now: one after the other, or an older one could be kept.
+            let job = app.mac.list([app.mac.text(id), app.mac.text(cmd), app.mac.text(args)])
+            return if cmd == "show_project" || cmd == "set_selection" { in_order(shell, c"botgmaCommand:", job) } else { on_thread(shell, c"botgmaCommand:", job) }
+        }
+    }
+    send(shell, answer)
+}
+
+/// The MCP server's command: the `botgma` next to the app, else the one on the PATH.
+priv fn cli_command() -> str needs { app.mac.Mac, std.sys.Fs } {
+    let exe = app.mac.str_or(app.mac.Mac.executable(app.mac.Mac.main_bundle(app.mac.Mac.bundle())), "")
+    let cli = std.path.join(std.path.parent(exe) ?? "", "botgma")
+    if std.sys.Fs.exists(cli) ?? false { "\"${cli}\" mcp" } else { "\"botgma\" mcp" }
+}
+
+/// What the engine answered a command: its files, or why it failed.
+priv enum Outcome {
+    Done { files: Vec<(str, Vec<u8>)> }
+    Failed { error: str }
+}
+
+priv fn call(shell: app.mac.Obj, cmd: str, args: str) -> Outcome needs { app.mac.Mac, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let folders: Vec<str> = if engine.is_for_agents(cmd) { agent_folders(shell) } else { [] }
+    let engine.Response { status, parts, .. } = engine.run_page_command(cmd, args, engine.resources_dir(), folders)
+    if status == 200 { .Done { files: move parts } } else { .Failed { error: text_of(parts) } }
+}
+
+/// The text of the first file.
+priv fn text_of(files: Vec<(str, Vec<u8>)>) -> str { if files.is_empty() { "" } else { std.text.from_utf8_lossy(files[0].1) } }
+
+/// The folders where the commands of the agent apps are looked for, found once.
+priv fn agent_folders(shell: app.mac.Obj) -> Vec<str> needs { app.mac.Mac, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if state(shell, c"botgmaAgentFolders") is .Some(known) { return app.mac.str_of(known).split("\n") }
+    let found = engine.search_dirs()
+    set(shell, c"botgmaAgentFolders", app.mac.text(std.text.join(found, "\n")))
+    found
+}
+
+@c_fn("botgma_shell_find_agents")
+pub fn on_find_agents(this: app.mac.Obj, cmd: objc.ObjcSel, arg: app.mac.Obj) {
+    provide { app.mac.Mac, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host } {
+        objc.with_autorelease_pool() { let _ = agent_folders(this) }
+    }
+}
+
+/// `[id, command, arguments]`: a command of the engine, its answer or its files.
+@c_fn("botgma_shell_command")
+pub fn on_command(this: app.mac.Obj, cmd: objc.ObjcSel, job: app.mac.Obj) {
+    provide { app.mac.Mac, std.sys.Host } {
+        let id = app.mac.str_of(app.mac.Mac.at(job, 0))
+        let name = app.mac.str_of(app.mac.Mac.at(job, 1))
+        let args = app.mac.str_of(app.mac.Mac.at(job, 2))
+        if name == "forget_drops" {
+            let .Some(paths) = app.page.texts_arg(args, "paths") else { return send(this, app.page.failure(id, "forget_drops: bad paths")) }
+            app.drops.forget(drops_root(), paths)
+            return send(this, app.page.reply(id, "null"))
+        }
+        if name == "check_update" { return send(this, check_update(this, id)) }
+        let outcome = call(this, name, args)
+        // The import and the references keep their own copies of the dropped files.
+        if name == "import_file" { app.drops.forget(drops_root(), [app.page.text_arg(args, "path") ?? ""]) }
+        if name == "add_references" { app.drops.forget(drops_root(), app.page.texts_arg(args, "paths") ?? []) }
+        let files = match outcome {
+            .Done { files } => files
+            .Failed { error } => return send(this, app.page.failure(id, error))
+        }
+        let next = match name {
+            "open_doc" => c"botgmaOpenDocument:"
+            "save_export" | "save_tokens" => c"botgmaSave:"
+            "copy_export" => c"botgmaCopy:"
+            _ => return send(this, app.page.reply(id, text_of(files)))
+        }
+        let with_files = app.mac.list([app.mac.text(id)])
+        for (kind, data) in files {
+            app.mac.Mac.add(with_files, app.mac.text(kind))
+            app.mac.Mac.add(with_files, app.mac.data(data))
+        }
+        on_main(this, next, with_files)
+    }
+}
+
+/// `[id, type, path as JSON]`: opens a document in the user's editor.
+@c_fn("botgma_shell_open_document")
+pub fn on_open_document(this: app.mac.Obj, cmd: objc.ObjcSel, job: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        let id = app.mac.str_of(app.mac.Mac.at(job, 0))
+        let path = std.json.decode<str>(std.text.from_utf8(app.mac.bytes_of(app.mac.Mac.at(job, 2))) ?? "") ?? ""
+        let opened = app.mac.open(app.mac.file(path))
+        send(this, app.page.done(id, opened, "no app opens ${path} on this computer: open it in your editor"))
+    }
+}
+
+/// `[id, name, data]`: asks where to save a file. Answers the path, null when the user cancels.
+@c_fn("botgma_shell_save")
+pub fn on_save(this: app.mac.Obj, cmd: objc.ObjcSel, job: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        let id = app.mac.str_of(app.mac.Mac.at(job, 0))
+        let panel = app.mac.Mac.new_save_panel(app.mac.Mac.save_panel())
+        app.mac.Mac.set_name(panel, app.mac.Mac.at(job, 1))
+        let .Some(url) = app.mac.pick(panel) else { return send(this, app.page.reply(id, "null")) }
+        if !app.mac.Mac.write_to(app.mac.Mac.at(job, 2), url, true) { return send(this, app.page.failure(id, ALERT_SAVE_FAILED)) }
+        send(this, app.page.reply(id, "[${app.page.quoted(path_of(url))}]"))
+    }
+}
+
+priv fn path_of(url: app.mac.Obj) -> str needs { app.mac.Mac } { app.mac.str_or(app.mac.Mac.path(url), "") }
+
+/// `[id, type, data, type, data…]`: one clipboard item in several formats.
+@c_fn("botgma_shell_copy")
+pub fn on_copy(this: app.mac.Obj, cmd: objc.ObjcSel, job: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        let id = app.mac.str_of(app.mac.Mac.at(job, 0))
+        let board = app.mac.Mac.clipboard(app.mac.Mac.pasteboard())
+        let _ = app.mac.Mac.clear(board)
+        let copied = true
+        let i: u64 = 1
+        while i + 1 < app.mac.Mac.count(job) {
+            let kind = app.page.pasteboard_type(app.mac.str_of(app.mac.Mac.at(job, i)))
+            if !app.mac.Mac.set_clip(board, app.mac.Mac.at(job, i + 1), app.mac.text(kind)) { copied = false }
+            i += 2
+        }
+        send(this, app.page.done(id, copied, "the clipboard is not available"))
+    }
+}
+
+// Folders and files the user picks.
+
+/// Asks for a project folder for command `id` (`FROM_MENU`: the menu), then opens it.
+priv fn choose_folder(shell: app.mac.Obj, id: str) needs { app.mac.Mac } {
+    let panel = app.mac.Mac.new_open_panel(app.mac.Mac.open_panel())
+    app.mac.Mac.choose_files(panel, false)
+    app.mac.Mac.choose_folders(panel, true)
+    app.mac.Mac.create_folders(panel, true)
+    app.mac.Mac.set_message(panel, app.mac.text("Open a project folder, or make a new one"))
+    if app.mac.pick(panel) is .Some(url) {
+        on_thread(shell, c"botgmaFolderChosen:", app.mac.list([app.mac.text(id), app.mac.text(path_of(url))]))
+    } else if id != FROM_MENU {
+        send(shell, app.page.reply(id, "null"))
+    }
+}
+
+@c_fn("botgma_shell_choose_folder")
+pub fn on_choose_folder(this: app.mac.Obj, cmd: objc.ObjcSel, id: app.mac.Obj) {
+    provide { app.mac.Mac } { choose_folder(this, app.mac.str_of(id)) }
+}
+
+@c_fn("botgma_shell_menu_folder")
+pub fn on_menu_folder(this: app.mac.Obj, cmd: objc.ObjcSel, sender: app.mac.Obj) {
+    provide { app.mac.Mac } { choose_folder(this, FROM_MENU) }
+}
+
+/// `[id, path]`: opens a project folder, making its maquette when it has none.
+@c_fn("botgma_shell_open_folder")
+pub fn on_open_folder(this: app.mac.Obj, cmd: objc.ObjcSel, job: app.mac.Obj) {
+    provide { app.mac.Mac, std.sys.Host } {
+        let id = app.mac.str_of(app.mac.Mac.at(job, 0))
+        let path = app.mac.str_of(app.mac.Mac.at(job, 1))
+        match call(this, "open_folder", "{\"path\":${app.page.quoted(path)}}") {
+            .Done { files } => send(this, if id == FROM_MENU { app.page.event("opened", text_of(files)) } else { app.page.reply(id, text_of(files)) })
+            .Failed { error } => if id == FROM_MENU { on_main(this, c"botgmaAlert:", app.mac.text(error)) } else { send(this, app.page.failure(id, error)) }
+        }
+    }
+}
+
+/// File › Import .fig File…
+@c_fn("botgma_shell_menu_import")
+pub fn on_menu_import(this: app.mac.Obj, cmd: objc.ObjcSel, sender: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        let panel = app.mac.Mac.new_open_panel(app.mac.Mac.open_panel())
+        let types = app.mac.list([])
+        for extension in ["fig", "json"] {
+            if app.mac.Mac.type_of(app.mac.Mac.file_type(), app.mac.text(extension)) is .Some(t) { app.mac.Mac.add(types, t) }
+        }
+        app.mac.Mac.set_types(panel, types)
+        let .Some(url) = app.mac.pick(panel) else { return }
+        let path = path_of(url)
+        send(this, app.page.event("importing", "{\"name\":${app.page.quoted(std.path.file_name(path) ?? path)}}"))
+        on_thread(this, c"botgmaFileChosen:", app.mac.text(path))
+    }
+}
+
+@c_fn("botgma_shell_import")
+pub fn on_import(this: app.mac.Obj, cmd: objc.ObjcSel, path: app.mac.Obj) {
+    provide { app.mac.Mac, std.sys.Host } {
+        let file = app.mac.str_of(path)
+        let name = app.page.quoted(std.path.file_name(file) ?? file)
+        send(this, match call(this, "import_file", "{\"path\":${app.page.quoted(file)}}") {
+            .Done { files } => {
+                let project = app.page.text_arg(text_of(files), "project") ?? ""
+                app.page.event("imported", "{\"project\":${app.page.quoted(project)},\"name\":${name}}")
+            }
+            .Failed { error } => app.page.event("import-failed", "{\"name\":${name},\"error\":${app.page.quoted(error)}}")
+        })
+    }
+}
+
+@c_fn("botgma_shell_menu_updates")
+pub fn on_menu_updates(this: app.mac.Obj, cmd: objc.ObjcSel, sender: app.mac.Obj) {
+    provide { app.mac.Mac } { send(this, app.page.event("check-update", "null")) }
+}
+
+/// The app the releases of Botgma update: one with another identifier (this trial) is not theirs to
+/// replace.
+const RELEASED: str = "io.github.lucaslaplanche.botgma"
+
+/// Looks for a newer version, for command `id`: `{version, notes, page}`, null for none.
+priv fn check_update(shell: app.mac.Obj, id: str) -> str needs { app.mac.Mac, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if app.mac.str_or(app.mac.Mac.identifier(app.mac.Mac.main_bundle(app.mac.Mac.bundle())), "") != RELEASED { return app.page.reply(id, "null") }
+    let version = std.text.trim(std.sys.Fs.read_text(std.path.join(engine.resources_dir(), "version")) ?? "")
+    let found = engine.newer_version(version) catch { engine.Fail { why } => return app.page.failure(id, why) }
+    let .Some(u) = found else {
+        on_main(shell, c"botgmaBadge:", app.mac.text(""))
+        return app.page.reply(id, "null")
+    }
+    let (url, signature) = u.archive ?? ("", "")
+    set(shell, c"botgmaNewVersion", app.mac.list([app.mac.text(u.version), app.mac.text(url), app.mac.text(signature)]))
+    // The Dock's badge while an update waits.
+    on_main(shell, c"botgmaBadge:", app.mac.text("1"))
+    app.page.reply(id, "{\"version\":${app.page.quoted(u.version)},\"notes\":${app.page.quoted(u.notes)},\"page\":false}")
+}
+
+@c_fn("botgma_shell_badge")
+pub fn on_badge(this: app.mac.Obj, cmd: objc.ObjcSel, label: app.mac.Obj) {
+    provide { app.mac.Mac } { app.mac.Mac.set_badge(app.mac.Mac.dock_tile(app.mac.Mac.shared_app(app.mac.Mac.application())), label) }
+}
+
+/// Installs the newer version found, for command `id`, then starts it in place of this one.
+@c_fn("botgma_shell_update")
+pub fn on_update(this: app.mac.Obj, cmd: objc.ObjcSel, id: app.mac.Obj) {
+    provide { app.mac.Mac, std.sys.Host } {
+        let .Some(found) = state(this, c"botgmaNewVersion") else { return }
+        let (version, url, signature) = (app.mac.str_of(app.mac.Mac.at(found, 0)), app.mac.str_of(app.mac.Mac.at(found, 1)), app.mac.str_of(app.mac.Mac.at(found, 2)))
+        let update = engine.Update { version, notes: "", archive: if url == "" { .None } else { .Some((url, signature)) } }
+        let exe = app.mac.str_or(app.mac.Mac.executable(app.mac.Mac.main_bundle(app.mac.Mac.bundle())), "")
+        let bundle = engine.install_update(update, exe) catch { engine.Fail { why } => {
+            app.mac.Mac.set_state(this, app.mac.Mac.sel(c"botgmaInstalling"), .None, app.mac.RETAIN)
+            return send(this, app.page.failure(app.mac.str_of(id), why))
+        } }
+        engine.start_again(bundle) catch { engine.Fail { why } => return send(this, app.page.failure(app.mac.str_of(id), "Botgma is updated: quit it and open it again (${why})")) }
+        on_main(this, c"botgmaQuit:", this)
+    }
+}
+
+@c_fn("botgma_shell_quit")
+pub fn on_quit(this: app.mac.Obj, cmd: objc.ObjcSel, sender: app.mac.Obj) {
+    provide { app.mac.Mac } { app.mac.Mac.terminate(app.mac.Mac.shared_app(app.mac.Mac.application()), .None) }
+}
+
+@c_fn("botgma_shell_menu_agent")
+pub fn on_menu_agent(this: app.mac.Obj, cmd: objc.ObjcSel, sender: app.mac.Obj) {
+    provide { app.mac.Mac } { send(this, app.page.event("welcome", "null")) }
+}
+
+@c_fn("botgma_shell_alert")
+pub fn on_alert(this: app.mac.Obj, cmd: objc.ObjcSel, message: app.mac.Obj) {
+    provide { app.mac.Mac } { app.mac.alert(app.mac.str_of(message)) }
+}
+
+// Live updates.
+
+/// Starts the live updates, at the page's first command: it listens to them from then on.
+priv fn watch(shell: app.mac.Obj) needs { app.mac.Mac } {
+    if state(shell, c"botgmaVisible") is .Some(_) { return }
+    set(shell, c"botgmaVisible", app.mac.Mac.number_of(app.mac.Mac.number(), true))
+    on_thread(shell, c"botgmaLive:", shell)
+    // A thread of its own: a long .fig import never holds back the live updates.
+    on_thread(shell, c"botgmaInbox:", shell)
+}
+
+@c_fn("botgma_shell_live")
+pub fn on_live(this: app.mac.Obj, cmd: objc.ObjcSel, arg: app.mac.Obj) {
+    provide { app.mac.Mac, objc.Runtime, objc.DarwinAutoreleasePool, std.sys.Host } {
+        let live = engine.open_live()
+        let hidden: u32 = 0
+        while true {
+            let visible = objc.with_autorelease_pool() {
+                match state(this, c"botgmaVisible") {
+                    .Some(v) => app.mac.Mac.bool_value(v)
+                    .None => true
+                }
+            }
+            hidden = if visible || hidden + 1 == HIDDEN_EVERY { 0 } else { hidden + 1 }
+            if hidden == 0 {
+                let changes = live.look()
+                if changes != "" { objc.with_autorelease_pool() { send(this, changes) } }
+            }
+            let _ = app.mac.Mac.sleep_us(LIVE_PAUSE_US)
+        }
+        live.close()
+    }
+}
+
+/// Imports the .fig files left in the inbox, once the drops of earlier sessions are gone.
+@c_fn("botgma_shell_inbox")
+pub fn on_inbox(this: app.mac.Obj, cmd: objc.ObjcSel, arg: app.mac.Obj) {
+    provide { app.mac.Mac, std.sys.Host } {
+        app.drops.clear_old(std.sys.temp_dir(), drops_root())
+        let folder = engine.resources_dir()
+        while true {
+            let _ = app.mac.Mac.sleep_us(INBOX_PAUSE_US)
+            engine.import_left_files(folder)
+        }
+    }
+}
+
+// The window and the app.
+
+@c_fn("botgma_shell_resized")
+pub fn on_resized(this: app.mac.Obj, cmd: objc.ObjcSel, notification: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        if state(this, c"botgmaWindow") is .Some(w) { app.window.place_lights(w) }
+    }
+}
+
+@c_fn("botgma_shell_last_window")
+pub fn on_last_window(this: app.mac.Obj, cmd: objc.ObjcSel, nsapp: app.mac.Obj) -> bool { true }

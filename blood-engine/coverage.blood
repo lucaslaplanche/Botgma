@@ -1,0 +1,583 @@
+namespace engine
+
+// How much of each pixel a path covers: `tiny-skia`'s scan converter. Edges are walked in fixed
+// point, 4 lines and 4 columns a pixel when they are smooth, so a pixel gets the same coverage.
+
+/// A run of pixels of a line that are covered as much, out of 255.
+@derive(Copy)
+struct Strip { x: u32, y: u32, n: u32, cover: u32 }
+
+/// A straight edge, going down from line `first` to `last`: at `x` (16.16), then `dx` more a line.
+@derive(Copy)
+struct Edge {
+    x: i32
+    dx: i32
+    first: i32
+    last: i32
+    winding: i32
+    /// The curve it is a part of ([[NOWHERE]]: none).
+    curve: u32
+    /// The next edge that starts on the same line.
+    next: u32
+}
+
+/// What is left of a curve, cut in lines by forward differences.
+@derive(Copy)
+struct Bend {
+    cubic: bool
+    left: i32
+    shift: i32
+    first_shift: i32
+    x: i32
+    y: i32
+    dx: i32
+    dy: i32
+    ddx: i32
+    ddy: i32
+    dddx: i32
+    dddy: i32
+    end_x: i32
+    end_y: i32
+}
+
+/// The most lines, and columns, a path is drawn on at once: beyond, edges do not fit fixed point.
+const MAX_SIDE: u64 = 8191
+
+/// The part of a layer that is drawn: `w`×`h` pixels from (x, y), of `all_w`×`all_h`. Shapes are placed
+/// from the corner of the layer, for their edges to be rounded the same wherever it is cut.
+@derive(Copy)
+struct Place { x: u64, y: u64, w: u64, h: u64, all_w: u64, all_h: u64 }
+
+struct Scan {
+    edges: Vec<Edge>
+    bends: Vec<Bend>
+    /// The first edge of each line.
+    starts: Vec<u32>
+    live: Vec<Edge>
+    /// The coverage a line adds and takes back at each pixel, and which ones (a bit each).
+    cover: Vec<i32>
+    touched: Vec<u64>
+    strips: Vec<Strip>
+    /// 2 for smooth edges: 4 lines a pixel. 0: 1.
+    shift: i32
+    mask: i32
+    /// The line it is at, the first one, and the one after the last.
+    y: i32
+    top: i32
+    bottom: i32
+    /// What is drawn on, and the tile of it being drawn: from (`at_x`, `at_y`), `w`×`h` pixels.
+    /// Edges are placed in a larger layer, `left` and `above` from its corner.
+    place: Place
+    at_x: u64
+    at_y: u64
+    w: u64
+    h: u64
+    left: i32
+    above: i32
+    smooth: bool
+}
+
+fn Scan.new() -> Scan {
+    Scan {
+        edges: [], bends: [], starts: [], live: [], cover: [], touched: [], strips: [], shift: 2, mask: -1
+        y: 0, top: 0, bottom: 0, place: Place { x: 0, y: 0, w: 0, h: 0, all_w: 0, all_h: 0 }, at_x: 0, at_y: 0, w: 0, h: 0, left: 0, above: 0, smooth: true
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn whole_line(y: i32) -> i32 { (y + 32) >> 6 }
+
+@inline
+@overflow(wrap)
+fn edge_slope(a: i32, b: i32) -> i32 {
+    if a >= -32768 && a <= 32767 { return (a << 16) / b }
+    let v = (a.to_i64() << 16) / b.to_i64()
+    std.num.clamp(v, -2147483648, 2147483647).to_i32()
+}
+
+/// Sets the edge from (x0, y0) to (x1, y1), in 26.6; false when it crosses no line.
+@inline
+@overflow(wrap)
+fn Edge.span(mut e: Edge, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+    let top = whole_line(y0)
+    let bottom = whole_line(y1)
+    if top >= bottom { return false }
+    let dx = edge_slope(x1 - x0, y1 - y0)
+    let dy = (top << 6) + 32 - y0
+    e.x = (x0 + ((dx.to_i64() * dy.to_i64()) >> 16).to_i32()) << 10
+    e.dx = dx
+    e.first = top
+    e.last = bottom - 1
+    true
+}
+
+/// The next line of the curve; false when there is none.
+@overflow(wrap)
+fn Bend.next(mut b: Bend, mut e: Edge) -> bool {
+    while b.left > 0 {
+        b.left -= 1
+        let (x, y) = (b.end_x, b.end_y)
+        if b.left > 0 {
+            x = b.x + (b.dx >> b.first_shift)
+            y = b.y + (b.dy >> b.first_shift)
+            if b.cubic {
+                b.dx += b.ddx >> b.shift
+                b.dy += b.ddy >> b.shift
+                b.ddx += b.dddx
+                b.ddy += b.dddy
+            } else {
+                b.dx += b.ddx
+                b.dy += b.ddy
+            }
+        }
+        if b.cubic && y < b.y { y = b.y }
+        let made = e.span(b.x >> 10, b.y >> 10, x >> 10, y >> 10)
+        b.x = x
+        b.y = y
+        if made { return true }
+    }
+    false
+}
+
+@inline
+@overflow(wrap)
+fn far_apart(dx: i32, dy: i32, shift: i32) -> i32 {
+    let (x, y) = (dx.abs(), dy.abs())
+    let far = if x > y { x + (y >> 1) } else { y + (x >> 1) }
+    (32 - ((far + 16) >> (3 + shift)).to_u32().leading_zeros().to_i32()) >> 1
+}
+
+@inline
+fn Scan.unit(s: Scan) -> f32 { if s.shift == 2 { 256.0 } else { 64.0 } }
+
+const NO_EDGE: Edge = Edge { x: 0, dx: 0, first: 0, last: 0, winding: 1, curve: NOWHERE, next: NOWHERE }
+
+fn Scan.add_line(mut s: Scan, a: Pt, b: Pt) {
+    let k = s.unit()
+    let (x0, y0, x1, y1) = ((a.x * k).to_i32(), (a.y * k).to_i32(), (b.x * k).to_i32(), (b.y * k).to_i32())
+    let e = NO_EDGE
+    let made = if y0 > y1 {
+        e.winding = -1
+        e.span(x1, y1, x0, y0)
+    } else {
+        e.span(x0, y0, x1, y1)
+    }
+    if !made { return }
+    if e.dx == 0 && !s.edges.is_empty() {
+        let at = s.edges.len() - 1
+        let last = s.edges[at]
+        if last.curve == NOWHERE && last.dx == 0 && last.x == e.x {
+            match join_upright(e, mut last) {
+                .Gone => {
+                    s.edges.truncate(at)
+                    return
+                }
+                .Joined => {
+                    s.edges[at] = last
+                    return
+                }
+                .Apart => {}
+            }
+        }
+    }
+    s.edges.push(e)
+}
+
+@derive(Copy, Eq)
+enum Meeting { Apart, Joined, Gone }
+
+/// Joins two upright edges at the same place, or takes one from the other.
+fn join_upright(e: Edge, mut last: Edge) -> Meeting {
+    if e.winding == last.winding {
+        if e.last + 1 == last.first {
+            last.first = e.first
+        } else if e.first == last.last + 1 {
+            last.last = e.last
+        } else {
+            return Meeting.Apart
+        }
+        return Meeting.Joined
+    }
+    if e.first == last.first {
+        if e.last == last.last { return Meeting.Gone }
+        if e.last < last.last {
+            last.first = e.last + 1
+        } else {
+            last.first = last.last + 1
+            last.last = e.last
+            last.winding = e.winding
+        }
+        return Meeting.Joined
+    }
+    if e.last != last.last { return Meeting.Apart }
+    if e.first > last.first {
+        last.last = e.first - 1
+    } else {
+        last.last = last.first - 1
+        last.first = e.first
+        last.winding = e.winding
+    }
+    Meeting.Joined
+}
+
+fn Scan.add_bend(mut s: Scan, b: Bend, winding: i32) {
+    let (b, e) = (b, Edge { winding, curve: s.bends.len().to_u32(), ..NO_EDGE })
+    if !b.next(mut e) { return }
+    if b.left == 0 { e.curve = NOWHERE } else { s.bends.push(b) }
+    // An upright edge that follows never joins the end of a curve.
+    s.edges.push(e)
+}
+
+/// Adds a curve that only goes up or down.
+@overflow(wrap)
+fn Scan.add_quad(mut s: Scan, p: [Pt; 3]) {
+    let k = s.unit()
+    let (x0, y0, x1, y1, x2, y2) = ((p[0].x * k).to_i32(), (p[0].y * k).to_i32(), (p[1].x * k).to_i32(), (p[1].y * k).to_i32(), (p[2].x * k).to_i32(), (p[2].y * k).to_i32())
+    let up = y0 > y2
+    if up {
+        std.mem.swap(mut x0, mut x2)
+        std.mem.swap(mut y0, mut y2)
+    }
+    if whole_line(y0) == whole_line(y2) { return }
+    let shift = std.num.clamp(far_apart(((x1 << 1) - x0 - x2) >> 2, ((y1 << 1) - y0 - y2) >> 2, s.shift), 1, 6)
+    let (ax, ay) = ((x0 - x1 - x1 + x2) << 9, (y0 - y1 - y1 + y2) << 9)
+    s.add_bend(Bend {
+        cubic: false, left: 1 << shift, shift: 0, first_shift: shift - 1
+        x: x0 << 10, y: y0 << 10
+        dx: ((x1 - x0) << 10) + (ax >> shift), dy: ((y1 - y0) << 10) + (ay >> shift)
+        ddx: ax >> (shift - 1), ddy: ay >> (shift - 1), dddx: 0, dddy: 0
+        end_x: x2 << 10, end_y: y2 << 10
+    }, if up { -1 } else { 1 })
+}
+
+@inline
+@overflow(wrap)
+fn off_line(a: i32, b: i32, c: i32, d: i32) -> i32 {
+    let one = ((a * 8 - b * 15 + 6 * c + d) * 19) >> 9
+    let two = ((a + 6 * b - c * 15 + d * 8) * 19) >> 9
+    std.num.max(one.abs(), two.abs())
+}
+
+/// Adds a curve that only goes up or down.
+@overflow(wrap)
+fn Scan.add_cubic(mut s: Scan, p: [Pt; 4]) {
+    let k = s.unit()
+    let (x0, y0, x1, y1) = ((p[0].x * k).to_i32(), (p[0].y * k).to_i32(), (p[1].x * k).to_i32(), (p[1].y * k).to_i32())
+    let (x2, y2, x3, y3) = ((p[2].x * k).to_i32(), (p[2].y * k).to_i32(), (p[3].x * k).to_i32(), (p[3].y * k).to_i32())
+    let up = y0 > y3
+    if up {
+        std.mem.swap(mut x0, mut x3)
+        std.mem.swap(mut x1, mut x2)
+        std.mem.swap(mut y0, mut y3)
+        std.mem.swap(mut y1, mut y2)
+    }
+    if whole_line(y0) == whole_line(y3) { return }
+    let shift = std.num.min(far_apart(off_line(x0, x1, x2, x3), off_line(y0, y1, y2, y3), 2) + 1, 6)
+    // As many bits as fit: a curve cut finer has smaller steps.
+    let raise: i32 = if shift > 4 { 6 } else { 10 - shift }
+    let lower: i32 = if shift > 4 { shift - 4 } else { 0 }
+    let (bx, cx, dx) = ((3 * (x1 - x0)) << raise, (3 * (x0 - x1 - x1 + x2)) << raise, (x3 + 3 * (x1 - x2) - x0) << raise)
+    let (by, cy, dy) = ((3 * (y1 - y0)) << raise, (3 * (y0 - y1 - y1 + y2)) << raise, (y3 + 3 * (y1 - y2) - y0) << raise)
+    s.add_bend(Bend {
+        cubic: true, left: 1 << shift, shift, first_shift: lower
+        x: x0 << 10, y: y0 << 10
+        dx: bx + (cx >> shift) + (dx >> (2 * shift)), dy: by + (cy >> shift) + (dy >> (2 * shift))
+        ddx: 2 * cx + ((3 * dx) >> (shift - 1)), ddy: 2 * cy + ((3 * dy) >> (shift - 1))
+        dddx: (3 * dx) >> (shift - 1), dddy: (3 * dy) >> (shift - 1)
+        end_x: x3 << 10, end_y: y3 << 10
+    }, if up { -1 } else { 1 })
+}
+
+/// Adds the edges of a path, each contour closed; those that leave the picture are cut at its sides.
+fn Scan.add_track(mut s: Scan, t: Track, clip: Frame, inside: bool) {
+    let points = t.points.view_of()
+    let (start, here, open) = (ORIGIN, ORIGIN, false)
+    let at: u64 = 0
+    for verb in t.verbs.view_of() {
+        match verb {
+            LINE => {
+                s.add_edge(here, points[at], clip, inside)
+                here = points[at]
+                open = true
+            }
+            QUAD => {
+                let p = [here, points[at], points[at + 1]]
+                if inside {
+                    let cut = quad_by_y(p)
+                    for i in 0..cut.n { s.add_quad(cut.quad(i)) }
+                } else {
+                    s.clip_quad(p, clip)
+                }
+                here = p[2]
+                open = true
+            }
+            CUBIC => {
+                let p = [here, points[at], points[at + 1], points[at + 2]]
+                if inside {
+                    let cut = cubic_by_y(p)
+                    for i in 0..cut.n { s.add_cubic(cut.cubic(i)) }
+                } else {
+                    s.clip_cubic(p, clip)
+                }
+                here = p[3]
+                open = true
+            }
+            _ => {
+                if open { s.add_edge(here, start, clip, inside) }
+                open = false
+                here = start
+                if verb == MOVE {
+                    start = points[at]
+                    here = start
+                }
+            }
+        }
+        at += verb_points(verb)
+    }
+    if open { s.add_edge(here, start, clip, inside) }
+}
+
+fn Scan.add_edge(mut s: Scan, a: Pt, b: Pt, clip: Frame, inside: bool) {
+    if inside { s.add_line(a, b) } else { s.clip_line(a, b, clip) }
+}
+
+/// Starts filling a path, placed in a layer and measured; then [[Scan.lines]] gives what it covers.
+fn Scan.fill(mut s: Scan, mut t: Track, evenodd: bool, smooth: bool, place: Place) {
+    s.smooth = smooth
+    s.shift = if smooth { 2 } else { 0 }
+    s.mask = if evenodd { 1 } else { -1 }
+    s.place = place
+    s.at_x = 0
+    s.at_y = 0
+    s.w = place.w
+    s.h = place.h
+    if !place.is_tiled() {
+        s.left = place.x.to_i32()
+        s.above = place.y.to_i32()
+        return s.start_tile(t, place.all_w, place.all_h)
+    }
+    t.shift_by(0.0 - place.x.to_f32(), 0.0 - place.y.to_f32())
+    s.left = 0
+    s.above = 0
+    s.fit_tile(t)
+}
+
+fn Place.is_tiled(p: Place) -> bool { p.all_w > MAX_SIDE || p.all_h > MAX_SIDE }
+
+/// Goes to the next tile of a layer larger than one, and moves the path to it.
+fn Scan.next_tile(mut s: Scan, mut t: Track) -> bool {
+    let (x, y) = (s.at_x + MAX_SIDE, s.at_y)
+    if !s.place.is_tiled() { return false }
+    if x >= s.place.w {
+        x = 0
+        y += MAX_SIDE
+        if y >= s.place.h { return false }
+    }
+    t.shift_by(s.at_x.to_f32() - x.to_f32(), s.at_y.to_f32() - y.to_f32())
+    s.at_x = x
+    s.at_y = y
+    s.fit_tile(t)
+    true
+}
+
+fn Scan.fit_tile(mut s: Scan, t: Track) {
+    s.w = std.num.min(s.place.w - s.at_x, MAX_SIDE)
+    s.h = std.num.min(s.place.h - s.at_y, MAX_SIDE)
+    let (w, h) = (s.w, s.h)
+    s.start_tile(t, w, h)
+}
+
+/// Starts a tile; edges are cut where the layer ends, at `w` and `h`.
+fn Scan.start_tile(mut s: Scan, t: Track, w: u64, h: u64) {
+    s.top = 0
+    s.bottom = 0
+    s.y = 0
+    let smooth = s.smooth
+    // Without smooth edges, what is walked may be a line further than what is measured.
+    let slack: f64 = if smooth { 0.0 } else { 0.5234375 }
+    let (left, top) = (t.lo.x.to_f64(), t.lo.y.to_f64())
+    let (right, bottom) = (t.hi.x.to_f64(), t.hi.y.to_f64())
+    let box = if smooth {
+        [left.floor(), top.floor(), right.ceil(), bottom.ceil()]
+    } else {
+        [(left - slack).ceil(), (top - slack).ceil(), (right + slack).floor(), (bottom + slack).floor()]
+    }
+    let (sw, sh) = (w.to_f64(), h.to_f64())
+    let (x0, y0) = (s.left.to_f64(), s.above.to_f64())
+    let (x1, y1) = (x0 + s.w.to_f64(), y0 + s.h.to_f64())
+    if box[0] >= x1 || box[1] >= y1 || box[2] <= x0 || box[3] <= y0 { return }
+    s.edges.clear()
+    s.bends.clear()
+    let clip = Frame { x0: 0.0, y0: 0.0, x1: w.to_f32(), y1: h.to_f32() }
+    s.add_track(t, clip, box[0] >= 0.0 && box[1] >= 0.0 && box[2] <= sw && box[3] <= sh)
+    if s.edges.len() < 2 { return }
+    s.top = box[1].max(y0).to_i32() << s.shift
+    s.bottom = box[3].min(y1).to_i32() << s.shift
+    s.sort_edges()
+    s.y = s.top
+    s.live.clear()
+    if s.cover.len() < s.w + 2 {
+        s.cover = Vec.filled(s.w + 2, 0)
+        s.touched = Vec.filled(s.w / 64 + 1, 0)
+    }
+}
+
+fn Scan.sort_edges(mut s: Scan) {
+    s.starts.clear()
+    for _ in s.top..s.bottom { s.starts.push(NOWHERE) }
+    for i in 0..s.edges.len() {
+        let e = s.edges[i]
+        if e.first < s.top && !s.skip_lines(mut e) { continue }
+        if e.first >= s.bottom { continue }
+        let at = (e.first - s.top).to_u64()
+        e.next = s.starts[at]
+        s.edges[i] = e
+        s.starts[at] = i.to_u32()
+    }
+}
+
+/// Follows an edge down to the first line; false when it ends before.
+@overflow(wrap)
+fn Scan.skip_lines(mut s: Scan, mut e: Edge) -> bool {
+    while e.last < s.top {
+        if e.curve == NOWHERE { return false }
+        let b = s.bends[e.curve.to_u64()]
+        if !b.next(mut e) { return false }
+        s.bends[e.curve.to_u64()] = b
+    }
+    if e.first < s.top {
+        e.x += e.dx * (s.top - e.first)
+        e.first = s.top
+    }
+    true
+}
+
+/// Covers the next lines; their strips are in [[Scan.strips]], none when the path is over.
+fn Scan.lines(mut s: Scan, mut t: Track) -> bool {
+    s.strips.clear()
+    s.cover_tile()
+    while s.strips.is_empty() {
+        if !s.next_tile(mut t) { return false }
+        s.cover_tile()
+    }
+    true
+}
+
+fn Scan.cover_tile(mut s: Scan) {
+    let last_line = (1 << s.shift) - 1
+    while s.y < s.bottom {
+        let y = s.y
+        s.y += 1
+        let next = s.starts[(y - s.top).to_u64()]
+        while next != NOWHERE {
+            let e = s.edges[next.to_u64()]
+            next = e.next
+            s.insert(e)
+        }
+        if !s.live.is_empty() { s.walk(y) }
+        if (y & last_line) == last_line {
+            s.flush(((y >> s.shift) - s.above).to_u32() + s.at_y.to_u32())
+            if s.strips.len() >= 512 { return }
+        }
+    }
+}
+
+fn Scan.insert(mut s: Scan, e: Edge) {
+    let i = s.live.len()
+    s.live.push(e)
+    while i > 0 && s.live[i - 1].x > e.x {
+        s.live[i] = s.live[i - 1]
+        i -= 1
+    }
+    s.live[i] = e
+}
+
+/// Covers what is inside on line `y`, and moves the edges to the next one.
+@overflow(wrap)
+fn Scan.walk(mut s: Scan, y: i32) {
+    let count = s.live.len()
+    let (inside, left, kept): (i32, i32, u64) = (0, 0, 0)
+    for i in 0..count {
+        let e = s.live[i]
+        let x = (e.x + 0x8000) >> 16
+        if (inside & s.mask) == 0 { left = x }
+        inside += e.winding
+        if (inside & s.mask) == 0 && x > left { s.cover_line(left, x, y) }
+        if e.last == y {
+            if e.curve == NOWHERE { continue }
+            let b = s.bends[e.curve.to_u64()]
+            if !b.next(mut e) { continue }
+            s.bends[e.curve.to_u64()] = b
+        } else {
+            e.x += e.dx
+        }
+        let at = kept
+        while at > 0 && s.live[at - 1].x > e.x {
+            s.live[at] = s.live[at - 1]
+            at -= 1
+        }
+        s.live[at] = e
+        kept += 1
+    }
+    s.live.truncate(kept)
+    if (inside & s.mask) != 0 { s.cover_line(left, std.i32.MAX, y) }
+}
+
+/// Covers columns `from..to` of line `y`.
+@overflow(wrap)
+fn Scan.cover_line(mut s: Scan, from: i32, to: i32, y: i32) {
+    let (first, side) = (s.left << s.shift, s.w.to_i32() << s.shift)
+    let (a, b) = (std.num.clamp(from, first, first + side) - first, std.num.clamp(to, first, first + side) - first)
+    if a >= b { return }
+    if s.shift == 0 {
+        s.add_cover(a.to_u64(), 255)
+        s.add_cover(b.to_u64(), -255)
+        return
+    }
+    // A whole pixel gets 64 a line, but for the last one: 255 in all.
+    let full = 64 - (((y & 3) + 1) >> 2)
+    let (first, last) = ((a >> 2).to_u64(), (b >> 2).to_u64())
+    let (skipped, more) = ((a & 3) * 16, (b & 3) * 16)
+    if first == last {
+        s.add_cover(first, more - skipped)
+        s.add_cover(first + 1, skipped - more)
+        return
+    }
+    if skipped == 0 {
+        s.add_cover(first, full)
+    } else {
+        s.add_cover(first, 64 - skipped)
+        s.add_cover(first + 1, full + skipped - 64)
+    }
+    s.add_cover(last, more - full)
+    if more != 0 { s.add_cover(last + 1, 0 - more) }
+}
+
+@inline
+@overflow(wrap)
+fn Scan.add_cover(mut s: Scan, at: u64, v: i32) {
+    s.cover[at] += v
+    s.touched[at >> 6] |= 1 << (at & 63)
+}
+
+/// Turns what the lines of a pixel covered into strips.
+@overflow(wrap)
+fn Scan.flush(mut s: Scan, y: u32) {
+    let (sum, from): (i32, u64) = (0, 0)
+    for i in 0..s.w / 64 + 1 {
+        let bits = s.touched[i]
+        if bits == 0 { continue }
+        s.touched[i] = 0
+        while bits != 0 {
+            let at = i * 64 + bits.trailing_zeros()
+            bits &= bits - 1
+            let v = s.cover[at]
+            s.cover[at] = 0
+            if v == 0 { continue }
+            if sum > 0 { s.strips.push(Strip { x: (from + s.at_x).to_u32(), y, n: (at - from).to_u32(), cover: std.num.min(sum, 255).to_u32() }) }
+            sum += v
+            from = at
+        }
+    }
+}

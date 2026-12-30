@@ -1,0 +1,1078 @@
+namespace engine
+
+// The SVG of a laid-out page, the same markup as the Rust engine's `svg.rs`.
+
+/// An id of the drawing: the emitter's prefix, what it names, then its number. The effects
+/// (blurs and shadows) are "fx": zoomed out, the viewer drops the filters whose id holds it.
+@derive(Copy)
+struct Id { kind: u8, n: u64 }
+
+const EFFECT: u8 = 'x'
+
+/// How a fill or a stroke is written: a color, or a gradient or an image of the `<defs>`.
+@derive(Copy)
+struct Ink { color: Color, def: Option<Id> }
+
+fn ink_of(color: Color) -> Ink { Ink { color, def: .None } }
+
+/// What a missing image shows as.
+const MISSING: Color = Color { r: 0xE5, g: 0xE7, b: 0xEB, a: 1.0 }
+
+struct Emitter {
+    out: std.bytes.Bytes
+    defs: std.bytes.Bytes
+    /// Path data of the shapes being drawn.
+    paths: std.bytes.Bytes
+    counter: u64
+    prefix: str
+    /// Whether texts are bars too, shown instead of them when the page is small on the screen.
+    bars: bool
+    root: Laid
+    /// Where the images of the maquette are: served to the page, or files ([[Emitter.use_files]]).
+    assets: str
+    files: bool
+    /// The folder of the smaller copies of these files, percent-encoded.
+    copies: str
+    /// The layer whose backdrop is being drawn: what comes before it, and nothing after.
+    stop_at: V
+    stopped: bool
+    depth: u64
+    /// Rotated or flipped layers being drawn: below one, positions are not page positions.
+    turned: u64
+    /// Area a backdrop blur reads (its corners, on the page): the content of clipping frames
+    /// outside it is skipped, or each blurred layer would copy the whole page.
+    cull: Option<[f32; 4]>
+    /// Layers around the blurred one, never skipped: drawing stops when it is reached.
+    keep: Vec<u32>
+    /// Layers around the one being drawn.
+    above: Vec<u32>
+    /// The inks of the text being drawn, by run.
+    inks: Vec<Option<Ink>>
+}
+
+fn Emitter.new(project: [u8], root: Laid) -> Emitter {
+    let assets = std.bytes.Bytes.new()
+    assets.push_str("/assets/")
+    push_percent_encoded(mut assets, project)
+    assets.push_byte('/')
+    Emitter {
+        out: std.bytes.Bytes.new(), defs: std.bytes.Bytes.new(), paths: std.bytes.Bytes.new(), counter: 0, prefix: "m", bars: false, root
+        assets: std.text.from_utf8_lossy(assets), files: false, copies: "", stop_at: V.none(), stopped: false, depth: 0, turned: 0, cull: .None, keep: [], above: [], inks: []
+    }
+}
+
+/// Names the images by their files in `folder`, for an image or a file made of the drawing; their
+/// smaller copies are in `copies`.
+fn Emitter.use_files(mut e: Emitter, folder: str, copies: str) {
+    e.files = true
+    e.assets = "$folder/"
+    let out = std.bytes.Bytes.new()
+    push_percent_encoded(mut out, copies)
+    e.copies = std.text.from_utf8_lossy(out)
+}
+
+/// Starts another drawing, whose ids start with `prefix`: several can share one document.
+fn Emitter.start(mut e: Emitter, move prefix: str) {
+    e.out.clear()
+    e.defs.clear()
+    e.paths.clear()
+    e.counter = 0
+    e.prefix = prefix
+}
+
+fn Emitter.uid(mut e: Emitter, kind: u8) -> Id {
+    e.counter += 1
+    Id { kind, n: e.counter }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pieces of markup
+
+fn push_id(mut out: std.bytes.Bytes, prefix: str, id: Id) {
+    out.push_str(prefix)
+    if id.kind == EFFECT { out.push_byte('f') }
+    out.push_byte(id.kind)
+    out.push_u64(id.n)
+}
+
+/// ` name="url(#id)"`
+fn push_ref(mut out: std.bytes.Bytes, prefix: str, name: str, id: Id) {
+    out.push_byte(' ')
+    out.push_str(name)
+    out.push_str("=\"url(#")
+    push_id(mut out, prefix, id)
+    out.push_str(")\"")
+}
+
+/// ` name="number"`
+fn push_attr_num(mut out: std.bytes.Bytes, name: str, v: f32) {
+    out.push_byte(' ')
+    out.push_str(name)
+    out.push_str("=\"")
+    push_num(mut out, v)
+    out.push_byte('"')
+}
+
+fn push_box_attrs(mut out: std.bytes.Bytes, x: f32, y: f32, w: f32, h: f32) {
+    push_attr_num(mut out, "x", x)
+    push_attr_num(mut out, "y", y)
+    push_attr_num(mut out, "width", w)
+    push_attr_num(mut out, "height", h)
+}
+
+/// ` name="#rrggbb" name-opacity="0.5"`
+fn push_tint(mut out: std.bytes.Bytes, name: str, c: Color) {
+    out.push_byte(' ')
+    out.push_str(name)
+    out.push_str("=\"")
+    push_hex_color(mut out, c)
+    out.push_str("\" ")
+    out.push_str(name)
+    out.push_str("-opacity=\"")
+    push_num(mut out, c.a)
+    out.push_byte('"')
+}
+
+/// The attributes of an ink used as `name` ("fill" or "stroke").
+fn push_ink(mut out: std.bytes.Bytes, prefix: str, name: str, ink: Ink) {
+    if ink.def is .Some(id) {
+        push_ref(mut out, prefix, name, id)
+        return
+    }
+    out.push_byte(' ')
+    out.push_str(name)
+    out.push_str("=\"")
+    push_hex_color(mut out, ink.color)
+    if ink.color.a < 1.0 {
+        out.push_str("\" ")
+        out.push_str(name)
+        out.push_str("-opacity=\"")
+        push_opacity(mut out, ink.color.a)
+    }
+    out.push_byte('"')
+}
+
+/// `<path d="…"`, its attributes to follow.
+fn push_shape(mut out: std.bytes.Bytes, paths: std.bytes.Bytes, s: Shape) {
+    out.push_str("<path d=\"")
+    out.push_bytes(paths.view_range(s.at, s.end))
+    push_rule(mut out, s)
+}
+
+fn push_rule(mut out: std.bytes.Bytes, s: Shape) {
+    out.push_str(if s.evenodd { "\" fill-rule=\"evenodd\" clip-rule=\"evenodd\"" } else { "\"" })
+}
+
+fn aspect(fit: Fit) -> str {
+    match fit {
+        .Cover => "xMidYMid slice"
+        .Contain => "xMidYMid meet"
+        .Fill | .Tile => "none"
+    }
+}
+
+fn push_stops(mut out: std.bytes.Bytes, stops: Vec<Stop>) {
+    for s in stops {
+        out.push_str("<stop offset=\"")
+        push_num(mut out, clamp(s.pos, 0.0, 1.0))
+        out.push_str("\" stop-color=\"")
+        push_hex_color(mut out, s.color)
+        out.push_byte('"')
+        if s.color.a < 1.0 { push_attr_num(mut out, "stop-opacity", s.color.a) }
+        out.push_str("/>")
+    }
+}
+
+/// `<filter id="…"` over a w×h box and `pad` around it.
+fn Emitter.open_filter(mut e: Emitter, id: Id, pad: f32, w: f32, h: f32) {
+    e.defs.push_str("<filter id=\"")
+    push_id(mut e.defs, e.prefix, id)
+    e.defs.push_str("\" filterUnits=\"userSpaceOnUse\"")
+    push_box_attrs(mut e.defs, 0.0 - pad, 0.0 - pad, w + pad * 2.0, h + pad * 2.0)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Definitions
+
+/// Where an image of the maquette is; [[Files]] says whether there is such a file.
+fn Emitter.push_href(e: Emitter, mut out: std.bytes.Bytes, src: [u8]) {
+    if e.files {
+        push_escaped(mut out, e.assets)
+        push_escaped(mut out, asset_file(src))
+        return
+    }
+    out.push_str(e.assets)
+    push_percent_encoded(mut out, asset_file(src))
+}
+
+/// The ink of a paint in a w×h box, what it needs added to the `<defs>`.
+fn Emitter.ink(mut e: Emitter, mut g: Layout, d: Doc, p: Paint, w: f32, h: f32) -> Ink needs { std.sys.Fs } {
+    if p.kind == .Solid { return ink_of(p.color) }
+    if p.kind == .Image && !g.files.has(asset_file(d.str(p.src))) { return ink_of(MISSING) }
+    let id = e.uid(if p.kind == .Image { 'p' } else { 'g' })
+    match p.kind {
+        .Linear => {
+            let (s, c) = (p.x * RADIAN).sin_cos()
+            let half = ((w * s).abs() + (h * c).abs()) / 2.0
+            let (cx, cy) = (w / 2.0, h / 2.0)
+            e.defs.push_str("<linearGradient id=\"")
+            push_id(mut e.defs, e.prefix, id)
+            e.defs.push_str("\" gradientUnits=\"userSpaceOnUse\"")
+            push_attr_num(mut e.defs, "x1", cx - s * half)
+            push_attr_num(mut e.defs, "y1", cy + c * half)
+            push_attr_num(mut e.defs, "x2", cx + s * half)
+            push_attr_num(mut e.defs, "y2", cy - c * half)
+            e.defs.push_byte('>')
+            push_stops(mut e.defs, p.stops)
+            e.defs.push_str("</linearGradient>")
+        }
+        .Radial => {
+            let (x, y) = (p.x * w, p.y * h)
+            let (rx, ry) = (max(p.r * w, 0.01), max(p.r * h, 0.01))
+            e.defs.push_str("<radialGradient id=\"")
+            push_id(mut e.defs, e.prefix, id)
+            e.defs.push_str("\" gradientUnits=\"userSpaceOnUse\"")
+            push_attr_num(mut e.defs, "cx", x)
+            push_attr_num(mut e.defs, "cy", y)
+            push_attr_num(mut e.defs, "r", rx)
+            e.defs.push_str(" gradientTransform=\"translate(")
+            push_point(mut e.defs, x, y)
+            e.defs.push_str(") scale(1 ")
+            push_plain(mut e.defs, ry / rx)
+            e.defs.push_str(") translate(")
+            push_point(mut e.defs, 0.0 - x, 0.0 - y)
+            e.defs.push_str(")\">")
+            push_stops(mut e.defs, p.stops)
+            e.defs.push_str("</radialGradient>")
+        }
+        _ => {
+            let (pw, ph) = if p.fit == .Tile { g.files.image_size(d.str(p.src)) ?? (64.0, 64.0) } else { (w, h) }
+            e.defs.push_str("<pattern id=\"")
+            push_id(mut e.defs, e.prefix, id)
+            e.defs.push_str("\" patternUnits=\"userSpaceOnUse\"")
+            push_attr_num(mut e.defs, "width", pw)
+            push_attr_num(mut e.defs, "height", ph)
+            e.defs.push_str("><image href=\"")
+            e.push_href(mut e.defs, d.str(p.src))
+            e.defs.push_byte('"')
+            push_attr_num(mut e.defs, "width", pw)
+            push_attr_num(mut e.defs, "height", ph)
+            e.defs.push_str(" preserveAspectRatio=\"")
+            e.defs.push_str(aspect(p.fit))
+            e.defs.push_byte('"')
+            push_attr_num(mut e.defs, "opacity", p.x)
+            e.defs.push_str("/></pattern>")
+        }
+    }
+    Ink { color: BLACK, def: .Some(id) }
+}
+
+fn Emitter.clip(mut e: Emitter, s: Shape) -> Id {
+    let id = e.uid('c')
+    e.define_clip(id, s)
+    id
+}
+
+fn Emitter.define_clip(mut e: Emitter, id: Id, s: Shape) {
+    e.defs.push_str("<clipPath id=\"")
+    push_id(mut e.defs, e.prefix, id)
+    e.defs.push_str("\">")
+    push_shape(mut e.defs, e.paths, s)
+    e.defs.push_str("/></clipPath>")
+}
+
+fn Emitter.blur_filter(mut e: Emitter, deviation: f32, w: f32, h: f32) -> Id {
+    let id = e.uid(EFFECT)
+    e.open_filter(id, deviation * 3.0 + 2.0, w, h)
+    e.defs.push_str("><feGaussianBlur stdDeviation=\"")
+    push_num(mut e.defs, deviation)
+    e.defs.push_str("\"/></filter>")
+    id
+}
+
+/// Drop shadows as a filter on any content (a text, an icon, a group…).
+fn Emitter.shadow_filter(mut e: Emitter, shadows: Vec<Shadow>, w: f32, h: f32) -> Id {
+    let id = e.uid(EFFECT)
+    let pad: f32 = 0.0
+    for s in shadows { if !s.inset { pad = max(pad, max(s.x.abs(), s.y.abs()) + s.blur * 1.5 + max(s.spread, 0.0) + 2.0) } }
+    e.open_filter(id, pad, w, h)
+    e.defs.push_str(" color-interpolation-filters=\"sRGB\">")
+    let i: u64 = 0
+    for s in shadows {
+        if s.inset { continue }
+        if s.spread > 0.0 {
+            e.defs.push_str("<feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"")
+            push_num(mut e.defs, s.spread)
+            e.defs.push_str("\" result=\"m$i\"/><feGaussianBlur in=\"m$i\"")
+        } else {
+            e.defs.push_str("<feGaussianBlur in=\"SourceAlpha\"")
+        }
+        push_attr_num(mut e.defs, "stdDeviation", s.blur / 2.0)
+        e.defs.push_str(" result=\"b$i\"/><feOffset in=\"b$i\"")
+        push_attr_num(mut e.defs, "dx", s.x)
+        push_attr_num(mut e.defs, "dy", s.y)
+        e.defs.push_str(" result=\"o$i\"/><feFlood")
+        e.defs.push_str(" flood-color=\"")
+        push_hex_color(mut e.defs, s.color)
+        e.defs.push_byte('"')
+        push_attr_num(mut e.defs, "flood-opacity", s.color.a)
+        e.defs.push_str("/><feComposite in2=\"o$i\" operator=\"in\" result=\"s$i\"/>")
+        i += 1
+    }
+    e.defs.push_str("<feMerge>")
+    while i > 0 {
+        i -= 1
+        e.defs.push_str("<feMergeNode in=\"s$i\"/>")
+    }
+    e.defs.push_str("<feMergeNode in=\"SourceGraphic\"/></feMerge></filter>")
+    id
+}
+
+/// A chain of CSS filters: blur() brightness() contrast() saturate() grayscale() sepia()
+/// hue-rotate() invert() opacity(); none when it holds no filter. `bad`: what is wrong in it.
+fn Emitter.css_filter(mut e: Emitter, spec: [u8], w: f32, h: f32, mut bad: Vec<str>) -> Option<Id> {
+    let prims = std.bytes.Bytes.new()
+    let pad: f32 = 2.0
+    let n: u64 = 0
+    let blurs = false
+    for p in split_top(spec, ' ') {
+        let part = trim(spec[p.0..p.1])
+        let open = find(part, '(')
+        if part.len() == 0 { continue }
+        if part[part.len() - 1] != ')' || open == part.len() {
+            bad.push("bad filter ${quoted(part)}")
+            continue
+        }
+        let name = trim(part[0..open])
+        let arg = trim(part[open + 1..part.len() - 1])
+        let v: f32 = if arg.len() > 0 && arg[arg.len() - 1] == '%' {
+            (finite(arg[0..arg.len() - 1]) ?? 100.0) / 100.0
+        } else {
+            finite(trim_matches(trim_matches(arg, "px"), "deg")) ?? 1.0
+        }
+        let kind: u64 = 0
+        while kind < FILTERS.len() && !eq(name, FILTERS[kind]) { kind += 1 }
+        if kind == FILTERS.len() {
+            bad.push("unknown filter ${quoted(name)}")
+            continue
+        }
+        let transfer = kind == F_BRIGHTNESS || kind == F_CONTRAST || kind == F_INVERT || kind == F_OPACITY
+        prims.push_str(if kind == F_BLUR { "<feGaussianBlur in=\"" } else if transfer { "<feComponentTransfer in=\"" } else { "<feColorMatrix in=\"" })
+        if n == 0 { prims.push_str("SourceGraphic\"") } else { prims.push_str("f${n - 1}\"") }
+        if transfer {
+            prims.push_str(" result=\"f$n\">")
+            if kind == F_OPACITY {
+                prims.push_str("<feFuncA type=\"linear\" slope=\"")
+                push_plain(mut prims, v)
+                prims.push_str("\"/>")
+            } else {
+                for c in b"RGB" {
+                    prims.push_str("<feFunc")
+                    prims.push_byte(c)
+                    prims.push_str(if kind == F_INVERT { " type=\"table\" tableValues=\"" } else { " type=\"linear\" slope=\"" })
+                    push_plain(mut prims, v)
+                    prims.push_str(if kind == F_INVERT { " " } else { "\" intercept=\"" })
+                    push_plain(mut prims, if kind == F_INVERT { 1.0 - v } else if kind == F_CONTRAST { 0.5 - 0.5 * v } else { 0.0 })
+                    prims.push_str("\"/>")
+                }
+            }
+            prims.push_str("</feComponentTransfer>")
+        } else {
+            if kind == F_BLUR {
+                blurs = true
+                pad = max(pad, v * 3.0)
+                push_attr_num(mut prims, "stdDeviation", v / 2.0)
+            } else if kind == F_SEPIA {
+                let k = clamp(v, 0.0, 1.0)
+                prims.push_str(" type=\"matrix\" values=\"")
+                for i in 0..SEPIA.len() {
+                    push_plain(mut prims, SEPIA[i] * k + (if i % 4 == 0 { 1.0f32 } else { 0.0f32 }) * (1.0 - k))
+                    prims.push_str(if i % 3 == 2 { " 0 0 " } else { " " })
+                }
+                prims.push_str("0 0 0 1 0\"")
+            } else {
+                prims.push_str(if kind == F_HUE_ROTATE { " type=\"hueRotate\" values=\"" } else { " type=\"saturate\" values=\"" })
+                push_plain(mut prims, if kind == F_GRAYSCALE { clamp(1.0 - v, 0.0, 1.0) } else { v })
+                prims.push_byte('"')
+            }
+            prims.push_str(" result=\"f$n\"/>")
+        }
+        n += 1
+    }
+    if n == 0 { return .None }
+    // A filter that only changes colors stays when the viewer drops the effects.
+    let id = e.uid(if blurs { EFFECT } else { 'f' })
+    e.open_filter(id, pad, w, h)
+    e.defs.push_str(" color-interpolation-filters=\"sRGB\">")
+    e.defs.push_bytes(prims)
+    e.defs.push_str("</filter>")
+    .Some(id)
+}
+
+const FILTERS: [str; 9] = ["blur", "brightness", "contrast", "saturate", "grayscale", "hue-rotate", "invert", "opacity", "sepia"]
+const F_BLUR: u64 = 0
+const F_BRIGHTNESS: u64 = 1
+const F_CONTRAST: u64 = 2
+const F_GRAYSCALE: u64 = 4
+const F_HUE_ROTATE: u64 = 5
+const F_INVERT: u64 = 6
+const F_OPACITY: u64 = 7
+const F_SEPIA: u64 = 8
+const SEPIA: [f32; 9] = [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131]
+
+// ---------------------------------------------------------------------------------------------
+// Layers
+
+/// Draws a layer and what it holds. `root` is the page's box, (ax, ay) the place of the layer's
+/// parent on the page.
+fn Emitter.emit(mut e: Emitter, mut g: Layout, d: Doc, l: Laid, ax: f32, ay: f32) needs { std.sys.Fs } {
+    if e.stopped { return }
+    let n = g.tree.nodes[l.node.to_u64()]
+    if e.stop_at.is_some() && std.bytes.eq(d.str(e.stop_at), d.str(n.id)) {
+        e.stopped = true
+        return
+    }
+    if !n.visible { return }
+    if n.ty == .Page {
+        e.above.push(l.node)
+        for i in l.first..l.first + l.count { e.emit(mut g, d, g.kids[i.to_u64()], 0.0, 0.0) }
+        e.above.truncate(e.above.len() - 1)
+        return
+    }
+    let (nx, ny) = (ax + l.x, ay + l.y)
+    let (w, h) = (l.w, l.h)
+    let turned = d.num_or(n.p, K_ROTATION, 0.0) != 0.0 || d.get(n.p, K_FLIP_X).is_true() || d.get(n.p, K_FLIP_Y).is_true()
+    let (shadow, stroke) = (d.get(n.p, K_SHADOW), d.get(n.p, K_STROKE))
+    let (filter, blur_v) = (d.get(n.p, K_FILTER), d.get(n.p, K_BLUR))
+    let effects = shadow.is_some() || stroke.is_some() || filter.is_some() || blur_v.is_some()
+    // A clipping frame that draws nothing past its box is left out entirely when outside the
+    // area a backdrop blur reads.
+    if !turned && !effects && e.outside(d, n, l, nx, ny) { return }
+    if turned { e.turned += 1 }
+    let shadows = parse_shadows(d, shadow) catch { BadValue { why } => g.warnings.none(d, n.id, why) }
+    let strokes = parse_strokes(d, stroke) catch { BadValue { why } => g.warnings.none(d, n.id, why) }
+    let fills: Vec<Paint> = []
+    if n.ty != .Text && n.ty != .Icon { fills = parse_paints(d, d.get(n.p, K_FILL)) catch { BadValue { why } => g.warnings.none(d, n.id, why) } }
+    // A line has no inside to fill, but a wrong fill is still said.
+    if n.ty == .Line { fills = [] }
+    let mark = e.paths.len()
+    let shape = g.shape(d, l, mut e.paths)
+
+    // The layer's group: its place, opacity, blend mode and blur.
+    e.open_layer(d, n, l, filter, as_num(d, blur_v) ?? 0.0, mut g.warnings)
+
+    // Shadows cast by the filled shape itself, else by the whole group.
+    let wrapped = false
+    if shadows.any({ s => !s.inset }) {
+        let own = shape
+        if fills.len() == 0 || n.ty == .Boolean { own = .None }
+        if own is .Some(s) {
+            for i in 0..shadows.len() {
+                let sh = shadows[shadows.len() - 1 - i]
+                if !sh.inset { e.shape_shadow(s, sh, w, h) }
+            }
+        } else {
+            let id = e.shadow_filter(shadows, w, h)
+            e.open_group("filter", id)
+            wrapped = true
+        }
+    }
+
+    let frost = d.num_or(n.p, K_BACKDROP_BLUR, 0.0)
+    if shape is .Some(s) {
+        if frost > 0.0 && e.depth < 2 { e.backdrop(mut g, d, n, l, s, frost, nx, ny) }
+        if n.ty == .Boolean {
+            if fills.len() > 0 { e.boolean(mut g, d, n, l, fills) }
+        } else {
+            for p in fills {
+                let ink = e.ink(mut g, d, p, w, h)
+                e.path(s, "fill", ink)
+                e.out.push_str("/>")
+            }
+        }
+        for sh in shadows { if sh.inset { e.inner_shadow(s, sh, w, h) } }
+    }
+
+    match n.ty {
+        .Text => e.text(mut g, d, n, l, strokes)
+        .Image => e.image(mut g, d, n, l, shape)
+        .Icon => e.icon(mut g, d, n, l)
+        .Svg => e.raw_svg(mut g, d, n, l)
+        .Frame | .Group => e.children(mut g, d, n, l, nx, ny, shape)
+        _ => ()
+    }
+
+    // Subtracted and intersected shapes have no outline of their own.
+    let op = d.get(n.p, K_OP)
+    if n.ty != .Boolean || op.tag != STR || d.is(op, "union") || d.is(op, "exclude") {
+        if shape is .Some(s) { for st in strokes { e.stroke(mut g, d, n, s, st, w, h) } }
+    }
+    e.paths.truncate(mark)
+    e.out.push_str(if wrapped { "</g></g>" } else { "</g>" })
+    if turned { e.turned -= 1 }
+}
+
+/// Opens the group of a layer.
+fn Emitter.open_layer(mut e: Emitter, d: Doc, n: Node, l: Laid, filter: V, blur: f32, mut warnings: Warnings) {
+    e.out.push_str("<g")
+    push_matrix(mut e.out, node_matrix(d, n, l))
+    e.out.push_str(" data-id=\"")
+    push_escaped(mut e.out, d.str(n.id))
+    // The viewer shows the name of a selected layer.
+    let name = d.str(d.get(n.p, K_NAME))
+    if name.len() > 0 {
+        e.out.push_str("\" data-name=\"")
+        push_escaped(mut e.out, name)
+    }
+    e.out.push_byte('"')
+    let opacity = d.num_or(n.p, K_OPACITY, 1.0)
+    if opacity < 1.0 { push_attr_num(mut e.out, "opacity", max(opacity, 0.0)) }
+    let blend = d.get(n.p, K_BLEND)
+    if blend.tag == STR && !d.is(blend, "normal") && !d.is(blend, "pass-through") {
+        e.out.push_str(" style=\"mix-blend-mode:")
+        push_escaped(mut e.out, d.str(blend))
+        e.out.push_byte('"')
+    }
+    let id: Option<Id> = .None
+    if filter.tag == STR {
+        let spec = std.bytes.Bytes.new()
+        if blur > 0.0 {
+            spec.push_str("blur(")
+            push_plain(mut spec, blur)
+            spec.push_str(") ")
+        }
+        spec.push_bytes(d.str(filter))
+        let bad: Vec<str> = []
+        id = e.css_filter(spec, l.w, l.h, mut bad)
+        for why in bad { warnings.of(d, n.id, why) }
+    } else if blur > 0.0 {
+        id = .Some(e.blur_filter(blur / 2.0, l.w, l.h))
+    }
+    if id is .Some(id) { push_ref(mut e.out, e.prefix, "filter", id) }
+    e.out.push_byte('>')
+}
+
+/// `<path d="…"` in an ink, other attributes to follow.
+fn Emitter.path(mut e: Emitter, s: Shape, name: str, ink: Ink) {
+    push_shape(mut e.out, e.paths, s)
+    push_ink(mut e.out, e.prefix, name, ink)
+}
+
+/// `<g name="url(#id)">`
+fn Emitter.open_group(mut e: Emitter, name: str, id: Id) {
+    e.out.push_str("<g")
+    push_ref(mut e.out, e.prefix, name, id)
+    e.out.push_byte('>')
+}
+
+fn Emitter.shape_shadow(mut e: Emitter, s: Shape, sh: Shadow, w: f32, h: f32) {
+    let sp = sh.spread
+    let id: Option<Id> = .None
+    if sh.blur > 0.0 { id = .Some(e.blur_filter(sh.blur / 2.0, w + sp.abs() * 2.0, h + sp.abs() * 2.0)) }
+    // The box of the filter is in the shadow's own (moved) space.
+    e.out.push_str("<g transform=\"translate(")
+    push_point(mut e.out, sh.x, sh.y)
+    e.out.push_str(")\"")
+    if id is .Some(id) { push_ref(mut e.out, e.prefix, "filter", id) }
+    e.out.push_str("><path d=\"")
+    let box = s.radii is .Some(_)
+    if s.radii is .Some(r) {
+        let grown = r
+        for i in 0..4 { grown[i] = if r[i] > 0.0 { max(r[i] + sp, 0.0) } else { 0.0 } }
+        push_rounded(mut e.out, 0.0 - sp, 0.0 - sp, w + sp * 2.0, h + sp * 2.0, grown, s.smooth)
+    } else if s.ellipse {
+        push_ellipse(mut e.out, 0.0 - sp, 0.0 - sp, w + sp * 2.0, h + sp * 2.0)
+    } else {
+        e.out.push_bytes(e.paths.view_range(s.at, s.end))
+    }
+    push_rule(mut e.out, s)
+    push_tint(mut e.out, "fill", sh.color)
+    if !box && !s.ellipse && sp > 0.0 {
+        push_tint(mut e.out, "stroke", sh.color)
+        push_attr_num(mut e.out, "stroke-width", sp * 2.0)
+        e.out.push_str(" stroke-linejoin=\"round\"")
+    }
+    e.out.push_str("/></g>")
+}
+
+fn Emitter.inner_shadow(mut e: Emitter, s: Shape, sh: Shadow, w: f32, h: f32) {
+    let clip = e.clip(s)
+    let big = (max(w, h) + sh.blur * 3.0 + sh.x.abs() + sh.y.abs() + sh.spread.abs()) * 2.0 + 10.0
+    e.open_group("clip-path", clip)
+    e.out.push_str("<g")
+    if sh.blur > 0.0 {
+        let id = e.blur_filter(sh.blur / 2.0, w, h)
+        push_ref(mut e.out, e.prefix, "filter", id)
+    }
+    let hole = parse_path(e.paths.view_range(s.at, s.end))
+    e.out.push_str("><path d=\"M")
+    push_point(mut e.out, 0.0 - big, 0.0 - big)
+    e.out.push_byte('H')
+    push_num(mut e.out, w + big)
+    e.out.push_byte('V')
+    push_num(mut e.out, h + big)
+    e.out.push_byte('H')
+    push_num(mut e.out, 0.0 - big)
+    e.out.push_byte('Z')
+    push_path(mut e.out, hole, shift(sh.x, sh.y))
+    e.out.push_str("\" fill-rule=\"evenodd\"")
+    push_tint(mut e.out, "fill", sh.color)
+    e.out.push_str("/>")
+    if sh.spread > 0.0 {
+        e.out.push_str("<path d=\"")
+        push_path(mut e.out, hole, shift(sh.x, sh.y))
+        e.out.push_str("\" fill=\"none\"")
+        push_tint(mut e.out, "stroke", sh.color)
+        push_attr_num(mut e.out, "stroke-width", sh.spread * 2.0)
+        e.out.push_str("/>")
+    }
+    e.out.push_str("</g></g>")
+}
+
+fn Emitter.stroke(mut e: Emitter, mut g: Layout, d: Doc, n: Node, s: Shape, st: Stroke, w: f32, h: f32) needs { std.sys.Fs } {
+    let sw = st.width
+    if sw <= 0.0 { return }
+    if s.radii is .Some(_) { if st.sides is .Some(sides) {
+        let ink = e.ink(mut g, d, st.paint, w, h)
+        let clip = e.clip(s)
+        e.open_group("clip-path", clip)
+        let boxes: [[f32; 4]; 4] = [[0.0, 0.0, w, sw], [w - sw, 0.0, sw, h], [0.0, h - sw, w, sw], [0.0, 0.0, sw, h]]
+        for i in 0..4 {
+            if !sides[i] { continue }
+            let b = boxes[i]
+            e.out.push_str("<rect")
+            push_box_attrs(mut e.out, b[0], b[1], b[2], b[3])
+            push_ink(mut e.out, e.prefix, "fill", ink)
+            e.out.push_str("/>")
+        }
+        e.out.push_str("</g>")
+        return
+    } }
+    let align = if !s.closed { StrokeAlign.Center } else if st.align == .Auto { StrokeAlign.Inside } else { st.align }
+    let ink = e.ink(mut g, d, st.paint, w, h)
+    let arrow = d.get(n.p, K_ARROW)
+    let marker: Option<Id> = .None
+    if arrow.tag == STR && !s.closed { marker = .Some(e.arrow_head(if st.paint.kind == .Solid { st.paint.color } else { BLACK }, sw)) }
+    if align == .Inside {
+        let clip = e.clip(s)
+        e.open_group("clip-path", clip)
+    }
+    if align == .Outside {
+        let mask = e.uid('k')
+        let pad = sw * 2.0 + 4.0
+        e.defs.push_str("<mask id=\"")
+        push_id(mut e.defs, e.prefix, mask)
+        e.defs.push_str("\" maskUnits=\"userSpaceOnUse\"")
+        push_box_attrs(mut e.defs, 0.0 - pad, 0.0 - pad, w + pad * 2.0, h + pad * 2.0)
+        e.defs.push_str("><rect")
+        push_box_attrs(mut e.defs, 0.0 - pad, 0.0 - pad, w + pad * 2.0, h + pad * 2.0)
+        e.defs.push_str(" fill=\"white\"/>")
+        push_shape(mut e.defs, e.paths, s)
+        e.defs.push_str(" fill=\"black\"/></mask>")
+        e.open_group("mask", mask)
+    }
+    e.path(s, "stroke", ink)
+    e.out.push_str(" fill=\"none\"")
+    push_attr_num(mut e.out, "stroke-width", if align == .Center { sw } else { sw * 2.0 })
+    e.out.push_str(" stroke-linecap=\"")
+    push_escaped(mut e.out, st.cap)
+    e.out.push_str("\" stroke-linejoin=\"")
+    push_escaped(mut e.out, st.join)
+    e.out.push_byte('"')
+    if st.dash.len() > 0 {
+        e.out.push_str(" stroke-dasharray=\"")
+        for i in 0..st.dash.len() {
+            if i > 0 { e.out.push_byte(' ') }
+            push_num(mut e.out, st.dash[i])
+        }
+        e.out.push_byte('"')
+    }
+    if marker is .Some(id) {
+        let both = d.is(arrow, "both")
+        if both || d.is(arrow, "end") { push_ref(mut e.out, e.prefix, "marker-end", id) }
+        if both || d.is(arrow, "start") { push_ref(mut e.out, e.prefix, "marker-start", id) }
+    }
+    e.out.push_str(if align == .Center { "/>" } else { "/></g>" })
+}
+
+fn Emitter.arrow_head(mut e: Emitter, color: Color, width: f32) -> Id {
+    let id = e.uid('a')
+    let size = max(width * 4.0, 8.0)
+    e.defs.push_str("<marker id=\"")
+    push_id(mut e.defs, e.prefix, id)
+    e.defs.push_str("\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\"")
+    push_attr_num(mut e.defs, "markerWidth", size)
+    push_attr_num(mut e.defs, "markerHeight", size)
+    e.defs.push_str(" orient=\"auto-start-reverse\" markerUnits=\"userSpaceOnUse\"><path d=\"M1 1L9 5L1 9\" fill=\"none\"")
+    push_tint(mut e.defs, "stroke", color)
+    e.defs.push_str(" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></marker>")
+    id
+}
+
+/// Whether a clipping frame at (x, y) is outside the area a backdrop blur reads: none of its
+/// content shows there (and a layer it hides entirely needs no backdrop).
+fn Emitter.outside(e: Emitter, d: Doc, n: Node, l: Laid, x: f32, y: f32) -> bool {
+    let .Some(c) = e.cull else { return false }
+    if e.turned > 0 || !clips(d, n) || e.keep.any({ k => k == l.node }) { return false }
+    x > c[2] || y > c[3] || x + l.w < c[0] || y + l.h < c[1]
+}
+
+/// The box of a mask that has no edge of its own.
+const EVERYWHERE: str = " maskUnits=\"userSpaceOnUse\" x=\"-100000\" y=\"-100000\" width=\"200000\" height=\"200000\">"
+
+fn Emitter.children(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid, nx: f32, ny: f32, shape: Option<Shape>) needs { std.sys.Fs } {
+    if e.outside(d, n, l, nx, ny) { return }
+    let closes: u64 = 0
+    if clips(d, n) { if shape is .Some(s) {
+        let clip = e.clip(s)
+        e.open_group("clip-path", clip)
+        closes += 1
+    } }
+    e.above.push(l.node)
+    for i in l.first..l.first + l.count {
+        let c = g.kids[i.to_u64()]
+        let k = g.tree.nodes[c.node.to_u64()]
+        let mark = e.out.len()
+        e.emit(mut g, d, c, nx, ny)
+        if k.visible && d.get(k.p, K_MASK).is_true() {
+            // A mask hides itself and masks the layers after it (by alpha).
+            let id = e.uid('k')
+            e.defs.push_str("<mask id=\"")
+            push_id(mut e.defs, e.prefix, id)
+            e.defs.push_str("\" mask-type=\"alpha\"")
+            e.defs.push_str(EVERYWHERE)
+            e.defs.push_bytes(e.out.view_range(mark, e.out.len()))
+            e.defs.push_str("</mask>")
+            e.out.truncate(mark)
+            e.open_group("mask", id)
+            closes += 1
+        }
+    }
+    e.above.truncate(e.above.len() - 1)
+    for _ in 0..closes { e.out.push_str("</g>") }
+}
+
+/// Fills the shape that the children of a boolean make together.
+fn Emitter.boolean(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid, fills: Vec<Paint>) needs { std.sys.Fs } {
+    let all = std.bytes.Bytes.new()
+    let ends: Vec<u64> = []
+    for i in l.first..l.first + l.count { if g.push_part(d, g.kids[i.to_u64()], mut e.paths, mut all) { ends.push(all.len()) } }
+    if ends.len() == 0 { return }
+    let op = d.get(n.p, K_OP)
+    let subtracts = d.is(op, "subtract") || d.is(op, "difference")
+    let intersects = d.is(op, "intersect")
+    let first = all.view_range(0, ends[0])
+    for p in fills {
+        let ink = e.ink(mut g, d, p, l.w, l.h)
+        let mask: Option<Id> = .None
+        if subtracts {
+            let id = e.uid('k')
+            mask = .Some(id)
+            e.defs.push_str("<mask id=\"")
+            push_id(mut e.defs, e.prefix, id)
+            e.defs.push_byte('"')
+            e.defs.push_str(EVERYWHERE)
+            e.defs.push_str("<path d=\"")
+            e.defs.push_bytes(first)
+            e.defs.push_str("\" fill=\"white\"/><path d=\"")
+            e.defs.push_bytes(all.view_range(ends[0], all.len()))
+            e.defs.push_str("\" fill=\"black\"/></mask>")
+        }
+        if intersects {
+            for i in 1..ends.len() {
+                let id = e.uid('c')
+                e.defs.push_str("<clipPath id=\"")
+                push_id(mut e.defs, e.prefix, id)
+                e.defs.push_str("\"><path d=\"")
+                e.defs.push_bytes(all.view_range(ends[i - 1], ends[i]))
+                e.defs.push_str("\"/></clipPath>")
+                e.open_group("clip-path", id)
+            }
+        }
+        e.out.push_str("<path d=\"")
+        e.out.push_bytes(all.view_range(0, if subtracts || intersects { ends[0] } else { all.len() }))
+        e.out.push_str(if d.is(op, "exclude") || d.is(op, "xor") { "\" fill-rule=\"evenodd\"" } else { "\"" })
+        push_ink(mut e.out, e.prefix, "fill", ink)
+        if mask is .Some(id) { push_ref(mut e.out, e.prefix, "mask", id) }
+        e.out.push_str("/>")
+        if intersects { for _ in 1..ends.len() { e.out.push_str("</g>") } }
+    }
+}
+
+/// What is below a layer, drawn again blurred and clipped to the layer's shape.
+fn Emitter.backdrop(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid, s: Shape, amount: f32, nx: f32, ny: f32) needs { std.sys.Fs } {
+    let deviation = amount / 2.0
+    // The blur reads up to 3 deviations around the layer.
+    let reach = deviation * 3.0
+    let inner = e.uid('b').n
+    let clip = e.uid('c')
+    let blur = e.uid(EFFECT)
+    e.open_group("clip-path", clip)
+    e.open_group("filter", blur)
+    e.out.push_str("<g transform=\"translate(")
+    push_point(mut e.out, 0.0 - nx, 0.0 - ny)
+    e.out.push_str(")\">")
+
+    let (prefix, stop_at, stopped, turned, cull) = (e.prefix.clone(), e.stop_at, e.stopped, e.turned, e.cull)
+    let (keep, counter) = (e.keep.clone(), e.counter)
+    e.prefix = "${prefix}b${inner}_"
+    e.counter = 0
+    e.stop_at = n.id
+    e.stopped = false
+    e.cull = if turned == 0 { .Some([nx - reach, ny - reach, nx + l.w + reach, ny + l.h + reach]) } else { .None }
+    e.turned = 0
+    let above: Vec<u32> = []
+    std.mem.swap(mut above, mut e.above)
+    e.keep = above.clone()
+    e.depth += 1
+    e.emit(mut g, d, e.root, 0.0, 0.0)
+    e.depth -= 1
+    e.prefix = prefix
+    e.counter = counter
+    e.stop_at = stop_at
+    e.stopped = stopped
+    e.turned = turned
+    e.cull = cull
+    e.keep = keep
+    std.mem.swap(mut above, mut e.above)
+
+    e.out.push_str("</g></g></g>")
+    e.define_clip(clip, s)
+    e.open_filter(blur, reach, l.w, l.h)
+    e.defs.push_str("><feGaussianBlur stdDeviation=\"")
+    push_num(mut e.defs, deviation)
+    e.defs.push_str("\" edgeMode=\"duplicate\"/></filter>")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Texts
+
+/// A text; its stroke outlines the letters, under their fill.
+fn Emitter.text(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid, strokes: Vec<Stroke>) needs { std.sys.Fs } {
+    if l.text == NOWHERE { return }
+    let t = g.texts.laid[l.text.to_u64()]
+    let block = g.texts.blocks[g.block_of[l.node.to_u64()].to_u64()]
+    let align = d.str(d.get(n.p, K_ALIGN))
+    // How much of a line is before the point it is placed at.
+    let before: f32 = 0.0
+    if eq(align, "center") || eq(align, "middle") { before = 0.5 }
+    if eq(align, "right") || eq(align, "end") { before = 1.0 }
+    let x = l.w * before
+    let valign = d.str(d.get(n.p, K_VALIGN))
+    let dy: f32 = 0.0
+    if eq(valign, "center") || eq(valign, "middle") { dy = (l.h - t.height) / 2.0 }
+    if eq(valign, "bottom") || eq(valign, "end") { dy = l.h - t.height }
+
+    let outline: Option<Ink> = .None
+    if strokes.len() > 0 { outline = .Some(e.ink(mut g, d, strokes[0].paint, l.w, l.h)) }
+    let first = g.texts.runs[block.runs.to_u64()]
+    e.out.push_str("<text xml:space=\"preserve\" font-family=\"")
+    e.out.push_str(g.texts.css[first.css.to_u64()])
+    e.out.push_byte('"')
+    push_attr_num(mut e.out, "font-size", first.size)
+    if outline is .Some(ink) {
+        push_ink(mut e.out, e.prefix, "stroke", ink)
+        push_attr_num(mut e.out, "stroke-width", strokes[0].width)
+        e.out.push_str(" paint-order=\"stroke\" stroke-linejoin=\"round\"")
+    }
+    e.out.push_byte('>')
+
+    e.inks.clear()
+    for _ in 0..block.run_count { e.inks.push(.None) }
+    for i in t.first..t.first + t.count {
+        let line = g.texts.lines[i.to_u64()]
+        if line.count == 0 { continue }
+        e.out.push_str("<tspan")
+        push_attr_num(mut e.out, "x", x)
+        push_attr_num(mut e.out, "y", line.baseline + dy)
+        e.out.push_str(" text-anchor=\"")
+        e.out.push_str(if before == 0.0 { "start" } else if before == 1.0 { "end" } else { "middle" })
+        e.out.push_str("\">")
+        for k in line.first..line.first + line.count {
+            let s = g.texts.segs[k.to_u64()]
+            let r = g.texts.runs[s.run.to_u64()]
+            let at = (s.run - block.runs).to_u64()
+            let ink = ink_of(BLACK)
+            if e.inks[at] is .Some(known) {
+                ink = known
+            } else {
+                let paints = parse_paints(d, r.fill) catch { BadValue { .. } => [] }
+                if paints.len() > 0 { ink = e.ink(mut g, d, paints[0], l.w, l.h) }
+                e.inks[at] = .Some(ink)
+            }
+            e.out.push_str("<tspan font-family=\"")
+            e.out.push_str(g.texts.css[r.css.to_u64()])
+            e.out.push_byte('"')
+            push_attr_num(mut e.out, "font-size", r.size)
+            e.out.push_str(" font-weight=\"")
+            e.out.push_u64(r.weight.to_u64())
+            e.out.push_str(if r.italic { "\" font-style=\"italic\"" } else { "\"" })
+            if r.spacing != 0.0 { push_attr_num(mut e.out, "letter-spacing", r.spacing) }
+            if r.decoration.is_some() {
+                e.out.push_str(" text-decoration=\"")
+                if d.is(r.decoration, "strikethrough") || d.is(r.decoration, "strike") {
+                    e.out.push_str("line-through")
+                } else {
+                    push_escaped(mut e.out, d.str(r.decoration))
+                }
+                e.out.push_byte('"')
+            }
+            push_ink(mut e.out, e.prefix, "fill", ink)
+            e.out.push_byte('>')
+            push_escaped(mut e.out, g.texts.chars.view_range(s.at, s.end))
+            e.out.push_str("</tspan>")
+        }
+        e.out.push_str("</tspan>")
+    }
+    e.out.push_str("</text>")
+    // A backdrop is blurred: no need for the bars there.
+    if e.bars && e.depth == 0 { e.text_bars(g.texts, t, before, x, dy) }
+}
+
+/// One rounded bar per line of a text, as wide as the line and about as high as its lowercase
+/// letters: what the viewer shows instead of a text too small to read.
+fn Emitter.text_bars(mut e: Emitter, texts: Texts, t: Lines, before: f32, x: f32, dy: f32) {
+    e.out.push_str("<g class=\"mq-bars\" opacity=\".45\">")
+    let ink: Option<Ink> = .None
+    for i in e.inks { if ink is .None { ink = i } }
+    for i in t.first..t.first + t.count {
+        let line = texts.lines[i.to_u64()]
+        if line.count == 0 || line.width <= 0.0 { continue }
+        let size: f32 = 0.0
+        for k in line.first..line.first + line.count { size = max(size, texts.runs[texts.segs[k.to_u64()].run.to_u64()].size) }
+        let h = size * 0.5
+        e.out.push_str("<rect")
+        push_box_attrs(mut e.out, x - line.width * before, line.baseline + dy - size * 0.55, line.width, h)
+        push_attr_num(mut e.out, "rx", h / 2.0)
+        if ink is .Some(ink) { push_ink(mut e.out, e.prefix, "fill", ink) }
+        e.out.push_str("/>")
+    }
+    e.out.push_str("</g>")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Images, icons and markup
+
+fn Emitter.image(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid, shape: Option<Shape>) needs { std.sys.Fs } {
+    let src = d.get(n.p, K_SRC)
+    let fit = parse_fit(d, d.get(n.p, K_FIT))
+    let file = asset_file(d.str(src))
+    if !g.files.has(file) {
+        if src.tag == STR && !d.is(src, "placeholder") { g.warnings.of(d, n.id, "image ${quoted(d.str(src))} not found, showing a placeholder") }
+        if shape is .Some(s) {
+            e.path(s, "fill", ink_of(MISSING))
+            e.out.push_str("/>")
+        }
+        e.placeholder(g.files, l.w, l.h)
+        return
+    }
+    let clip: Option<Id> = .None
+    if shape is .Some(s) { clip = .Some(e.clip(s)) }
+    if fit == .Tile {
+        let ink = e.ink(mut g, d, Paint { kind: .Image, x: 1.0, src, fit, ..Paint.solid(BLACK) }, l.w, l.h)
+        e.out.push_str("<rect")
+        push_attr_num(mut e.out, "width", l.w)
+        push_attr_num(mut e.out, "height", l.h)
+        push_ink(mut e.out, e.prefix, "fill", ink)
+        if clip is .Some(id) { push_ref(mut e.out, e.prefix, "clip-path", id) }
+        e.out.push_str("/>")
+        return
+    }
+    e.out.push_str("<g")
+    if clip is .Some(id) { push_ref(mut e.out, e.prefix, "clip-path", id) }
+    e.out.push_str("><image href=\"")
+    e.push_href(mut e.out, d.str(src))
+    // An image starts at the smallest width; the page asks for a wider one as it zooms in.
+    if !e.files && !is_svg_file(file) { e.out.push_str("?w=256") }
+    if e.files && is_resizable(file) {
+        // Its box and its copies: the renderer takes one as wide as it draws it ([[Pictures]]).
+        e.out.push_str("#w=")
+        push_plain(mut e.out, l.w.ceil())
+        e.out.push_str("&amp;h=")
+        push_plain(mut e.out, l.h.ceil())
+        e.out.push_str("&amp;c=")
+        e.out.push_str(e.copies)
+    }
+    e.out.push_byte('"')
+    push_attr_num(mut e.out, "width", l.w)
+    push_attr_num(mut e.out, "height", l.h)
+    e.out.push_str(" preserveAspectRatio=\"")
+    e.out.push_str(aspect(fit))
+    e.out.push_str("\"/></g>")
+}
+
+/// The mark of what cannot be drawn: an image icon in the middle of the layer.
+fn Emitter.placeholder(mut e: Emitter, files: Files, w: f32, h: f32) {
+    let s = clamp(min(w, h) * 0.3, 12.0, 64.0)
+    e.out.push_str("<svg")
+    push_box_attrs(mut e.out, (w - s) / 2.0, (h - s) / 2.0, s, s)
+    e.out.push_str(" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#9ca3af\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">")
+    if files.icon(b"image") is .Some(i) { e.out.push_bytes(files.icons.view_range(i.0, i.1)) }
+    e.out.push_str("</svg>")
+}
+
+fn Emitter.icon(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid) needs { std.sys.Fs } {
+    let name = d.str(d.get(n.p, K_ICON))
+    let .Some(icon) = g.files.icon(name) else {
+        g.warnings.of(d, n.id, "unknown icon ${quoted(name)} (try: ${commas(g.files.like_icon(name))})")
+        e.placeholder(g.files, l.w, l.h)
+        return
+    }
+    let color = d.get(n.p, K_COLOR).or(d.get(n.p, K_FILL))
+    let paint = Paint.solid(BLACK)
+    if color.is_some() { paint = parse_paint(d, color) catch { BadValue { why } => {
+        g.warnings.of(d, n.id, why)
+        Paint.solid(BLACK)
+    } } }
+    let ink = e.ink(mut g, d, paint, 24.0, 24.0)
+    e.out.push_str("<svg")
+    push_attr_num(mut e.out, "width", l.w)
+    push_attr_num(mut e.out, "height", l.h)
+    e.out.push_str(" viewBox=\"0 0 24 24\" fill=\"none\"")
+    push_ink(mut e.out, e.prefix, "stroke", ink)
+    push_attr_num(mut e.out, "stroke-width", d.num_or(n.p, K_STROKE_WIDTH, 2.0))
+    e.out.push_str(" stroke-linecap=\"round\" stroke-linejoin=\"round\" overflow=\"visible\">")
+    e.out.push_bytes(g.files.icons.view_range(icon.0, icon.1))
+    e.out.push_str("</svg>")
+}
+
+fn Emitter.raw_svg(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid) {
+    let m = parse_markup(d.str(d.get(n.p, K_SVG))) catch { BadMarkup => {
+        g.warnings.of(d, n.id, "invalid svg markup")
+        e.placeholder(g.files, l.w, l.h)
+        return
+    } }
+    let color_v = d.get(n.p, K_COLOR)
+    let color: Option<Color> = .None
+    if color_v.tag == STR { color = readable_color(d.str(color_v)) }
+    let prefix = std.bytes.Bytes.new()
+    push_id(mut prefix, e.prefix, e.uid('s'))
+
+    e.out.push_str("<svg xmlns:xlink=\"http://www.w3.org/1999/xlink\"")
+    push_attr_num(mut e.out, "width", l.w)
+    push_attr_num(mut e.out, "height", l.h)
+    let mark = e.out.len()
+    let root = m.steps[0]
+    for i in root.first..root.first + root.count {
+        let a = m.attrs[i]
+        let name = m.name_of(a.at, a.end)
+        // The box is the layer's; the layer's color replaces the drawing's.
+        let replaced = eq_fold(name, b"width") || eq_fold(name, b"height") || eq_fold(name, b"x") || eq_fold(name, b"y") || eq_fold(name, b"class")
+        if !replaced && (color is .None || !eq_fold(name, b"color")) { m.push_attr(a, prefix, mut e.out) }
+    }
+    if !holds(e.out.view_range(mark, e.out.len()), "viewBox") { if m.size() is .Some(size) {
+        e.out.push_str(" viewBox=\"0 0 ")
+        push_point(mut e.out, size.0, size.1)
+        e.out.push_byte('"')
+    } }
+    if color is .Some(c) {
+        e.out.push_str(" color=\"")
+        push_hex_color(mut e.out, c)
+        e.out.push_byte('"')
+    }
+    e.out.push_byte('>')
+    m.push_content(prefix, mut e.out)
+    e.out.push_str("</svg>")
+}
+
+fn readable_color(s: [u8]) -> Option<Color> { .Some(parse_color(s) catch { BadValue { .. } => return .None }) }

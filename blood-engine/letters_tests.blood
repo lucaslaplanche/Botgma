@@ -1,0 +1,50 @@
+namespace engine
+
+// What comparing texts with the Rust engine cannot see: what makes it stop or never end, and the
+// order of folders, which depends on the disk.
+
+fn inked(at: u64, len: u64, id: u32) -> Inked { Inked { font: 0, id, at, len, x: 0.0, y: 0.0, advance: 1.0 } }
+
+test "fonts come in the order macOS lists them" {
+    // The start of `ls -fU /System/Library/Fonts` on macOS 27.
+    let listed = [
+        "AppleSDGothicNeo.ttc", "Menlo.ttc", "STHeiti Medium.ttc", "Symbol.ttf", "Geneva.ttf", "Hiragino Sans GB.ttc"
+        "LastResort.otf", "NotoSerifMyanmar.ttc", "HelveticaNeue.ttc", "SFNSMono.ttf", "ヒラギノ角ゴシック W8.ttc", "Noteworthy.ttc"
+    ]
+    for i in 1..listed.len { assert apfs_key(listed[i - 1]) < apfs_key(listed[i]) }
+}
+
+test "a letter another font draws with fewer glyphs than it has bytes" {
+    // usvg removes a glyph a byte, here past the end, and stops.
+    let list: Vec<Inked> = [inked(0, 1, 1), inked(1, 1, 2), inked(2, 1, 3)]
+    overwrite(mut list, [inked(1, 6, 9)], 1, 3)
+    assert list.len() == 2
+    assert list[0].id == 1 && list[1].id == 9
+}
+
+test "letters on a line end where it does, however long" {
+    let p = Painting.new()
+    for (verb, x, y) in [(MOVE, 10.0f32, 50.0f32), (LINE, 30.0f32, 50.0f32), (MOVE, 0.0f32, 0.0f32), (LINE, 1.0e30f32, 0.0f32)] {
+        p.verbs.push(verb)
+        p.points.push(x)
+        p.points.push(y)
+    }
+    let near = p.spots(Contour { verb: 0, verbs: 2, point: 0, points: 4 }, [-1.0, 10.0, 21.0], 1.0)
+    assert near[0] is .None && near[2] is .None
+    assert near[1] is .Some(_)
+    let .Some(middle) = near[1] else { return }
+    assert (middle.x - 20.0).abs() < 0.5 && middle.y == 50.0 && middle.angle.abs() < 0.01
+    let far = p.spots(Contour { verb: 2, verbs: 2, point: 4, points: 4 }, [5.0e29], 1.0)
+    assert far[0] is .Some(_)
+}
+
+test "a font table cut short has no letters" {
+    // A format 12 table that says it has 2^32 - 1 groups, and none of them.
+    assert mapped([0, 12, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 255, 255, 255, 255], 65) == 0
+}
+
+test "a text without any font draws nothing" {
+    let p = Painting.new()
+    let t = Writing { chars: std.bytes.Bytes.new(), chunks: [], dx: [], dy: [], rotate: [], vertical: false, smooth: true }
+    provide { std.sys.SystemFs } { assert p.write_text(mut Fonts.none(), t) is .None }
+}

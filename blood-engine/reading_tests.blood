@@ -1,0 +1,95 @@
+namespace engine
+
+// What comparing images with the Rust engine does not see: what it refuses or never ends, and what
+// no maquette of `compare_images` draws.
+
+fn read_alone(svg: str) -> Painting fails { Fail } {
+    let fonts = Fonts.none()
+    provide { std.sys.MemFs } { read_painting(std.bytes.of_str(svg), mut fonts, .Some(1.0))? }
+}
+
+/// Why a drawing is refused; empty when it is read.
+fn unread(svg: str) -> str {
+    let _ = read_alone(svg) catch { Fail { why } => return why }
+    ""
+}
+
+fn in_svg(s: str) -> str { "<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'>$s</svg>" }
+
+test "entities of a drawing are replaced, not those that grow without end" {
+    let p = read_alone("<!DOCTYPE svg [<!ENTITY side '7'>]><svg xmlns='http://www.w3.org/2000/svg' width='&side;' height='&side;'/>")?
+    assert p.width == 7.0
+    let lol = "<!ENTITY a0 'xxxxxxxxxx'>"
+    for i in 1..12u64 { lol.push("<!ENTITY a$i '&a${i - 1};&a${i - 1};&a${i - 1};&a${i - 1};&a${i - 1};&a${i - 1};&a${i - 1};&a${i - 1};'>") }
+    assert unread("<!DOCTYPE svg [$lol]>${in_svg("<text>&a11;</text>")}") != ""
+}
+
+test "clips in clips are refused when painting them would take years" {
+    let links = ""
+    for i in 0..40u64 { links.push("<clipPath id='c$i'><path d='M0 0H9V9z' clip-path='url(#c${i + 1})'/><path d='M0 0H9V9z' clip-path='url(#c${i + 1})'/></clipPath>") }
+    assert unread(in_svg("$links<path d='M0 0H9V9z' clip-path='url(#c0)'/>")) == "bad SVG: too much to paint"
+    assert unread(in_svg("$links<path d='M0 0H9V9z' clip-path='url(#c36)'/>")) == ""
+}
+
+test "an arc of a huge radius takes few curves" {
+    let p = read_alone(in_svg("<path d='M0 0A1e38 1e38 0 0 1 10 10'/>"))?
+    assert p.verbs.len() < 2000
+}
+
+test "an image that cannot be read is left out, and the drawing is made" {
+    let p = read_alone(in_svg("<image href='/none.png#w=5&amp;h=5&amp;c=%2Fcache' width='5' height='5'/><path d='M0 0H9V9z'/>"))?
+    assert p.pictures.len() == 0
+    assert p.items.len() == 1
+}
+
+test "a tile repeats the zone of the layer moved before it, which is not cut" {
+    let red_left = "<path d='M0 0H1V4H0z' fill='#f00'/>"
+    for step in ["<feOffset x='0' y='0' width='2' height='4'/>", "<feFlood x='0' y='0' width='1' height='4' flood-color='#f00'/><feOffset x='0' y='0' width='2' height='4'/>"] {
+        let zone = if step.contains("feFlood") { 1 } else { 2 }
+        let filter = "<filter id='f' filterUnits='userSpaceOnUse' x='0' y='0' width='4' height='4'>$step<feTile/></filter>"
+        let fonts = Fonts.none()
+        let drawn = provide { std.sys.MemFs } {
+            fonts.pixels(std.bytes.of_str("<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'>$filter<g filter='url(#f)'>$red_left</g></svg>"), 1.0)?
+        }
+        for x in 0..4u64 { assert drawn.rgba[x * 4 + 3] == if x % zone == 0 { 255u8 } else { 0 } }
+    }
+}
+
+/// Masks each in the next one, `twice` or once, down to an empty one.
+fn masks_in_a_row(count: u64, twice: bool) -> str {
+    let out = ""
+    for i in 0..count {
+        let link = "<g mask='url(#m${i + 1})'/>"
+        out.push("<mask id='m$i' maskUnits='userSpaceOnUse' width='9' height='9'>$link${if twice { link } else { "" }}</mask>")
+    }
+    in_svg("$out<mask id='m$count' maskUnits='userSpaceOnUse' width='9' height='9'/><path d='M0 0H9V9z' mask='url(#m0)'/>")
+}
+
+test "links in a row are refused before they fill the stack, or take years to read" {
+    assert unread(masks_in_a_row(500, false)) == ""
+    assert unread(masks_in_a_row(6000, false)) == "bad SVG: too many levels"
+    assert unread(masks_in_a_row(40, true)) == "bad SVG: too many elements"
+}
+
+test "a text of any length does not fill the memory" {
+    let long = "aaaaaaaaaa"
+    for _ in 0..15 { long = "$long$long" }
+    assert unread(in_svg("<text>$long</text>")) == "bad SVG: a text is too long"
+}
+
+test "a curve of huge points is drawn" {
+    let fonts = Fonts.none()
+    let drawn = provide { std.sys.MemFs } {
+        fonts.pixels(std.bytes.of_str(in_svg("<path stroke='red' d='M7 2147483647C-3.4e38 10 -10 50 20 0.5'/>")), 1.0)?
+    }
+    assert drawn.w == 20
+}
+
+test "a group too far to have a size does not hide those beside it" {
+    let fonts = Fonts.none()
+    let far = "<g transform='translate(0 -9223372036854775808)'><path d='M0 0H9V9H0z'/></g>"
+    let drawn = provide { std.sys.MemFs } {
+        fonts.pixels(std.bytes.of_str(in_svg("<g opacity='.5'>$far<path d='M0 0H9V9H0z'/></g>")), 1.0)?
+    }
+    assert drawn.rgba[(8 * 20 + 3) * 4 + 3] == 128
+}

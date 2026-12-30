@@ -1,0 +1,363 @@
+namespace engine
+
+// Paints a painting on pixels: what the `resvg` and `tiny-skia` crates do for the Rust engine.
+
+/// Pixels, their colors multiplied by their alpha: RGBA, from the top left.
+struct Pixels { w: u64, h: u64, rgba: Vec<u8> }
+
+fn Pixels.new(w: u64, h: u64) -> Pixels { Pixels { w, h, rgba: Vec.filled(w * h * 4, 0) } }
+
+/// Most pixels kept of the pictures already read (256 MB of RGBA).
+const MOST_KEPT: u64 = 67108864
+
+/// Most pixels of a layer whose filters need what is around the picture, and of a pattern's tile.
+const MOST_APART: f32 = 120000000.0
+
+/// What it takes to paint: room to work in, reused from a shape to the next.
+struct Painter {
+    /// The shape being drawn: in pixels, and in its space for strokes.
+    track: Track
+    shape: Track
+    dashed: Track
+    measure: Measure
+    stroker: Stroker
+    scan: Scan
+    row: Vec<u32>
+    floats: Vec<f32>
+    upright: Upright
+    /// A picture each ([[Painting.pictures]]), empty until it is read; then the tiles of the patterns
+    /// in use.
+    sheets: Vec<Pixels>
+    /// The pictures that cannot be read.
+    unread: Vec<bool>
+    kept: u64
+    /// The box of each item, once measured.
+    boxes: Vec<Frame>
+    measured: Vec<bool>
+    /// The part drawn of the layer being drawn.
+    place: Place
+    /// The size of the whole picture.
+    whole: Pt
+}
+
+/// All of a layer.
+fn Pixels.place(p: Pixels) -> Place { Place { x: 0, y: 0, w: p.w, h: p.h, all_w: p.w, all_h: p.h } }
+
+fn Painter.new(p: Painting, w: u64, h: u64) -> Painter {
+    let n = p.pictures.len()
+    let sheets: Vec<Pixels> = []
+    for _ in 0..n { sheets.push(Pixels.new(0, 0)) }
+    Painter {
+        track: Track.new(), shape: Track.new(), dashed: Track.new(), measure: Measure.new(), stroker: Stroker.new(), scan: Scan.new(),
+        row: [], floats: [], upright: Upright.new(), sheets, unread: Vec.filled(n, false), kept: 0,
+        boxes: Vec.filled(p.items.len(), NO_FRAME), measured: Vec.filled(p.items.len(), false),
+        place: Place { x: 0, y: 0, w, h, all_w: w, all_h: h }, whole: pt(w.to_f32(), h.to_f32()),
+    }
+}
+
+/// Paints everything; `m`: from the painting to the pixels.
+fn Painting.paint(p: Painting, m: Matrix, mut to: Pixels) { p.paint_items(p.root, m, mut to) }
+
+/// Paints an item and those that follow it.
+fn Painting.paint_items(p: Painting, first: u32, m: Matrix, mut to: Pixels) {
+    let b = Painter.new(p, to.w, to.h)
+    b.items(p, first, m, mut to)
+}
+
+fn Painter.items(mut b: Painter, p: Painting, first: u32, m: Matrix, mut to: Pixels) {
+    let i = first
+    let shown = b.place.frame()
+    while i != NOWHERE {
+        let item = p.items[i.to_u64()]
+        // A thin line draws up to a pixel around it.
+        if b.box_of(p, i).through(m).outset(2.0).meets(shown) {
+            match item.kind {
+                .Path => b.path(p, item, m, mut to)
+                .Picture => b.picture(p, item, m, mut to)
+                _ => b.group(p, item, m.after(item.m), mut to)
+            }
+        }
+        i = item.next
+    }
+}
+
+/// What is drawn, in its layer.
+fn Place.frame(p: Place) -> Frame {
+    let (x, y) = (p.x.to_f32(), p.y.to_f32())
+    Frame { x0: x, y0: y, x1: x + p.w.to_f32(), y1: y + p.h.to_f32() }
+}
+
+/// Paints items on pixels of their own.
+fn Painter.items_apart(mut b: Painter, p: Painting, first: u32, m: Matrix, mut to: Pixels) {
+    let before = b.place
+    b.place = to.place()
+    b.items(p, first, m, mut to)
+    b.place = before
+}
+
+fn Painter.group(mut b: Painter, p: Painting, item: Item, m: Matrix, mut to: Pixels) {
+    if !item.isolated { return b.items(p, item.first, m, mut to) }
+    if item.opacity == 0.0 { return }
+    let .Some((corner, place)) = b.layer_place(p, item, m) else { return }
+    let layer = Pixels.new(place.w, place.h)
+    let inside = shift(0.0 - corner.x, 0.0 - corner.y).after(m)
+    let before = b.place
+    b.place = place
+    b.items(p, item.first, inside, mut layer)
+    for i in item.effect..item.effect + item.effects { p.apply(p.effects[i], inside, mut layer) }
+    if item.clip != NOWHERE { b.clip_layer(p, item.clip, inside, mut layer) }
+    if item.mask != NOWHERE { b.veil_layer(p, item.mask, inside, mut layer) }
+    b.place = before
+    let (x, y) = (corner.x.to_i64() + (place.x.to_i64() - before.x.to_i64()), corner.y.to_i64() + (place.y.to_i64() - before.y.to_i64()))
+    // `tiny-skia` rounds what is under zero wrongly: a layer that starts left of its parent, or above,
+    // shows its last column, or row, twice.
+    let again = (corner.x < 0.0 && place.x + place.w == place.all_w, corner.y < 0.0 && place.y + place.h == place.all_h)
+    layer.lay_on(mut to, x, y, again, item.opacity, item.blend)
+}
+
+/// The corner of the layer a group drawn apart takes, and what is drawn of it; none when it shows
+/// nothing.
+fn Painter.layer_place(mut b: Painter, p: Painting, item: Item, m: Matrix) -> Option<(Pt, Place)> {
+    let shown = b.place.frame()
+    let box = b.group_box(p, item).through(m)
+    let (x, y, w, h) = (box.x0.floor(), box.y0.floor(), (box.x1 - box.x0).ceil(), (box.y1 - box.y0).ceil())
+    let reach = Frame { x0: -2.0 * b.whole.x, y0: -2.0 * b.whole.y, x1: shown.x0 + 3.0 * b.whole.x, y1: shown.y0 + 3.0 * b.whole.y }
+    if item.effects > 0 {
+        // Filters spread what is around: all their region is drawn, even where the picture ends.
+        let whole = Frame { x0: x, y0: y, x1: x + max(w, 1.0), y1: y + max(h, 1.0) }.meet(reach)
+        if !whole.meets(shown) { return .None }
+        if (whole.x1 - whole.x0) * (whole.y1 - whole.y0) > MOST_APART { whole = whole.meet(shown) }
+        return .Some((pt(whole.x0, whole.y0), whole.part(whole)?))
+    }
+    let whole = Frame { x0: x - 2.0, y0: y - 2.0, x1: x + w + 2.0, y1: y + h + 2.0 }.meet(reach)
+    let kept = whole.meet(shown)
+    if item.clip != NOWHERE { kept = kept.meet(b.clip_box(p, item.clip, m).outset(1.0)) }
+    if item.mask != NOWHERE { kept = kept.meet(p.veil_box(item.mask, m).outset(1.0)) }
+    .Some((pt(whole.x0, whole.y0), whole.part(kept)?))
+}
+
+/// Lays a layer on pixels, from (x, y); its last column and its last row `again` after them.
+fn Pixels.lay_on(layer: Pixels, mut to: Pixels, x: i64, y: i64, again: (bool, bool), opacity: f32, blend: BlendMode) {
+    let (w, h) = (to.w.to_i64(), to.h.to_i64())
+    let (right, bottom) = (x + layer.w.to_i64(), y + layer.h.to_i64())
+    let (x0, y0, x1) = (std.num.max(x, 0), std.num.max(y, 0), std.num.min(right, w))
+    if x0 >= x1 || y0 >= std.num.min(bottom, h) { return }
+    let n = (x1 - x0).to_u64()
+    for row in y0..std.num.min(if again.1 { bottom + 1 } else { bottom }, h) {
+        let from = (std.num.min(row, bottom - 1) - y).to_u64() * layer.w * 4
+        let at = (row.to_u64() * to.w + x0.to_u64()) * 4
+        lay_layer(mut to.rgba, at, layer.rgba, from + (x0 - x).to_u64() * 4, n, opacity, blend)
+        if again.0 && right < w { lay_layer(mut to.rgba, at + n * 4, layer.rgba, from + (layer.w - 1) * 4, 1, opacity, blend) }
+    }
+}
+
+fn Painter.path(mut b: Painter, p: Painting, item: Item, m: Matrix, mut to: Pixels) {
+    if item.pen_first { b.stroke(p, item, m, mut to) }
+    b.fill(p, item, m, mut to)
+    if !item.pen_first { b.stroke(p, item, m, mut to) }
+}
+
+fn Painter.fill(mut b: Painter, p: Painting, item: Item, m: Matrix, mut to: Pixels) {
+    let .Some(fill) = item.fill else { return }
+    if !b.track.load(p, item.path) { return }
+    let .Some(dye) = b.dye(p, fill.brush, fill.opacity, 1.0, m) else { return }
+    // A pattern's tile is drawn with the same room.
+    if dye.kind == DyeKind.Texture { let _ = b.track.load(p, item.path) }
+    m.move_all(mut b.track.points)
+    b.fill_track(dye, fill.evenodd, item.smooth, mut to)
+    b.drop_tile(p)
+}
+
+fn Painter.stroke(mut b: Painter, p: Painting, item: Item, m: Matrix, mut to: Pixels) {
+    let .Some(pen) = item.pen else { return }
+    if pen.width < 0.0 { return }
+    let thin = m.thinness(pen.width, item.smooth)
+    let .Some(dye) = b.dye(p, pen.brush, pen.opacity, fade_of(thin ?? 1.0), m) else { return }
+    let _ = b.shape.load(p, item.path)
+    let scale = m.sharpness()
+    if read_dashes(p.dashes[pen.dash..pen.dash + pen.dashes], pen.offset) is .Some(dashes) {
+        if !dashes.cut(b.shape, scale, mut b.measure, mut b.dashed) { return b.drop_tile(p) }
+        std.mem.swap(mut b.shape, mut b.dashed)
+    }
+    if thin != .None {
+        m.move_all(mut b.shape.points)
+        b.scan.draw_thin(b.shape, pen.cap, b.place)
+        b.prepare(dye, 0.0, std.f32.MAX)
+        b.lay(dye, true, mut to)
+    } else {
+        b.stroker.outline(b.shape, pen, scale)
+        std.mem.swap(mut b.track, mut b.stroker.outer)
+        m.move_all(mut b.track.points)
+        b.fill_track(dye, false, item.smooth, mut to)
+    }
+    b.drop_tile(p)
+}
+
+/// How a line one pixel wide at most covers it; none when it is wider.
+fn Matrix.thinness(m: Matrix, width: f32, smooth: bool) -> Option<f32> {
+    if width == 0.0 { return .Some(1.0) }
+    if !smooth { return .None }
+    let (x, y) = (quick_length(m.a * width, m.b * width), quick_length(m.c * width, m.d * width))
+    if x <= 1.0 && y <= 1.0 { .Some((x + y) * 0.5) } else { .None }
+}
+
+fn quick_length(x: f32, y: f32) -> f32 {
+    let (a, b) = (x.abs(), y.abs())
+    max(a, b) + min(a, b) * 0.5
+}
+
+/// A coverage as an opacity, in 255ths.
+fn fade_of(cover: f32) -> f32 { if cover == 1.0 { 1.0 } else { ((255 * (cover * 256.0).to_i32()) >> 8).to_f32() / 255.0 } }
+
+/// How much larger things are drawn.
+fn Matrix.sharpness(m: Matrix) -> f32 {
+    let k = max(pt(m.a, m.c).length(), pt(m.b, m.d).length())
+    if k.is_finite() && k > 0.0 { k } else { 1.0 }
+}
+
+/// Gets ready to [[Painter.lay]] `dye` from `lo` to `hi`, across.
+fn Painter.prepare(mut b: Painter, dye: Dye, lo: f32, hi: f32) {
+    if !dye.is_upright() { return }
+    // One more on each side: edges are rounded.
+    let x = max(lo.floor() - 1.0, b.place.x.to_f32())
+    let end = min(hi.ceil() + 1.0, (b.place.x + b.place.w).to_f32())
+    if end > x { b.upright.start(dye, b.sheets[dye.sheet], x.to_u32(), (end - x).to_u64()) }
+}
+
+/// Fills [[Painter.track]].
+fn Painter.fill_track(mut b: Painter, dye: Dye, evenodd: bool, smooth: bool, mut to: Pixels) {
+    if !b.track.is_drawable() { return }
+    b.prepare(dye, b.track.lo.x, b.track.hi.x)
+    b.scan.fill(mut b.track, evenodd, smooth, b.place)
+    while b.scan.lines(mut b.track) { b.lay(dye, false, mut to) }
+}
+
+/// Whether what goes from `lo` to `hi` ends where `tiny-skia` still draws: it gives up past the
+/// numbers of an `i32`, and takes what starts and ends that far for something before the picture.
+fn ends_near(lo: f32, hi: f32) -> bool {
+    let most = 2147483647.0
+    let start = lo.floor().to_f64()
+    let end = start.max(0.0 - most - 1.0) + (hi.ceil().to_f64() - start).max(1.0).min(most)
+    end > 0.0 && end <= most
+}
+
+/// Measures it; false when it has no surface, or numbers too large.
+fn Track.is_drawable(mut t: Track) -> bool {
+    if !t.measure() { return false }
+    let most = std.f32.MAX * 0.25
+    !nearly_zero(t.hi.x - t.lo.x) && !nearly_zero(t.hi.y - t.lo.y) && t.lo.x > 0.0 - most && t.lo.y > 0.0 - most && t.hi.x < most && t.hi.y < most
+        && ends_near(t.lo.x, t.hi.x) && ends_near(t.lo.y, t.hi.y)
+}
+
+/// Reads a path; false when it has no surface.
+fn Track.load(mut t: Track, p: Painting, path: Contour) -> bool {
+    t.clear()
+    for verb in p.verbs[path.verb..path.verb + path.verbs] { t.verbs.push(verb) }
+    let points: [f32] = p.points[path.point..path.point + path.points]
+    let i: u64 = 0
+    while i + 1 < points.len {
+        t.points.push(pt(points[i], points[i + 1]))
+        i += 2
+    }
+    t.measure() && t.lo.x != t.hi.x && t.lo.y != t.hi.y
+}
+
+/// What a brush paints with. A pattern's is the last of [[Painter.sheets]], until [[Painter.drop_tile]].
+fn Painter.dye(mut b: Painter, p: Painting, brush: u32, opacity: f32, fade: f32, m: Matrix) -> Option<Dye> {
+    let brush = p.brushes[brush.to_u64()]
+    if brush.kind != BrushKind.Pattern { return p.dye(brush, opacity, fade, m) }
+    let (sx, sy) = m.after(brush.m).stretches()
+    let (w, h) = ((brush.tile[2] * sx).round(), (brush.tile[3] * sy).round())
+    if !(w >= 1.0 && h >= 1.0) { return .None }
+    if w * h > MOST_APART {
+        let k = (MOST_APART / w / h).sqrt()
+        sx *= k
+        sy *= k
+        w = max((w * k).floor(), 1.0)
+        h = max((h * k).floor(), 1.0)
+        if w * h > MOST_APART { return .None }
+    }
+    let tile = Pixels.new(w.to_u64(), h.to_u64())
+    b.items_apart(p, brush.item, scaling(sx, sy), mut tile)
+    let placed = m.after(brush.m.after(shift(brush.tile[0], brush.tile[1])).after(scaling(1.0 / sx, 1.0 / sy)))
+    let back = placed.undo()?
+    let sheet = b.sheets.len()
+    b.sheets.push(tile)
+    .Some(Dye { m: back, spread: Spread.Repeat, sheet, opacity: clamp(opacity, 0.0, 1.0) * fade, sharp: !back.turns() && !back.has_scale(), ..new_dye(DyeKind.Texture) })
+}
+
+fn Painter.drop_tile(mut b: Painter, p: Painting) { if b.sheets.len() > p.pictures.len() { let _ = b.sheets.pop() catch { NotFound { .. } => return } } }
+
+fn Painter.picture(mut b: Painter, p: Painting, item: Item, m: Matrix, mut to: Pixels) {
+    let i = item.picture.to_u64()
+    if !b.read_sheet(p, i) { return }
+    let .Some(back) = m.undo() else { return }
+    let (w, h) = (b.sheets[i].w.to_f32(), b.sheets[i].h.to_f32())
+    let dye = Dye { m: back, sheet: i, sharp: item.sharp || (!back.turns() && !back.has_scale()), ..new_dye(DyeKind.Texture) }
+    b.track.rect(0.0, 0.0, w, h)
+    m.move_all(mut b.track.points)
+    b.fill_track(dye, false, true, mut to)
+}
+
+/// Reads a picture, kept for its next uses; false when it cannot be.
+fn Painter.read_sheet(mut b: Painter, p: Painting, i: u64) -> bool {
+    if b.sheets[i].w > 0 { return true }
+    if b.unread[i] { return false }
+    let sheet = read_pixels(p.pictures[i].data) catch { BadImage { .. } => Pixels.new(0, 0) }
+    if sheet.w == 0 || sheet.h == 0 {
+        b.unread[i] = true
+        return false
+    }
+    if b.kept + sheet.w * sheet.h > MOST_KEPT {
+        for j in 0..p.pictures.len() { b.sheets[j] = Pixels.new(0, 0) }
+        b.kept = 0
+    }
+    b.kept += sheet.w * sheet.h
+    b.sheets[i] = sheet
+    true
+}
+
+/// Paints what [[Scan.strips]] cover: a `thin` line, or a shape.
+fn Painter.lay(mut b: Painter, dye: Dye, thin: bool, mut to: Pixels) {
+    let (w, ox, oy) = (to.w, b.place.x.to_u32(), b.place.y.to_u32())
+    match dye.kind {
+        .Plain => lay_plain(dye, b.scan.strips, w, mut to.rgba)
+        .Linear | .Round => for s in b.scan.strips {
+            dye.shade(s.x + ox, s.y + oy, s.n.to_u64(), mut b.row)
+            lay_colors(mut to.rgba, (s.y.to_u64() * w + s.x.to_u64()) * 4, b.row, 0, s.n.to_u64(), dye.opaque, s.cover)
+        }
+        _ => {
+            if b.floats.len() < w * 4 { b.floats = Vec.filled(w * 4, 0.0) }
+            for s in b.scan.strips {
+                let n = s.n.to_u64()
+                let part = s.cover.to_f32() * PART
+                // `tiny-skia` covers a shape's edges twice, and forgets the opacity, when there is one.
+                let k = if s.cover == 255 { dye.opacity } else if dye.opacity == 1.0 { part } else { part * (if thin { dye.opacity } else { part }) }
+                if dye.kind == DyeKind.Cone {
+                    dye.shade_cone(s.x + ox, s.y + oy, n, mut b.floats)
+                } else if dye.is_upright() {
+                    b.upright.shade(dye, b.sheets[dye.sheet], s.x + ox, s.y + oy, n, mut b.floats)
+                } else {
+                    dye.shade_sheet(b.sheets[dye.sheet], s.x + ox, s.y + oy, n, mut b.floats)
+                }
+                lay_floats(mut to.rgba, (s.y.to_u64() * w + s.x.to_u64()) * 4, b.floats, 0, n, k)
+            }
+        }
+    }
+}
+
+/// A picture that is neither turned nor kept in squares.
+fn Dye.is_upright(dye: Dye) -> bool { dye.kind == DyeKind.Texture && !dye.sharp && !dye.m.turns() }
+
+fn lay_plain(dye: Dye, strips: [Strip], w: u64, mut to: [u8]) {
+    let color = dye.color
+    if color == 0 { return }
+    for s in strips {
+        let (at, n) = ((s.y.to_u64() * w + s.x.to_u64()) * 4, s.n.to_u64())
+        if dye.opaque {
+            if s.cover == 255 { fill_row(mut to, at, n, color) } else { mix_color(mut to, at, n, color, s.cover) }
+        } else {
+            lay_color(mut to, at, n, if s.cover == 255 { color } else { scale_pixel(color, s.cover) })
+        }
+    }
+}

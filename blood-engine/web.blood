@@ -1,0 +1,113 @@
+namespace engine
+
+// Downloads, by the system's own `curl`: images by address, Google Fonts, Figma's API.
+
+const CURL: str = "/usr/bin/curl"
+
+/// The largest answer of an API: the JSON of a big Figma file.
+const MAX_ANSWER: u64 = 1 << 30
+
+/// Font files are far smaller.
+const MAX_FONT: u64 = 20 << 20
+
+/// An answer of a server, whatever its status. The headers read are "" when it does not send them.
+struct WebAnswer { status: u64, retry_after: str, plan: str, body: Vec<u8> }
+
+/// A GET request that gives up after `seconds`, or past `most` bytes. `header`: a file with a line
+/// to send, "" for none: the server gets it and no other, so no redirect is followed then.
+fn fetch(url: str, header: str, seconds: u64, most: u64) -> WebAnswer needs { std.sys.Process } fails { Fail } {
+    let c = curl(seconds)
+    c.args.append_move(["--write-out", "%{stderr}\n%{http_code}\n%header{retry-after}\n%header{x-figma-plan-tier}", "--max-filesize", "$most"])
+    if header == "" { c.args.push("--location") } else { c.args.append_move(["--header", "@$header"]) }
+    c.args.append_move(["--url", url.clone()])
+    let out = std.sys.run_bytes(c, most) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$CURL: ${io_text(kind)}" } }
+    // What curl says when it fails, then the three lines asked for.
+    let lines = std.text.split(std.text.from_utf8_lossy(out.stderr), "\n")
+    let n = lines.len()
+    if out.truncated || out.status == .Code(63) { fail Fail { why: "the response body is larger than request limit: $most" } }
+    if out.status != .Code(0) || n < 3 { fail Fail { why: curl_error(lines) } }
+    let status = std.num.parse_u64(lines[n - 3]) catch { std.Malformed | std.Overflow => 0 }
+    WebAnswer { status, retry_after: trimmed(lines[n - 2]), plan: trimmed(lines[n - 1]), body: out.stdout }
+}
+
+/// curl without the user's settings; told to follow redirects, to other web addresses only.
+fn curl(seconds: u64) -> std.sys.Command {
+    let c = std.sys.command(CURL)
+    c.args = ["--disable", "--silent", "--show-error", "--globoff", "--max-redirs", "10", "--proto", "=http,https", "--max-time", "$seconds"]
+    c
+}
+
+/// "curl: (6) Could not resolve host: x" without what names curl.
+fn curl_error(lines: Vec<str>) -> str {
+    for line in lines {
+        if !line.starts_with("curl: ") { continue }
+        let end = find(line, ')')
+        return trimmed(line[std.num.min(end + 1, line.len())..line.len()].clone())
+    }
+    "no answer"
+}
+
+/// The file at `url`.
+fn downloaded(url: str, seconds: u64, most: u64) -> Vec<u8> needs { std.sys.Process } fails { Fail } {
+    let a = fetch(url, "", seconds, most)?
+    if a.status >= 400 { fail Fail { why: "http status: ${a.status}" } }
+    a.body
+}
+
+/// The image at `url`.
+fn downloaded_image(url: str) -> Vec<u8> needs { std.sys.Process } fails { Fail } {
+    downloaded(url, 60, MAX_IMAGE) catch { Fail { why } => fail Fail { why: "download failed: $why" } }
+}
+
+/// Downloads every weight and style of a Google Fonts family into the fonts folder. The number
+/// of font files present for it.
+fn Store.download_google_font(s: Store, name: str) -> u64 needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    // A family name goes into an address and into file names: letters, digits and spaces only.
+    let family = trimmed(name)
+    let known = family != ""
+    for c in std.text.chars(family) { if c != ' ' && !std.text.is_alphanumeric(c) { known = false } }
+    if !known {
+        fail Fail { why: "'$family' is not a Google Fonts family name (letters, digits and spaces)" }
+    }
+    // The CSS API rejects a request if any asked weight is missing, and families cover different
+    // weight ranges: one request for each weight and style, over one connection.
+    let c = curl(60)
+    c.args.append_move(["--fail", "--location", "--user-agent", "curl/8.0"])
+    // `--max-time` is for each request.
+    c.timeout_ns = 120000000000
+    for italic in 0..2 { for w in 1..10 { c.args.push("https://fonts.googleapis.com/css2?family=${percent(family)}:ital,wght@$italic,${w * 100}") } }
+    let css = std.sys.run_bytes(c, MAX_FONT) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$CURL: ${io_text(kind)}" } }
+    let blocks = std.text.split(std.text.from_utf8_lossy(css.stdout), "@font-face")
+    if blocks.len() < 2 {
+        // 22: a page that is not there, as `--fail` has it.
+        if css.status != .Code(0) && css.status != .Code(22) { fail Fail { why: "Google Fonts: ${curl_error(std.text.split(std.text.from_utf8_lossy(css.stderr), "\n"))}" } }
+        fail Fail { why: "Google Fonts has no family '$family'" }
+    }
+    let count: u64 = 0
+    for block in blocks[1..blocks.len()] {
+        let src = between(block, "url(", ")")
+        if src == "" { continue }
+        let italic = if between(block, "font-style:", ";") == "italic" { "i" } else { "" }
+        let weight = between(block, "font-weight:", ";")
+        if weight == "" { weight = "400" }
+        let path = std.path.join(s.root, "fonts/${family.replace(" ", "")}-${weight.replace(" ", "_")}$italic.ttf")
+        if !exists(path) { write_whole(path, downloaded(src, 60, MAX_FONT)?)? }
+        count += 1
+    }
+    if count == 0 { fail Fail { why: "no font files found for '$family'" } }
+    count
+}
+
+/// What `s` holds between `start` and the next `end`, "" without them.
+fn between(s: str, start: str, end: str) -> str {
+    let at = s.find(start) catch { std.NotFound => return "" }
+    let rest = s[at + start.len()..s.len()].clone()
+    trimmed(rest[0..rest.find(end) catch { std.NotFound => return "" }].clone())
+}
+
+/// A family name in an address.
+fn percent(family: str) -> str {
+    let out = ""
+    for b in std.bytes.of_str(family) { out.push(if b == ' ' { "+" } else if b < 0x80 { std.text.from_utf8_lossy([b]) } else { "%${std.text.fmt_hex_u64(b.to_u64(), 2)}" }) }
+    out
+}

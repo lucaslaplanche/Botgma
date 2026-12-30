@@ -1,0 +1,975 @@
+namespace engine
+
+// The maquettes on disk: `<project>/botgma/maquette.json` and `pages/<page>.json`, the undo
+// steps and settings in Botgma's machine folder, imported images. The files, locks and messages
+// of the Rust engine's `store.rs`: both can change the same maquettes at the same time.
+
+const META_FILE: str = "maquette.json"
+const MAQUETTE_DIR: str = "botgma"
+const MAX_HISTORY: u64 = 100
+/// Largest image imported.
+const MAX_IMAGE: u64 = 31457280
+/// How long a change waits for another process to finish its own (ms); one of state.json, which
+/// goes on without the lock.
+const LOCK_WAIT: u64 = 10000
+const STATE_LOCK_WAIT: u64 = 200
+
+/// The last change and the size of a file, zeros when it is missing.
+@derive(Copy, Eq)
+struct FileStat { at: i64, len: u64 }
+
+/// What the files of a maquette look like on disk, to tell when they change.
+@derive(Eq)
+struct Stamp { meta: FileStat, pages_dir: i64, pages: Vec<(str, FileStat)> }
+
+/// A maquette in memory, as its files were at `stamp`.
+struct Open { id: str, stamp: Stamp, d: Doc, p: Project, base: u64, assets: str }
+
+/// A lock this process holds, taken `n` times.
+struct Held { path: str, fd: std.os.Fd, n: u64 }
+
+struct Store {
+    /// Botgma's machine folder.
+    root: str
+    home: str
+    /// Where new projects are made.
+    workspace: str
+    open: Vec<Open>
+    /// The project folders of config.json (id, folder), read when it was last changed.
+    registry: Vec<(str, str)>
+    registry_at: i64
+    /// The project this session made active, and the page of each it worked on last.
+    chosen: str
+    session_pages: Map<str, str>
+    held: Vec<Held>
+}
+
+/// A JSON file read on its own.
+struct Json { d: Doc, v: V }
+
+fn file_stat(path: str) -> FileStat needs { std.sys.Fs } {
+    if stat_of(path) is .Some(st) { FileStat { at: st.modified.ns, len: st.len } } else { FileStat { at: 0, len: 0 } }
+}
+
+/// The stamp of the maquette whose `maquette.json` is `meta`, none without it.
+fn stamp_of(meta: str) -> Option<Stamp> needs { std.sys.Fs } {
+    let stat = file_stat(meta)
+    if stat == (FileStat { at: 0, len: 0 }) { return .None }
+    let dir = std.path.join(folder_of(meta), "pages")
+    let pages: Vec<(str, FileStat)> = []
+    for e in list_dir(dir) {
+        // Not the temporary files of a write (".p1.json.….tmp").
+        if e.name.ends_with(".json") && !e.name.starts_with(".") { pages.push((e.name[0..e.name.len() - 5].clone(), file_stat(std.path.join(dir, e.name)))) }
+    }
+    .Some(Stamp { meta: stat, pages_dir: changed_at(dir), pages })
+}
+
+/// When any file of the maquette last changed (ms).
+fn Stamp.newest(s: Stamp) -> u64 {
+    let at = std.num.max(s.meta.at, s.pages_dir)
+    for p in s.pages { at = std.num.max(at, p.1.at) }
+    (at / 1000000).to_u64()
+}
+
+fn Stamp.page(s: Stamp, id: str) -> Option<FileStat> {
+    for p in s.pages { if p.0 == id { return .Some(p.1) } }
+    .None
+}
+
+fn now_ms() -> u64 needs { std.sys.Clock } { (std.sys.Clock.wall().ns / 1000000).to_u64() }
+
+// ---------------------------------------------------------------------------------------------
+// Opening
+
+/// Environment variable `BOTGMA_<name>`, or `MAQUETTE_<name>`, its first name.
+fn env_var(name: str) -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var("BOTGMA_$name") is .Some(v) { return .Some(v) }
+    std.sys.Env.var("MAQUETTE_$name")
+}
+
+/// Botgma's machine folder: `BOTGMA_DATA`, else `~/.botgma`.
+fn data_dir(home: str) -> str needs { std.sys.Env } { env_var("DATA") ?? std.path.join(home, ".botgma") }
+
+/// The store of machine folder `root`. The folder of projects comes from BOTGMA_WORKSPACE, then
+/// config.json, then a default.
+fn Store.open(root: str, home: str) -> Store needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let s = Store.open_at(root, "", home)
+    let c = object_file(s.config_path())
+    s.workspace = s.expanded(c.d.text_of(c.d.named(c.v, "workspace")))
+    if s.workspace == "" { s.workspace = if env_var("DATA") is .Some(_) { std.path.join(root, "workspace") } else { s.expanded("~/Maquettes") } }
+    if env_var("WORKSPACE") is .Some(folder) { s.workspace = folder }
+    try_make_dirs(s.workspace)
+    s.migrate_first_layout()
+    s
+}
+
+/// The first version kept maquettes as `projects/<id>.json`, with shared images, and fonts among
+/// the maquettes.
+fn Store.migrate_first_layout(mut s: Store) needs { std.sys.Clock, std.sys.Fs } {
+    let folder = std.path.join(s.root, "projects")
+    if !is_dir(folder) { return }
+    let done = std.path.join(s.root, "legacy-projects")
+    for e in list_dir(folder) {
+        if !e.name.ends_with(".json") { continue }
+        let path = std.path.join(folder, e.name)
+        s.migrate_first_maquette(path) catch { Fail => continue }
+        try_make_dirs(done)
+        std.sys.Fs.rename(path, std.path.join(done, e.name)) catch { std.sys.IoError => () }
+    }
+    let fonts = std.path.join(s.workspace, "fonts")
+    for e in list_dir(fonts) { copy_new(std.path.join(fonts, e.name), std.path.join(s.root, "fonts/${e.name}")) }
+}
+
+/// Makes a maquette of a file of the first version; an error when it is not one. One that cannot
+/// be written is left out.
+fn Store.migrate_first_maquette(mut s: Store, path: str) needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let d = Doc.new()
+    let v = d.parse_text(std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } })?
+    let p = d.read_project(v)?
+    p.migrate(mut d)
+    let id = p.id.clone()
+    if s.exists(id) { return }
+    let whole = d.project_record(p, true)
+    let text = d.compact(whole)
+    let _ = s.write_new_project(move d, move p) catch { Fail => return }
+    // The images it uses.
+    let at: u64 = 0
+    loop {
+        let found = at + find_word(text.view_range(at, text.len()), "asset:")
+        if found >= text.len() { return }
+        at = found + 6
+        let end = at
+        while end < text.len() && (is_letter(text.byte(end)) || is_digit(text.byte(end)) || text.byte(end) == '.') { end += 1 }
+        let file = std.text.from_utf8_lossy(text.view_range(at, end))
+        let source = std.path.join(s.root, "assets/$file")
+        if file == "" || !is_file(source) { continue }
+        try_make_dirs(s.assets_dir(id))
+        copy_over(source, std.path.join(s.assets_dir(id), file))
+    }
+}
+
+/// Changes the folder where new projects are made (created if needed) and remembers it.
+fn Store.set_workspace(mut s: Store, given: str) needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    make_folder(given)?
+    let folder = std.sys.Fs.resolve(given) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    s.set_config("workspace", folder)?
+    s.workspace = folder
+    s.open.clear()
+}
+
+/// The store of machine folder `root` and folder of projects `workspace`.
+fn Store.open_at(root: str, workspace: str, home: str) -> Store needs { std.sys.Fs } {
+    for d in ["history", "trash", "figma-cache", "thumbs", "fonts", "inbox"] { try_make_dirs(std.path.join(root, d)) }
+    if workspace != "" { try_make_dirs(workspace) }
+    Store { root: root.clone(), home: home.clone(), workspace: workspace.clone(), open: [], registry: [], registry_at: 0, chosen: "", session_pages: Map.new(), held: [] }
+}
+
+/// `~/…` as a whole path.
+fn Store.expanded(s: Store, path: str) -> str { if path.starts_with("~/") && s.home != "" { std.path.join(s.home, path[2..path.len()].clone()) } else { path.clone() } }
+
+// ---------------------------------------------------------------------------------------------
+// Locks
+
+/// Takes the advisory lock file `path` unless another process has it; whether it is taken.
+fn Store.try_take(mut s: Store, path: str) -> bool needs { std.sys.Fs } fails { Fail } {
+    for i in 0..s.held.len() {
+        if s.held[i].path == path {
+            s.held[i].n += 1
+            return true
+        }
+    }
+    make_folder(folder_of(path))?
+    let fd = std.sys.Fs.open(path, .ReadWriteCreate) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot open $path: ${io_text(kind)}" } }
+    std.sys.Fs.lock(fd, .ExclusiveNonBlocking) catch { std.sys.IoError { kind, .. } => {
+        std.sys.Fs.close_quiet(move fd)
+        if kind == .WouldBlock { return false }
+        fail Fail { why: "cannot lock $path: ${io_text(kind)}" }
+    } }
+    s.held.push(Held { path: path.clone(), fd: move fd, n: 1 })
+    true
+}
+
+/// [[Store.try_take]] (`what` names what it locks), waiting `wait` ms for another process.
+fn Store.take(mut s: Store, path: str, what: str, wait: u64) needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let start = std.sys.Clock.now()
+    let nap: i64 = 5
+    while !s.try_take(path)? {
+        if (std.sys.Clock.now() - start) / 1000000 >= wait { fail Fail { why: "$what is busy: another Botgma process has been changing it for ${wait / 1000} s, try again" } }
+        std.sys.Clock.sleep(std.time.millis(nap))
+        nap = std.num.min(nap * 2, 80)
+    }
+}
+
+/// Lets go of lock `path`, once each time it was taken.
+fn Store.release(mut s: Store, path: str) needs { std.sys.Fs } {
+    for i in 0..s.held.len() {
+        if s.held[i].path != path { continue }
+        s.held[i].n -= 1
+        if s.held[i].n == 0 {
+            let gone = s.held.remove(i) catch { std.NotFound => return }
+            let Held { fd, .. } = move gone
+            std.sys.Fs.close_quiet(move fd)
+        }
+        return
+    }
+}
+
+/// Lets go of everything.
+fn Store.close(move s: Store) needs { std.sys.Fs } {
+    let Store { held, .. } = move s
+    for one in move held {
+        let Held { fd, .. } = move one
+        std.sys.Fs.close_quiet(move fd)
+    }
+}
+
+/// The lock of a maquette, by its id or its name.
+fn Store.lock_path(mut s: Store, id: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let name = id.clone()
+    if !exists(s.meta_path(id)) { if (try s.load(id)) is .Ok(i) { name = s.open[i].id.clone() } }
+    if !safe_name(name) { fail Fail { why: "bad maquette id '$name'" } }
+    std.path.join(s.root, "locks/$name.lock")
+}
+
+/// Takes the lock of maquette `id` (or of that name), to [[Store.release]] after.
+fn Store.lock(mut s: Store, id: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let path = s.lock_path(id)?
+    let file = std.path.file_name(path) catch { std.NotFound => "" }
+    s.take(path, "maquette '${file.replace(".lock", "")}'", LOCK_WAIT)?
+    path
+}
+
+/// The lock of a machine file: a name with a leading dot, which no maquette's lock has.
+fn Store.machine_lock(s: Store, file: str) -> str { std.path.join(s.root, "locks/.$file.lock") }
+
+// ---------------------------------------------------------------------------------------------
+// Settings
+
+/// A JSON object file, empty when it is missing; an error when it is anything else, so that it is
+/// never replaced by a file of one key.
+fn read_object(path: str) -> Json needs { std.sys.Fs } fails { Fail } {
+    let d = Doc.new()
+    let text = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => {
+        if kind != .NotFound { fail Fail { why: "cannot read $path: ${io_text(kind)}" } }
+        let v = d.empty_object()
+        return Json { d, v }
+    } }
+    let v = d.parse_text(text) catch { Fail => V.none() }
+    if v.tag != OBJ { fail Fail { why: "$path is not a JSON object: fix or delete it (left as is)" } }
+    Json { d, v }
+}
+
+/// [[read_object]], empty when it cannot be read.
+fn object_file(path: str) -> Json needs { std.sys.Fs } {
+    read_object(path) catch { Fail => {
+        let d = Doc.new()
+        let v = d.empty_object()
+        Json { d, v }
+    } }
+}
+
+fn Store.config_path(s: Store) -> str { std.path.join(s.root, "config.json") }
+
+/// The project folders of config.json, sorted by id.
+fn registry_in(c: Json) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let projects = c.d.named(c.v, "projects")
+    if projects.tag != OBJ { return out }
+    for i in 0..projects.len() {
+        let e = c.d.entries[projects.a + i]
+        if e.v.tag == STR { out.push((std.text.from_utf8_lossy(c.d.key_text(e.key)), c.d.text_of(e.v))) }
+    }
+    out
+}
+
+/// Reads the list of project folders again when config.json changed.
+fn Store.refresh_registry(mut s: Store) needs { std.sys.Fs } {
+    let at = changed_at(s.config_path())
+    if at != 0 && at == s.registry_at { return }
+    s.registry = registry_in(object_file(s.config_path()))
+    s.registry_at = at
+}
+
+fn Store.write_config(mut s: Store, c: Json) needs { std.sys.Fs } fails { Fail } {
+    write_whole(s.config_path(), c.d.pretty(c.v))?
+    s.registry = registry_in(c)
+    s.registry_at = changed_at(s.config_path())
+}
+
+/// Sets a key of config.json, from the file as it is on disk, under its lock.
+fn Store.set_config(mut s: Store, key: str, value: str) needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let lock = s.machine_lock("config.json")
+    s.take(lock, "Botgma's config.json", LOCK_WAIT)?
+    defer s.release(lock)
+    let c = read_object(s.config_path())?
+    let v = c.d.new_str(value)
+    let k = c.d.key(key)
+    c.v = c.d.with(c.v, k, v)
+    s.write_config(c)?
+}
+
+/// Writes the list of project folders; config.json's lock is held.
+fn Store.write_registry(mut s: Store, list: Vec<(str, str)>) needs { std.sys.Fs } fails { Fail } {
+    let c = read_object(s.config_path())?
+    let fields: Vec<(str, V)> = []
+    for p in list { fields.push((p.0.clone(), c.d.new_str(p.1))) }
+    let projects = c.d.object_of(fields)
+    let k = c.d.key("projects")
+    c.v = c.d.with(c.v, k, projects)
+    s.write_config(c)?
+}
+
+/// The folder registered for project `id`.
+fn Store.registered(mut s: Store, id: str) -> Option<str> needs { std.sys.Fs } {
+    s.refresh_registry()
+    for p in s.registry { if p.0 == id { return .Some(p.1.clone()) } }
+    .None
+}
+
+fn holds_maquette(folder: str) -> bool needs { std.sys.Fs } { exists(std.path.join(folder, META_FILE)) }
+
+/// The folder of a project (its code…); none for a maquette in a folder of its own among others,
+/// the first versions' layout.
+fn Store.project_folder(mut s: Store, id: str) -> Option<str> needs { std.sys.Fs } {
+    let folder = s.registered(id) ?? return .None
+    if holds_maquette(folder) && !holds_maquette(std.path.join(folder, MAQUETTE_DIR)) { .None } else { .Some(folder) }
+}
+
+/// Where the work on a project happens: its folder, else the maquette's own.
+fn Store.work_folder(mut s: Store, id: str) -> str needs { std.sys.Fs } { s.project_folder(id) ?? s.project_dir(id) }
+
+/// The maquette's folder. An id that would leave the folder of maquettes gets one never made.
+fn Store.project_dir(mut s: Store, id: str) -> str needs { std.sys.Fs } {
+    if !safe_name(id) { return std.path.join(s.root, "invalid-maquette-id") }
+    let folder = s.registered(id) ?? return std.path.join(s.workspace, id)
+    let inside = std.path.join(folder, MAQUETTE_DIR)
+    if holds_maquette(folder) && !holds_maquette(inside) { folder } else { inside }
+}
+
+fn Store.meta_path(mut s: Store, id: str) -> str needs { std.sys.Fs } { std.path.join(s.project_dir(id), META_FILE) }
+
+fn Store.assets_dir(mut s: Store, id: str) -> str needs { std.sys.Fs } { std.path.join(s.project_dir(id), "assets") }
+
+fn Store.sessions_dir(s: Store) -> str { std.path.join(s.root, "sessions") }
+
+/// Every maquette: its id and when it last changed (ms), the most recent first.
+fn Store.ids(mut s: Store) -> Vec<(str, u64)> needs { std.sys.Fs } {
+    let out: Vec<(str, u64)> = []
+    for one in s.stamps() { out.push((one.id.clone(), one.stamp.newest())) }
+    out.sort_by { a, b => b.1.cmp(a.1) }
+    out
+}
+
+/// A maquette on this machine: its folder, and what its files look like.
+struct Stamped { id: str, dir: str, stamp: Stamp }
+
+/// The project folders Botgma knows, then the maquettes of the older layout in the folder of projects.
+fn Store.stamps(mut s: Store) -> Vec<Stamped> needs { std.sys.Fs } {
+    s.refresh_registry()
+    let out: Vec<Stamped> = []
+    let known: Vec<str> = []
+    for p in s.registry.clone() {
+        known.push(p.0.clone())
+        let dir = s.project_dir(p.0)
+        if stamp_of(std.path.join(dir, META_FILE)) is .Some(stamp) { out.push(Stamped { id: p.0.clone(), dir, stamp }) }
+    }
+    for e in list_dir(s.workspace) {
+        if known.contains(e.name) { continue }
+        let dir = std.path.join(s.workspace, e.name)
+        if stamp_of(std.path.join(dir, META_FILE)) is .Some(stamp) { out.push(Stamped { id: e.name.clone(), dir, stamp }) }
+    }
+    out
+}
+
+fn Store.exists(mut s: Store, id: str) -> bool needs { std.sys.Fs } { exists(s.meta_path(id)) }
+
+/// Whether `path` is `folder` or inside it.
+fn is_inside(path: str, folder: str) -> bool { path == folder || (path.starts_with(folder) && (folder.ends_with("/") || path.byte(folder.len()) == '/')) }
+
+/// The project whose folder holds `dir`, the deepest one; "" for none.
+fn Store.project_at(mut s: Store, dir: str) -> str needs { std.sys.Fs } {
+    let dir = resolved(dir) ?? return ""
+    let found = s.project_holding(dir)
+    if found != "" { return found }
+    s.project_holding(main_checkout_path(dir) ?? return "")
+}
+
+fn Store.project_holding(mut s: Store, dir: str) -> str needs { std.sys.Fs } {
+    s.refresh_registry()
+    let best = ""
+    let depth: u64 = 0
+    for p in s.registry.clone() {
+        let deep = std.text.count(p.1, "/")
+        if is_inside(dir, p.1) && deep >= depth && s.exists(p.0) {
+            best = p.0.clone()
+            depth = deep
+        }
+    }
+    best
+}
+
+/// A free id for a new maquette: its name as an id, numbered when taken.
+fn Store.free_id(s: Store, name: str) -> str needs { std.sys.Fs } {
+    let base = slug(name)
+    if base == "" { base = "project" }
+    let id = base.clone()
+    let n: u64 = 2
+    loop {
+        let taken = holds_maquette(std.path.join(s.workspace, id))
+        for p in s.registry { if p.0 == id { taken = true } }
+        if !taken { return id }
+        id = "$base-$n"
+        n += 1
+    }
+}
+
+/// Opens a project folder, new or existing: its maquette is `<folder>/botgma/`, made when
+/// missing; a worktree of a repository opens the main checkout's. Its rank in `s.open`.
+fn Store.open_folder(mut s: Store, given: str) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    make_folder(given)?
+    let folder = resolved(given) ?? fail Fail { why: "$given: ${io_text(.NotFound)}" }
+    s.refresh_registry()
+    let known = false
+    for p in s.registry { if p.1 == folder { known = true } }
+    if !known { if main_checkout_path(folder) is .Some(same) { if exists(same) { folder = same } } }
+    // A project's botgma/ folder stands for the project.
+    if folder.ends_with("/$MAQUETTE_DIR") && holds_maquette(folder) { folder = folder_of(folder) }
+    let workspace = resolved(s.workspace) ?? s.workspace.clone()
+    if folder == workspace { fail Fail { why: "$folder is Botgma's folder of maquettes: open one of its maquettes, or a project's folder" } }
+    let name = std.path.file_name(folder) catch { std.NotFound => "Project" }
+    if folder_of(folder) == workspace && holds_maquette(folder) && s.registered(name) is .None { return s.load(name)? }
+    if s.opened(folder) is .Some(id) { return s.load(id)? }
+    // One step: the app and an agent that open the folder together get one maquette.
+    let lock = s.machine_lock("config.json")
+    s.take(lock, "Botgma's config.json", LOCK_WAIT)?
+    defer s.release(lock)
+    s.register(folder, name)?
+}
+
+/// The project registered for a folder that still has its maquette.
+fn Store.opened(mut s: Store, folder: str) -> Option<str> needs { std.sys.Fs } {
+    s.refresh_registry()
+    for p in s.registry.clone() { if p.1 == folder { return if s.exists(p.0) { .Some(p.0.clone()) } else { .None } } }
+    .None
+}
+
+fn Store.register(mut s: Store, folder: str, name: str) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    if s.opened(folder) is .Some(id) { return s.load(id)? }
+    // A new id, never the one of a maquette gone from this folder (its undo history).
+    let id = s.free_id(name)
+    let before = s.registry.clone()
+    let list = before.clone()
+    list.retain { p => p.1 != folder }
+    list.push((id.clone(), folder.clone()))
+    s.write_registry(list)?
+    if s.exists(id) {
+        // A maquette that does not load stays out of the list.
+        return s.load(id) catch { Fail { why } => {
+            let kept = try s.write_registry(before)
+            if kept is .Err(e) { fail Fail { why: "$why (and it stays in the list of mockups: ${e.why})" } }
+            fail Fail { why }
+        } }
+    }
+    let d = Doc.new()
+    let p = Project.new(mut d, id, name)
+    let i = s.write_new_project(move d, move p)?
+    s.seed_document(id)?
+    i
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading and writing maquettes
+
+/// The maquette `id` (or of that name), read again when its files changed: its rank in `s.open`.
+fn Store.load(mut s: Store, id: str) -> u64 needs { std.sys.Fs } fails { Fail } {
+    let meta = s.meta_path(id)
+    let Some(stamp) = stamp_of(meta) else {
+        for other in s.ids() {
+            let i = s.load(other.0) catch { Fail => continue }
+            if eq_fold(s.open[i].p.name, id) { return i }
+        }
+        fail Fail { why: "maquette '$id' not found (use projects action=list)" }
+    }
+    let at = s.rank(id)
+    if at is .Some(i) { if s.open[i].stamp == stamp { return i } }
+    if at is .Some(i) { s.open[i].p = s.open[i].read_files(meta, stamp)? } else {
+        let m = Open.unread(id, s.assets_dir(id))
+        m.p = m.read_files(meta, stamp)?
+        m.base = m.d.size()
+        s.open.push(m)
+    }
+    let i = at ?? s.open.len() - 1
+    s.open[i].stamp = stamp.clone()
+    if s.move_older_brief(i, stamp) { s.open[i].stamp = stamp_of(meta) ?? stamp }
+    i
+}
+
+/// The rank of maquette `id` among those in memory.
+fn Store.rank(s: Store, id: str) -> Option<u64> {
+    s.open.find_index { m => m.id == id }
+}
+
+/// Drops maquette `id` from memory: it is read again from its files.
+fn Store.forget(mut s: Store, id: str) { s.open.retain { m => m.id != id } }
+
+/// Drops the maquettes whose documents grew past a few times their size: values pile up there as
+/// they change. Between two commands only: a command keeps their ranks and values.
+fn Store.drop_heavy(mut s: Store) { s.open.retain { m => m.d.size() <= m.base * 4 + 1000000 } }
+
+/// A maquette whose files are not written yet.
+fn Open.new(move d: Doc, move p: Project, assets: str) -> Open {
+    Open { id: p.id.clone(), stamp: Stamp { meta: FileStat { at: 0, len: 0 }, pages_dir: 0, pages: [] }, base: d.size(), d, p, assets: assets.clone() }
+}
+
+/// The maquette `id` before its files are read.
+fn Open.unread(id: str, assets: str) -> Open {
+    let p = Project { id: id.clone(), name: "", variables: V.none(), styles: V.none(), brief: V.none(), tokens: V.none(), pages: [], next_id: 0 }
+    Open.new(Doc.new(), move p, assets)
+}
+
+/// Reads the maquette whose `maquette.json` is `meta` from its files, as they are at `stamp`.
+fn Open.read_files(mut m: Open, meta: str, stamp: Stamp) -> Project needs { std.sys.Fs } fails { Fail } {
+    let text = std.sys.Fs.read(meta) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    let v = m.d.parse_text(text) catch { Fail { why } => fail Fail { why: "corrupt $meta: $why" } }
+    let p = m.d.read_project(v) catch { Fail { why } => fail Fail { why: "corrupt $meta: $why" } }
+    p.id = m.id.clone()
+    let dir = std.path.join(folder_of(meta), "pages")
+    for n in 0..p.pages.len() {
+        let id = p.pages[n].id.clone()
+        if !safe_name(id) { fail Fail { why: "corrupt $meta: bad page id '$id'" } }
+        // A page whose file did not change keeps its layers.
+        let now = stamp.page(id)
+        if now is .Some(a) { if m.stamp.page(id) is .Some(b) { if a == b {
+            let kept = V.none()
+            for old in m.p.pages { if old.id == id { kept = old.children } }
+            if kept.is_some() {
+                p.pages[n].children = kept
+                continue
+            }
+        } } }
+        let file = std.path.join(dir, "$id.json")
+        p.pages[n].children = m.d.empty_list()
+        let text = std.sys.Fs.read(file) catch { std.sys.IoError { kind, .. } => {
+            // Not an empty page: saving it so would lose its layers.
+            if kind != .NotFound { fail Fail { why: "cannot read $file: ${io_text(kind)}" } }
+            continue
+        } }
+        let v = m.d.parse_text(text) catch { Fail { why } => fail Fail { why: "corrupt $file: $why" } }
+        if v.tag != OBJ { fail Fail { why: "corrupt $file: a page is not an object" } }
+        p.pages[n].children = m.d.list_or_empty(v, "children") catch { Fail { why } => fail Fail { why: "corrupt $file: $why" } }
+    }
+    p.tokens = V.none()
+    p.migrate(mut m.d)
+    // A git merge brings layers made elsewhere, or maquette.json lost its counter.
+    p.next_id = std.num.max(p.next_id, p.highest_id(m.d))
+    p
+}
+
+/// Writes maquette `i` as a change of `before`, with an undo step; its lock is held. It is back
+/// as it was when it cannot be written.
+fn Store.save(mut s: Store, i: u64, before: Project) needs { std.sys.Fs } fails { Fail } {
+    let id = s.open[i].id.clone()
+    let patch = s.open[i].step_from(before)
+    try {
+        if patch.len() > 0 {
+            s.push_step(id, "undo", patch)?
+            s.clear_steps(id, "redo")
+        }
+        s.write_files(i, before.pages)?
+    } catch { Fail { why } => {
+        s.open[i].p = before.clone()
+        fail Fail { why }
+    } }
+}
+
+/// Changes a maquette with `change`, as one undo step; its lock is held.
+fn Store.edit<R>(mut s: Store, project: str, change: |mut Open| -> R fails E) -> R needs { std.sys.Fs } fails { Fail, E } {
+    let i = s.load(project)?
+    let before = s.open[i].p.clone()
+    // What a refused change did is not kept.
+    errdefer { s.open[i].p = before.clone() }
+    let out = change(mut s.open[i])?
+    s.save(i, before)?
+    out
+}
+
+/// The step from the maquette back to `before`, as its file holds it; empty for none.
+fn Open.step_from(mut m: Open, before: Project) -> std.bytes.Bytes {
+    let mark = m.d.mark()
+    let patch = m.d.step_between(before, m.p)
+    let out = if patch.is_some() { m.d.compact(patch) } else { std.bytes.Bytes.new() }
+    m.d.reset(mark)
+    out
+}
+
+/// Writes maquette `i`: the pages that are not as in `before`, then maquette.json, the last file
+/// written.
+fn Store.write_files(mut s: Store, i: u64, before: Vec<Sheet>) needs { std.sys.Fs } fails { Fail } {
+    let meta = s.meta_path(s.open[i].id.clone())
+    let dir = std.path.join(folder_of(meta), "pages")
+    make_dirs(dir)?
+    s.open[i].write_pages(dir, before)?
+    s.open[i].write_meta(meta)?
+    s.open[i].stamp = stamp_of(meta) ?? s.open[i].stamp.clone()
+}
+
+/// Most lists and objects one in the other in a layer, about two a level of layers: a file is read
+/// back up to 127, those that hold the layer included.
+const MAX_LEVELS: u64 = 120
+
+/// How many lists and objects of `v` are one in the other.
+fn Doc.nesting(d: Doc, v: V) -> u64 {
+    let most: u64 = 0
+    if v.tag == ARR { for i in 0..v.len() { most = std.num.max(most, d.nesting(d.at(v, i))) } } else if v.tag == OBJ {
+        for i in v.a..v.a + v.len() { most = std.num.max(most, d.nesting(d.entries[i].v)) }
+    } else { return 0 }
+    most + 1
+}
+
+/// Writes the pages that are not as in `before` to the folder `dir`; files of deleted ones go.
+fn Open.write_pages(mut m: Open, dir: str, before: Vec<Sheet>) needs { std.sys.Fs } fails { Fail } {
+    let kept: Vec<bool> = []
+    for pg in m.p.pages {
+        if !safe_name(pg.id) { fail Fail { why: "bad page id '${pg.id}'" } }
+        let same = false
+        for o in before { if o.id == pg.id {
+            same = m.d.equal(o.children, pg.children)
+            break
+        } }
+        // The list of the page is one more.
+        if !same && m.d.nesting(pg.children) > MAX_LEVELS + 1 {
+            fail Fail { why: "page \"${pg.name}\": too many layers one in the other (about ${MAX_LEVELS / 2} at most), nothing written" }
+        }
+        kept.push(same)
+    }
+    for n in 0..m.p.pages.len() {
+        let (id, children, same) = (m.p.pages[n].id.clone(), m.p.pages[n].children, kept[n])
+        let file = std.path.join(dir, "$id.json")
+        if same && exists(file) { continue }
+        let mark = m.d.mark()
+        let page = m.d.record([("children", children)])
+        let text = m.d.pretty(page)
+        m.d.reset(mark)
+        write_whole(file, text)?
+    }
+    for e in list_dir(dir) {
+        if !e.name.ends_with(".json") { continue }
+        let there = false
+        for pg in m.p.pages { if e.name == "${pg.id}.json" { there = true } }
+        if !there { remove_file(std.path.join(dir, e.name)) }
+    }
+}
+
+/// Writes maquette.json (`path`): everything but the layers.
+fn Open.write_meta(mut m: Open, path: str) needs { std.sys.Fs } fails { Fail } {
+    let mark = m.d.mark()
+    let v = m.d.project_record(m.p, false)
+    let text = m.d.pretty(v)
+    m.d.reset(mark)
+    write_whole(path, text)?
+}
+
+/// The whole maquette, its layers too.
+fn Open.whole(mut m: Open) -> V { m.d.project_record(m.p, true) }
+
+/// Writes a new maquette; its rank in `s.open`.
+fn Store.write_new_project(mut s: Store, move d: Doc, move p: Project) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let id = p.id.clone()
+    let lock = s.lock(id)?
+    s.forget(id)
+    defer s.release(lock)
+    s.open.push(Open.new(move d, move p, s.assets_dir(id)))
+    let i = s.open.len() - 1
+    s.write_files(i, [])?
+    i
+}
+
+/// The brief fields an older version kept in maquette.json go to the end of project.md, once,
+/// then leave it and the saved alternatives. Whether maquette.json was written again. When
+/// project.md cannot be written, or the maquette changed since `read_at`, they stay.
+fn Store.move_older_brief(mut s: Store, i: u64, read_at: Stamp) -> bool needs { std.sys.Fs } {
+    if s.open[i].d.older_text(s.open[i].p.brief) == "" { return false }
+    let id = s.open[i].id.clone()
+    let lock = s.lock_path(id) catch { Fail => return false }
+    if !(s.try_take(lock) catch { Fail => false }) { return false }
+    let done = s.move_older_brief_locked(i, read_at)
+    s.release(lock)
+    done
+}
+
+fn Store.move_older_brief_locked(mut s: Store, i: u64, read_at: Stamp) -> bool needs { std.sys.Fs } {
+    let id = s.open[i].id.clone()
+    if stamp_of(s.meta_path(id)) != .Some(read_at.clone()) { return false }
+    let index = s.read_index(id) catch { Fail => Index { versions: [Version { id: 0, description: "", created: 0 }], current: 0 } }
+    let doc = ""
+    if (try s.document_path(id, "project.md")) is .Ok(file) { doc = unix_lines(text_at(file) ?? "") }
+    // One section per distinct brief: alternatives often hold a copy of the default's.
+    let briefs: Vec<(str, Vec<str>)> = [(s.open[i].d.older_text(s.open[i].p.brief), [version_label(index.current)])]
+    let saved: Vec<u64> = []
+    for v in index.versions {
+        if v.id == index.current { continue }
+        let other = s.read_version(id, v.id) catch { Fail => continue }
+        let text = other.d.older_text(other.p.brief)
+        if text == "" { continue }
+        saved.push(v.id)
+        let seen = false
+        for b in 0..briefs.len() {
+            if briefs[b].0 == text {
+                briefs[b].1.push(version_label(v.id))
+                seen = true
+            }
+        }
+        if !seen { briefs.push((text, [version_label(v.id)])) }
+    }
+    let sections: Vec<str> = []
+    for b in briefs {
+        let section = "## Brief (former Moodboard: ${std.text.join(b.1, ", ")})\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n${b.0}"
+        // Already there: another app moved it.
+        if !doc.contains(section) { sections.push(section) }
+    }
+    if sections.len() > 0 { let _ = s.edit_document(id, "project.md", std.text.join(sections, "\n\n"), .None) catch { Fail => return false } }
+    for v in saved {
+        let other = s.read_version(id, v) catch { Fail => continue }
+        other.p.brief = other.d.without_older(other.p.brief)
+        // A version that cannot be written keeps them: its next opening adds them again.
+        s.write_version(id, v, mut other) catch { Fail => () }
+    }
+    s.open[i].p.brief = s.open[i].d.without_older(s.open[i].p.brief)
+    // Only maquette.json: a page this load could not read must not be written over empty.
+    s.open[i].write_meta(s.meta_path(id)) catch { Fail => return false }
+    true
+}
+
+/// A new project: the folder `<workspace>/<name>/`, numbered when taken.
+fn Store.create(mut s: Store, name: str) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let base = slug(name)
+    if base == "" { base = "project" }
+    let folder = std.path.join(s.workspace, base)
+    let n: u64 = 2
+    while exists(folder) {
+        folder = std.path.join(s.workspace, "$base-$n")
+        n += 1
+    }
+    let i = s.open_folder(folder)?
+    if s.open[i].p.name == name { return i }
+    let id = s.open[i].id.clone()
+    let lock = s.lock(id)?
+    let done = try s.rename_new(id, name)
+    s.release(lock)
+    done?
+}
+
+/// Names a new maquette, without an undo step; its lock is held.
+fn Store.rename_new(mut s: Store, id: str, name: str) -> u64 needs { std.sys.Fs } fails { Fail } {
+    let i = s.load(id)?
+    let before = s.open[i].p.clone()
+    s.open[i].p.name = name.clone()
+    s.write_files(i, before.pages) catch { Fail { why } => {
+        s.open[i].p = before.clone()
+        fail Fail { why }
+    } }
+    i
+}
+
+/// A copy of a maquette (layers, variables, styles, documents, images) under a new name.
+fn Store.duplicate(mut s: Store, id: str, name: str) -> u64 needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let source = s.load(id)?
+    let source_id = s.open[source].id.clone()
+    let copy = s.create(name)?
+    let copy_id = s.open[copy].id.clone()
+    let source = s.load(source_id)?
+    let d = Doc.new()
+    let whole = s.open[source].whole()
+    let v = d.import(s.open[source].d, whole)
+    let p = d.read_project(v)?
+    p.id = copy_id.clone()
+    p.name = name.clone()
+    let i = s.write_new_project(move d, move p)?
+    for folder in s.document_folders(source_id)? { let _ = s.create_document_folder(copy_id, folder)? }
+    for doc in s.documents(source_id)? { let _ = s.write_document(copy_id, doc.name, doc.text)? }
+    let (r#from, to) = (s.assets_dir(source_id), s.assets_dir(copy_id))
+    if is_dir(r#from) {
+        try_make_dirs(to)
+        for e in list_dir(r#from) { copy_over(std.path.join(r#from, e.name), std.path.join(to, e.name)) }
+    }
+    i
+}
+
+/// A new folder of Botgma's trash, named after `name` and the time.
+fn Store.trash_dir(s: Store, name: str) -> str needs { std.sys.Clock } { std.path.join(s.root, "trash/$name-${now_ms()}") }
+
+/// Moves a maquette (never the project's other files) to Botgma's trash, and forgets the project.
+fn Store.trash(mut s: Store, id: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    if !s.exists(id) { fail Fail { why: "no maquette \"$id\"" } }
+    let dest = s.trash_dir(id)
+    move_folder(s.project_dir(id), dest) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot move the maquette to the trash: ${io_text(kind)}" } }
+    if s.registered(id) is .Some(_) {
+        let lock = s.machine_lock("config.json")
+        // The maquette is gone already: an entry left in the list shows nothing.
+        if (try s.take(lock, "Botgma's config.json", LOCK_WAIT)) is .Ok(_) {
+            s.refresh_registry()
+            let list = s.registry.clone()
+            list.retain { p => p.0 != id }
+            s.write_registry(list) catch { Fail => () }
+            s.release(lock)
+        }
+    }
+    s.forget(id)
+    remove_all(std.path.join(s.root, "history/$id"))
+    dest
+}
+
+// ---------------------------------------------------------------------------------------------
+// Undo and redo
+
+fn Store.steps_dir(s: Store, id: str, kind: str) -> str { std.path.join(s.root, "history/$id/$kind") }
+
+/// The files of the undo or redo steps, oldest first.
+fn Store.steps(s: Store, id: str, kind: str) -> Vec<str> needs { std.sys.Fs } {
+    let dir = s.steps_dir(id, kind)
+    let out: Vec<str> = []
+    for e in list_dir(dir) { out.push(std.path.join(dir, e.name)) }
+    out
+}
+
+fn Store.push_step(s: Store, id: str, kind: str, patch: [u8]) needs { std.sys.Fs } fails { Fail } {
+    let dir = s.steps_dir(id, kind)
+    make_dirs(dir)?
+    let steps = s.steps(id, kind)
+    let next: u64 = 1
+    if steps.len() > 0 {
+        let last = std.path.file_name(steps[steps.len() - 1]) catch { std.NotFound => "" }
+        let dot = find(last, '.')
+        next = (std.num.parse_u64(last[0..dot]) catch { std.Malformed | std.Overflow => 0 }) + 1
+    }
+    let name = ""
+    std.text.push_u64_pad_start(mut name, next, 8, std.text.Char('0'))
+    write_whole(std.path.join(dir, "$name.json"), patch)?
+    if steps.len() + 1 > MAX_HISTORY { for i in 0..steps.len() + 1 - MAX_HISTORY { remove_file(steps[i]) } }
+}
+
+fn Store.clear_steps(s: Store, id: str, kind: str) needs { std.sys.Fs } { for file in s.steps(id, kind) { remove_file(file) } }
+
+/// Takes back the last change, or makes it again; false when there is none. The maquette's lock is
+/// held.
+fn Store.step(mut s: Store, id: str, undo: bool) -> bool needs { std.sys.Fs } fails { Fail } {
+    let (r#from, to) = if undo { ("undo", "redo") } else { ("redo", "undo") }
+    let steps = s.steps(id, r#from)
+    if steps.len() == 0 { return false }
+    let file = steps[steps.len() - 1].clone()
+    let text = std.sys.Fs.read(file) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot read the history step: ${io_text(kind)}" } }
+    let i = s.load(id)?
+    let patch = s.open[i].d.parse_text(text) catch { Fail { why } => {
+        // A corrupt step would block every step behind it.
+        remove_file(file)
+        fail Fail { why: "history step dropped, it is corrupt: $why" }
+    } }
+    let before = s.open[i].p.clone()
+    let restored = s.open[i].d.restored(before, patch)?
+    // A step an older version recorded brings back neither its Moodboard nor its brief fields.
+    restored.migrate(mut s.open[i].d)
+    restored.brief = s.open[i].d.without_older(restored.brief)
+    s.open[i].p = restored
+    let inverse = s.open[i].step_from(before)
+    try {
+        if inverse.len() > 0 { s.push_step(s.open[i].id, to, inverse)? }
+        s.write_files(i, before.pages)?
+    } catch { Fail { why } => {
+        s.open[i].p = before.clone()
+        fail Fail { why }
+    } }
+    remove_file(file)
+    true
+}
+
+/// `cur` with a step applied; the first versions' steps are whole maquettes.
+fn Doc.restored(mut d: Doc, cur: Project, patch: V) -> Project fails { Fail } {
+    if d.named(patch, "pages").tag != ARR { return d.apply_step(cur, patch) }
+    let p = d.read_project(patch)?
+    p.id = cur.id.clone()
+    p
+}
+
+// ---------------------------------------------------------------------------------------------
+// What is shown and worked on now
+
+fn Store.state_path(s: Store) -> str { std.path.join(s.root, "state.json") }
+
+/// Changes keys of state.json as one step; without its lock when it cannot be taken soon.
+fn Store.set_state(mut s: Store, r#from: Doc, fields: Vec<(str, V)>) needs { std.sys.Clock, std.sys.Fs } {
+    let lock = s.machine_lock("state.json")
+    let held = (try s.take(lock, "Botgma's state.json", STATE_LOCK_WAIT)) is .Ok(_)
+    let c = object_file(s.state_path())
+    for f in fields {
+        let v = c.d.import(r#from, f.1)
+        let k = c.d.key(f.0)
+        c.v = c.d.with(c.v, k, v)
+    }
+    write_whole(s.state_path(), c.d.pretty(c.v)) catch { Fail => () }
+    if held { s.release(lock) }
+}
+
+/// The value of a key of state.json as text, "" for none.
+fn Store.state_text(s: Store, key: str) -> str needs { std.sys.Fs } {
+    let c = object_file(s.state_path())
+    c.d.text_of(c.d.named(c.v, key))
+}
+
+/// Makes `project` this session's, and `page` the one it works on, without changing what the app
+/// shows.
+fn Store.work_on(mut s: Store, project: str, page: str) {
+    s.chosen = project.clone()
+    s.session_pages.insert(project.clone(), page.clone())
+}
+
+/// The project this session made active, if it still exists; "" for none.
+fn Store.chosen_project(mut s: Store) -> str needs { std.sys.Fs } {
+    let id = s.chosen.clone()
+    if id != "" && s.exists(id) { id } else { "" }
+}
+
+/// The maquette and page the app shows ("" for no page), this session's too.
+fn Store.set_active(mut s: Store, project: str, page: Option<str>) needs { std.sys.Clock, std.sys.Fs } {
+    s.chosen = project.clone()
+    let d = Doc.new()
+    let shown = d.new_str(project)
+    let at = if page is .Some(id) { d.new_str(id) } else { V.null() }
+    s.set_state(d, [("project", shown), ("page", at)])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Images
+
+/// Imports an image (a file, an address, a data URI) into the maquette's assets: "asset:<file>".
+fn Store.import_asset(mut s: Store, project: str, src: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Fail } {
+    if src == "placeholder" { return src.clone() }
+    if src.starts_with("asset:") {
+        if asset_file(src).len() == 0 { fail Fail { why: "bad image reference '$src'" } }
+        return src.clone()
+    }
+    if src.starts_with("http://") || src.starts_with("https://") { return s.store_asset(project, downloaded_image(src)?, src)? }
+    if src.starts_with("data:") {
+        let at = src.find(";base64,") catch { std.NotFound => fail Fail { why: "only base64 data URIs are supported" } }
+        let bytes = std.enc.base64_decode_vec(trim(src[at + 8..src.len()]), .Standard) catch { std.Malformed => fail Fail { why: "not base64" } }
+        return s.store_asset(project, bytes, src)?
+    }
+    let path = s.expanded(src)
+    let st = stat_of(path) ?? fail Fail { why: "cannot read image '$src': No such file or directory (os error 2)" }
+    // Only a regular file of image size: never a device, a pipe or a folder.
+    if st.kind != .File || st.len > MAX_IMAGE { fail Fail { why: "'$src' is not an image file under ${MAX_IMAGE >> 20} MB" } }
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot read image '$src': ${io_text(kind)}" } }
+    s.store_asset(project, bytes, src)?
+}
+
+fn Store.store_asset(mut s: Store, project: str, bytes: Vec<u8>, src: str) -> str needs { std.sys.Fs } fails { Fail } { store_image(s.assets_dir(project), bytes, src)? }
+
+/// Keeps an image in the folder `dir`; its reference. `src` says where it comes from.
+fn store_image(dir: str, bytes: Vec<u8>, src: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let ext = image_kind(bytes)
+    if ext == "" { fail Fail { why: "'$src' is not a supported image (png, jpg, gif, webp, svg)" } }
+    let name = "${hash_name(bytes)}.$ext"
+    make_dirs(dir)?
+    let file = std.path.join(dir, name)
+    if !exists(file) { write_whole(file, bytes)? }
+    "asset:$name"
+}

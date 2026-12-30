@@ -1,0 +1,240 @@
+namespace engine
+
+// Paths being made: `tiny-skia-path`'s `path_builder.rs`.
+
+/// A path of its own, its points already in pixels: what [[Contour]] is in a painting.
+struct Track {
+    verbs: Vec<u8>
+    points: Vec<Pt>
+    /// The box of its points, once measured.
+    lo: Pt
+    hi: Pt
+    /// The point its last contour starts at.
+    start: u64
+    /// The last contour is closed: what is drawn next starts a new one.
+    closed: bool
+}
+
+fn Track.new() -> Track { Track { verbs: [], points: [], lo: ORIGIN, hi: ORIGIN, start: 0, closed: true } }
+
+fn Track.clear(mut t: Track) {
+    t.verbs.clear()
+    t.points.clear()
+    t.start = 0
+    t.closed = true
+}
+
+/// Measures its points; false when there are none, or some are not numbers.
+fn Track.measure(mut t: Track) -> bool {
+    if t.points.is_empty() { return false }
+    let (lo, hi) = (t.points[0], t.points[0])
+    // What is not a finite number, times 0, is not 0: nor is the sum.
+    let odd: f32 = 0.0
+    for q in t.points.view_of() {
+        lo = Pt { x: if q.x < lo.x { q.x } else { lo.x }, y: if q.y < lo.y { q.y } else { lo.y } }
+        hi = Pt { x: if q.x > hi.x { q.x } else { hi.x }, y: if q.y > hi.y { q.y } else { hi.y } }
+        odd += q.x * 0.0 + q.y * 0.0
+    }
+    t.lo = lo
+    t.hi = hi
+    odd == 0.0
+}
+
+/// Moves a measured path.
+fn Track.shift_by(mut t: Track, x: f32, y: f32) {
+    let m = shift(x, y)
+    m.move_all(mut t.points)
+    t.lo = m.to(t.lo)
+    t.hi = m.to(t.hi)
+}
+
+fn Track.last(t: Track) -> Pt { if t.points.is_empty() { ORIGIN } else { t.points[t.points.len() - 1] } }
+
+fn Track.move_to(mut t: Track, a: Pt) {
+    if !t.verbs.is_empty() && t.verbs[t.verbs.len() - 1] == MOVE {
+        t.points[t.points.len() - 1] = a
+        return
+    }
+    t.start = t.points.len()
+    t.closed = false
+    t.verbs.push(MOVE)
+    t.points.push(a)
+}
+
+@inline
+fn Track.reopen(mut t: Track) { if t.closed { t.move_to(if t.start < t.points.len() { t.points[t.start] } else { ORIGIN }) } }
+
+fn Track.line_to(mut t: Track, a: Pt) {
+    t.reopen()
+    t.verbs.push(LINE)
+    t.points.push(a)
+}
+
+fn Track.quad_to(mut t: Track, a: Pt, b: Pt) {
+    t.reopen()
+    t.verbs.push(QUAD)
+    t.points.push(a)
+    t.points.push(b)
+}
+
+fn Track.cubic_to(mut t: Track, a: Pt, b: Pt, c: Pt) {
+    t.reopen()
+    t.verbs.push(CUBIC)
+    t.points.push(a)
+    t.points.push(b)
+    t.points.push(c)
+}
+
+fn Track.close(mut t: Track) {
+    if !t.verbs.is_empty() && t.verbs[t.verbs.len() - 1] != CLOSE { t.verbs.push(CLOSE) }
+    t.closed = true
+}
+
+/// Becomes a rectangle.
+fn Track.rect(mut t: Track, x: f32, y: f32, w: f32, h: f32) {
+    t.clear()
+    t.move_to(pt(x, y))
+    t.line_to(pt(x + w, y))
+    t.line_to(pt(x + w, y + h))
+    t.line_to(pt(x, y + h))
+    t.close()
+}
+
+/// Moves its last point.
+fn Track.pull(mut t: Track, a: Pt) { if t.points.is_empty() { t.move_to(a) } else { t.points[t.points.len() - 1] = a } }
+
+/// Whether all its points from `from` on are the same.
+fn Track.is_dot(t: Track, from: u64) -> bool {
+    let i = from + 1
+    while i < t.points.len() {
+        if t.points[i] != t.points[from] { return false }
+        i += 1
+    }
+    true
+}
+
+/// Goes back along the first contour of another path, from its end.
+fn Track.go_back(mut t: Track, other: Track) {
+    let (i, at) = (other.verbs.len(), other.points.len())
+    while i > 0 {
+        i -= 1
+        let verb = other.verbs[i]
+        if verb == MOVE { return }
+        let p = other.points.view_of()
+        match verb {
+            LINE => t.line_to(p[at - 2])
+            QUAD => t.quad_to(p[at - 2], p[at - 3])
+            CUBIC => t.cubic_to(p[at - 2], p[at - 3], p[at - 4])
+            _ => {}
+        }
+        at -= verb_points(verb)
+    }
+}
+
+fn Track.add_all(mut t: Track, other: Track) {
+    if t.start != 0 { t.start = t.points.len() + other.start }
+    for v in other.verbs { t.verbs.push(v) }
+    for a in other.points { t.points.push(a) }
+}
+
+/// The weight of a conic that is a quarter of a circle.
+const QUARTER: f32 = 0.70710677
+
+@derive(Copy)
+struct Conic { a: Pt, b: Pt, c: Pt, w: f32 }
+
+/// A conic from the last point, as quads close enough to it.
+fn Track.conic_to(mut t: Track, b: Pt, c: Pt, w: f32) {
+    if w == 1.0 { return t.quad_to(b, c) }
+    t.reopen()
+    let a = t.last()
+    let k = (w - 1.0) / (4.0 * (2.0 + (w - 1.0)))
+    let off = pt(k * (a.x - 2.0 * b.x + c.x), k * (a.y - 2.0 * b.y + c.y))
+    let (gap, level): (f32, u64) = ((off.x * off.x + off.y * off.y).sqrt(), 0)
+    while level < 4 && gap > 0.25 {
+        gap *= 0.25
+        level += 1
+    }
+    Conic { a, b, c, w }.halve(std.num.max(level, 1), mut t)
+}
+
+/// Whether `b` is between `a` and `c`, in any order.
+@inline
+fn in_order(a: f32, b: f32, c: f32) -> bool { (a - b) * (c - b) <= 0.0 }
+
+fn Conic.halve(q: Conic, level: u64, mut out: Track) {
+    if level == 0 { return out.quad_to(q.b, q.c) }
+    let k = 1.0 / (1.0 + q.w)
+    let half = (0.5 + q.w * 0.5).sqrt()
+    let wb = pt(q.w * q.b.x, q.w * q.b.y)
+    let mid = pt((q.a.x + (wb.x + wb.x) + q.c.x) * k * 0.5, (q.a.y + (wb.y + wb.y) + q.c.y) * k * 0.5)
+    let first = Conic { a: q.a, b: q.a.add(wb).times(k), c: mid, w: half }
+    let last = Conic { a: mid, b: wb.add(q.c).times(k), c: q.c, w: half }
+    // What only goes down still does once cut.
+    let (top, end) = (q.a.y, q.c.y)
+    if in_order(top, q.b.y, end) {
+        if !in_order(top, mid.y, end) {
+            let y = if (mid.y - top).abs() < (mid.y - end).abs() { top } else { end }
+            first.c.y = y
+            last.a.y = y
+        }
+        if !in_order(top, first.b.y, first.c.y) { first.b.y = top }
+        if !in_order(last.a.y, last.b.y, end) { last.b.y = end }
+    }
+    first.halve(level - 1, mut out)
+    last.halve(level - 1, mut out)
+}
+
+fn Track.add_circle(mut t: Track, at: Pt, r: f32) {
+    let (x0, y0, x1, y1) = (at.x - r, at.y - r, r + r + (at.x - r), r + r + (at.y - r))
+    let (cx, cy) = (x0 * 0.5 + x1 * 0.5, y0 * 0.5 + y1 * 0.5)
+    t.move_to(pt(x1, cy))
+    t.conic_to(pt(x1, y1), pt(cx, y1), QUARTER)
+    t.conic_to(pt(x0, y1), pt(x0, cy), QUARTER)
+    t.conic_to(pt(x0, y0), pt(cx, y0), QUARTER)
+    t.conic_to(pt(x1, y0), pt(x1, cy), QUARTER)
+    t.close()
+}
+
+const AROUND: [Pt; 9] = [
+    Pt { x: 1.0, y: 0.0 }, Pt { x: 1.0, y: 1.0 }, Pt { x: 0.0, y: 1.0 }, Pt { x: -1.0, y: 1.0 }, Pt { x: -1.0, y: 0.0 },
+    Pt { x: -1.0, y: -1.0 }, Pt { x: 0.0, y: -1.0 }, Pt { x: 1.0, y: -1.0 }, Pt { x: 1.0, y: 0.0 },
+]
+
+/// An arc of a circle around `at`, from a direction to another; false when there is nothing to
+/// draw between them.
+fn Track.arc(mut t: Track, from: Pt, to: Pt, clockwise: bool, at: Pt, r: f32) -> bool {
+    let (x, y) = (from.dot(to), from.cross(to))
+    if y.abs() <= TINY && x > 0.0 && (if clockwise { y >= 0.0 } else { y <= 0.0 }) { return false }
+    if !clockwise { y = 0.0 - y }
+    let quarters: u64 = if y == 0.0 {
+        2
+    } else if x == 0.0 {
+        if y > 0.0 { 1 } else { 3 }
+    } else {
+        (if y < 0.0 { 2 } else { 0 }) + (if (x < 0.0) != (y < 0.0) { 1 } else { 0 })
+    }
+    let turn = Matrix { a: from.x, b: from.y, c: 0.0 - from.y, d: from.x, e: 0.0, f: 0.0 }
+    if !clockwise { turn = turn.after(scaling(1.0, -1.0)) }
+    let m = Matrix { a: r, b: 0.0, c: 0.0, d: r, e: at.x, f: at.y }.after(turn)
+    for i in 0..quarters { t.conic_to(m.to(AROUND[i * 2 + 1]), m.to(AROUND[i * 2 + 2]), QUARTER) }
+    let last = AROUND[quarters * 2]
+    let dot = last.x * x + last.y * y
+    if dot < 1.0 {
+        let w = ((1.0 + dot) / 2.0).sqrt()
+        let corner = pt(last.x + x, last.y + y).with_length(1.0 / w) ?? last
+        if corner != last {
+            t.conic_to(m.to(corner), m.to(pt(x, y)), w)
+            return true
+        }
+    }
+    quarters > 0
+}
+
+/// As long as asked; none when it has no direction.
+fn Pt.with_length(a: Pt, length: f32) -> Option<Pt> {
+    let (x, y) = (a.x.to_f64(), a.y.to_f64())
+    let k = (length.to_f64() / (x * x + y * y).sqrt()).to_f32()
+    let out = pt(a.x * k, a.y * k)
+    if !out.is_finite() || (out.x == 0.0 && out.y == 0.0) { .None } else { .Some(out) }
+}

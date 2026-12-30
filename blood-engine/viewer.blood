@@ -1,0 +1,606 @@
+namespace engine
+
+// What the app's page asks: its routes (`app://main/…`), answered with a status, headers and
+// bytes. The Rust engine's `viewer.rs`; the page's commands are in `page_commands.blood`, the live
+// updates in `changes.blood`.
+
+/// What the app reads of an answer: a status (200, or an HTTP error), response headers, and named
+/// bodies (a route's content type, a file's name, a clipboard entry's MIME type).
+pub struct Response { pub status: u64, pub headers: Vec<(str, str)>, pub parts: Vec<(str, Vec<u8>)> }
+
+pub fn Response.new(status: u64, kind: str, move body: Vec<u8>) -> Response { Response { status, headers: [], parts: [(kind.clone(), body)] } }
+
+fn Response.empty(status: u64) -> Response { Response.new(status, "", []) }
+
+fn Response.error(status: u64, why: str) -> Response { Response.new(status, "text/plain; charset=utf-8", std.text.into_bytes(why.clone()).into_vec()) }
+
+fn Response.json(d: Doc, v: V) -> Response { Response.new(200, "application/json", d.compact(v).into_vec()) }
+
+fn Response.header(move r: Response, name: str, value: str) -> Response {
+    r.headers.push((name.clone(), value.clone()))
+    r
+}
+
+const FOREVER: str = "max-age=31536000"
+
+/// The maquettes of this machine as the app shows them.
+pub struct Viewer {
+    store: Store
+    studio: Studio
+    /// The folder of the page, its fonts and the icon set.
+    resources: str
+    /// When the fonts folder last changed, as it was read; -1 before.
+    fonts_at: i64
+    /// The last views drawn: going back to a page, or to a mode, draws nothing again.
+    views: Vec<PageView>
+}
+
+/// Views kept.
+const KEPT_VIEWS: u64 = 8
+
+/// What a view is drawn from: a maquette as its files were, a page, a mode, the fonts, the images.
+@derive(Eq)
+struct ViewKey { project: str, stamp: Stamp, page: u64, mode: str, fonts: i64, images: i64 }
+
+/// A view drawn: the parts one after the other in `svg` (their ids and fingerprints, where each
+/// one is), and the JSON around their list.
+struct PageView { of: ViewKey, svg: std.bytes.Bytes, parts: Vec<ViewPart>, before: std.bytes.Bytes, after: str }
+
+struct ViewPart { id: str, hash: str, from: u64, to: u64 }
+
+/// `resources`: read once something is drawn ([[Viewer.ready]]), which most commands never do.
+fn Viewer.open(move store: Store, resources: str) -> Viewer {
+    Viewer { store, studio: Studio.new(Fonts.none(), Files.none()), resources: resources.clone(), fonts_at: -1, views: [] }
+}
+
+/// Reads the icons and the fonts before the first drawing, and the fonts again when another program
+/// installed some.
+fn Viewer.ready(mut v: Viewer) needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    let at = changed_at(std.path.join(v.store.root, "fonts"))
+    if at == v.fonts_at { return }
+    if v.fonts_at < 0 { v.studio.g.files = icon_files(std.path.join(v.resources, "lucide-icons.tsv"))? }
+    v.studio.g.texts = Texts.new(Fonts.load(v.store.font_dirs()))
+    v.fonts_at = at
+}
+
+/// Answers a request; `path` and `query` are still percent-encoded.
+fn Viewer.handle(mut v: Viewer, method: str, path: str, query: str) -> Response needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random } {
+    // The viewer only reads.
+    if method != "GET" { return Response.empty(405) }
+    v.store.drop_heavy()
+    let parts: Vec<str> = []
+    let start: u64 = 0
+    while start < path.len() && path.byte(start) == '/' { start += 1 }
+    for part in std.text.split(path[start..].clone(), "/") { parts.push(plain_text(part)) }
+    match parts.len() {
+        1 => match parts[0] {
+            "" => v.app_page() catch { Fail { why } => Response.error(500, why) }
+            "fonts.css" => v.fonts_css()
+            _ => Response.empty(404)
+        }
+        2 => match parts[0] {
+            "api" => {
+                let route = parts[1]
+                if route == "projects" { return v.projects() }
+                if !["page", "search", "thumb", "start", "versions", "annotations"].any({ r => r == route }) { return Response.empty(404) }
+                let project = asked(query, "project") ?? return Response.error(400, "missing field `project`")
+                v.project_route(route, project, query) catch { Fail { why } => Response.error(404, why) }
+            }
+            "fonts" => {
+                let dir = v.store.font_dirs().find({ d => exists(std.path.join(d, parts[1])) }) ?? std.path.join(v.store.root, "fonts")
+                file_reply(dir, parts[1])
+            }
+            _ => Response.empty(404)
+        }
+        3 => match parts[0] {
+            "assets" => {
+                if !safe_name(parts[1]) { return Response.empty(400) }
+                if asked(query, "w") is .Some(width) { v.sized_image(parts[1], parts[2], width) } else { file_reply(v.store.assets_dir(parts[1]), parts[2]) }
+            }
+            "ui" if parts[1] == "fonts" && safe_name(parts[2]) => file_reply(std.path.join(v.resources, "ui-fonts"), parts[2])
+            _ => Response.empty(404)
+        }
+        _ => Response.empty(404)
+    }
+}
+
+/// The routes of one maquette.
+fn Viewer.project_route(mut v: Viewer, route: str, project: str, query: str) -> Response needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { Fail } {
+    match route {
+        "page" => v.page(project, asked(query, "page") ?? "", asked(query, "mode") ?? "", asked(query, "have") ?? "")?
+        "search" => v.search(project)?
+        "thumb" => v.thumb(project, asked(query, "page") ?? "")?
+        // The start card: whether project.md says anything yet.
+        "start" => {
+            let d = Doc.new()
+            let untouched = V.bool(v.store.untouched_document(project)?)
+            Response.json(d, d.object_of([("untouched", untouched)]))
+        }
+        // The versions kept, and the one the maquette is at.
+        "versions" => {
+            let d = Doc.new()
+            Response.json(d, d.versions_record(v.store.versions(project)?))
+        }
+        _ => v.annotations(project)
+    }
+}
+
+/// The page of the app with a Content Security Policy. The SVG of maquettes goes into it as is (it
+/// can come from an agent, or from someone else's repository): nothing is loaded from the network,
+/// and only the page's own scripts run (by nonce), not event handlers or scripts in the markup.
+fn Viewer.app_page(v: Viewer) -> Response needs { std.sys.Fs, std.sys.Random } fails { Fail } {
+    let bytes = std.sys.Random.bytes(16) catch { std.os.Errno => fail Fail { why: "no random bytes" } }
+    let nonce = ""
+    for b in bytes { nonce.push(std.text.fmt_hex_u64(b.to_u64(), 2)) }
+    let html = resource_text(v.resources, "viewer.html")?
+    let tag = "<script nonce=\"$nonce\">"
+    // The page's bridge to the app comes first, in its first script.
+    let first = html.find("<script>") catch { std.NotFound => fail Fail { why: "no script in viewer.html" } }
+    let body = "${html[0..first]}$tag\n${resource_text(v.resources, "bridge.js")?}${std.text.replace(html[first + 8..].clone(), "<script>", tag)}"
+    let policy = "default-src 'self'; script-src 'nonce-$nonce'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'"
+    Response.new(200, "text/html; charset=utf-8", std.text.into_bytes(body).into_vec()).header("content-security-policy", policy)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The list of maquettes
+
+fn Viewer.projects(mut v: Viewer) -> Response needs { std.sys.Fs } {
+    let out = Doc.new()
+    let list: Vec<V> = []
+    for one in v.store.ids() {
+        let i = v.store.load(one.0) catch { Fail => continue }
+        let folder = out.folder_record(v.store.work_folder(one.0))
+        list.push(v.store.open[i].listed(one.1, folder, mut out))
+    }
+    let state = object_file(v.store.state_path())
+    let shown = out.import(state.d, state.v)
+    let all = out.list_of(list)
+    Response.json(out, out.object_of([("projects", all), ("state", shown)]))
+}
+
+/// A maquette for the list of the app, in `out`.
+fn Open.listed(m: Open, updated: u64, folder: V, mut out: Doc) -> V {
+    let pages: Vec<V> = []
+    for pg in m.p.pages {
+        pages.push(out.object_of([
+            ("id", out.new_str(pg.id)), ("name", out.new_str(pg.name)), ("kind", out.import(m.d, pg.kind).or_null())
+            ("empty", V.bool(!pg.generated(m.d) && m.d.count(pg.children) == 0))
+        ]))
+    }
+    let count: u64 = 0
+    for i in 0..m.d.count(m.p.variables) { count += entry_count(m.d.named(m.d.at(m.p.variables, i), "vars")) }
+    // What an export of its tokens holds.
+    let tokens = out.object_of([("variables", V.number(count)), ("styles", V.number(entry_count(m.d.named(m.p.styles, "text"))))])
+    out.object_of([
+        ("id", out.new_str(m.p.id)), ("name", out.new_str(m.p.name)), ("updated", V.number(updated)), ("folder", folder)
+        ("pages", out.list_of(pages)), ("modes", out.text_list(m.modes())), ("tokens", tokens)
+    ])
+}
+
+/// The variable modes of a maquette ("light", "dark"…). A collection whose modes all hold the same
+/// values has none: switching would show nothing new.
+fn Open.modes(m: Open) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..m.d.count(m.p.variables) {
+        let c = m.d.at(m.p.variables, i)
+        let modes = m.d.named(c, "modes")
+        if m.d.count(modes) < 2 || !m.d.modes_differ(c, modes) { continue }
+        for j in 0..modes.len() {
+            let name = m.d.text_of(m.d.at(modes, j))
+            if !out.any({ o => eq_fold(o, name) }) { out.push(name) }
+        }
+    }
+    out
+}
+
+/// Whether some variable of the collection has another value in one of its modes.
+fn Doc.modes_differ(d: Doc, collection: V, modes: V) -> bool {
+    let vars = d.named(collection, "vars")
+    if vars.tag != OBJ { return false }
+    for e in vars.a..vars.a + vars.len() {
+        let v = d.entries[e].v
+        if v.tag != OBJ { continue }
+        let first = d.get_named(v, d.str(d.at(modes, 0)))
+        for j in 1..modes.len() { if !d.equal(first, d.get_named(v, d.str(d.at(modes, j)))) { return true } }
+    }
+    false
+}
+
+/// A project's folder: its short name (parent/folder), its git branch and whether it is on GitHub.
+fn Doc.folder_record(mut d: Doc, folder: str) -> V needs { std.sys.Fs } {
+    let above = last_part(folder_of(folder))
+    let label = if above != "" && above != "." { "$above/${last_part(folder)}" } else { last_part(folder) }
+    let git = if repository(folder) is .Some(r) {
+        let branch = if r.branch == "" { V.null() } else { d.new_str(r.branch) }
+        d.object_of([("branch", branch), ("github", V.bool(r.github))])
+    } else { V.null() }
+    d.object_of([("path", d.new_str(folder)), ("label", d.new_str(if label == "" { folder } else { label })), ("git", git)])
+}
+
+// ---------------------------------------------------------------------------------------------
+// A page
+
+/// When the images of a maquette last changed: one replaced under the same name changes no file of
+/// the maquette.
+fn images_stamp(dir: str) -> i64 needs { std.sys.Fs } {
+    let at = changed_at(dir)
+    for e in list_dir(dir) { at = std.num.max(at, changed_at(std.path.join(dir, e.name))) }
+    at
+}
+
+/// A page as the app shows it. The parts whose fingerprint is in `have` (between commas), which
+/// the app already shows, come without their markup: after an agent's edit, only what changed goes.
+fn Viewer.page(mut v: Viewer, project: str, page: str, mode: str, have: str) -> Response needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    let i = v.store.load(project)?
+    let at = v.store.open[i].p.page_index(v.store.open[i].d, page)?
+    // The Design system and Components pages are one view: either of them opens it.
+    let library = v.store.open[i].p.library_page(v.store.open[i].d, at)
+    v.ready()?
+    let of = ViewKey {
+        project: v.store.open[i].id.clone(), stamp: v.store.open[i].stamp.clone(), page: library ?? at, mode: mode.clone()
+        fonts: v.fonts_at, images: images_stamp(v.store.open[i].assets)
+    }
+    let view = v.kept_view(of) ?? v.store.open[i].view(mut v.studio, of, library is .Some(_))
+    let body = view.json(have)
+    // The one seen the longest ago goes.
+    if v.views.len() >= KEPT_VIEWS { let _ = v.take_view(0) }
+    v.views.push(view)
+    Response.new(200, "application/json", body.into_vec())
+}
+
+/// Takes the view drawn from `of` out of those kept.
+fn Viewer.kept_view(mut v: Viewer, of: ViewKey) -> Option<PageView> { v.take_view(v.views.find_index({ one => one.of == of }) ?? return .None) }
+
+fn Viewer.take_view(mut v: Viewer, i: u64) -> Option<PageView> { .Some(v.views.remove(i) catch { std.NotFound => return .None }) }
+
+fn Open.view(mut m: Open, mut st: Studio, move of: ViewKey, library: bool) -> PageView needs { std.sys.Fs } {
+    let end = m.d.mark()
+    let own = m.enter_mode(of.mode)
+    let sc = m.scene(mut st)
+    let still: (f32, f32) = (0.0, 0.0)
+    let (drawn, (dx, dy)) = if library { st.draw_library(mut sc, mut m.d, m.p) } else { (st.draw_parts(mut sc, mut m.d, m.p, of.page), still) }
+    let parts: Vec<ViewPart> = []
+    for one in drawn.parts {
+        parts.push(ViewPart { id: m.d.text_of(one.0), hash: std.text.fmt_hex_u64(std.hash.fnv1a(drawn.svg.view_range(one.1, one.2)), 16), from: one.1, to: one.2 })
+    }
+    sc.done(mut m.d)
+    m.p = own
+    m.d.reset(end)
+    let pg = m.p.pages[of.page].clone()
+    // How far each page shown moved.
+    let moved: Vec<(str, f32, f32)> = []
+    if !library { moved.push((pg.id.clone(), 0.0, 0.0)) } else {
+        if m.p.design_system_page(m.d) is .Some(i) { moved.push((m.p.pages[i].id.clone(), dx, dy)) }
+        if m.p.components_page(m.d) is .Some(i) { moved.push((m.p.pages[i].id.clone(), 0.0, 0.0)) }
+    }
+    let before = std.bytes.Bytes.new()
+    before.push_str("{\"background\":")
+    let background = if pg.background.tag == STR { m.d.text_of(pg.background) } else { CANVAS }
+    std.json.push_str_bytes(mut before, std.bytes.of_str(background))
+    before.push_str(",\"bounds\":[")
+    for i in 0..4 {
+        if i > 0 { before.push_byte(',') }
+        push_f64(mut before, drawn.bounds[i].to_f64())
+    }
+    let empty = if library { parts.len() == 0 } else { !pg.generated(m.d) && m.d.count(pg.children) == 0 }
+    before.push_str("],\"empty\":$empty,\"frames\":[")
+    let at: u64 = 0
+    while at < drawn.frames.len() {
+        let line = find_from(drawn.frames, '\n', at)
+        if at > 0 { before.push_byte(',') }
+        before.push_bytes(drawn.frames.view_range(at, line))
+        at = line + 1
+    }
+    before.push_str("],\"offsets\":{")
+    for i in 0..moved.len() {
+        if i > 0 { before.push_byte(',') }
+        std.json.push_str_bytes(mut before, std.bytes.of_str(moved[i].0))
+        before.push_str(":[")
+        push_f64(mut before, moved[i].1.to_f64())
+        before.push_byte(',')
+        push_f64(mut before, moved[i].2.to_f64())
+        before.push_byte(']')
+    }
+    before.push_str("},\"page\":")
+    std.json.push_str_bytes(mut before, std.bytes.of_str(pg.id))
+    before.push_str(",\"parts\":[")
+    let after = std.bytes.Bytes.new()
+    after.push_str("],\"project\":")
+    std.json.push_str_bytes(mut after, std.bytes.of_str(m.p.id))
+    after.push_byte('}')
+    PageView { of, svg: drawn.svg, parts, before, after: std.text.from_utf8_lossy(after) }
+}
+
+fn PageView.json(v: PageView, have: str) -> std.bytes.Bytes {
+    let shown = Set.new<str>()
+    for h in std.text.split(have, ",") { let _ = shown.insert(h.clone()) }
+    let out = std.bytes.Bytes.with_capacity(v.svg.len() + v.svg.len() / 8 + v.before.len() + 100)
+    out.push_bytes(v.before)
+    for i in 0..v.parts.len() {
+        if i > 0 { out.push_byte(',') }
+        out.push_str("{\"hash\":\"${v.parts[i].hash}\",\"id\":")
+        std.json.push_str_bytes(mut out, std.bytes.of_str(v.parts[i].id))
+        if !shown.contains(v.parts[i].hash) {
+            out.push_str(",\"svg\":")
+            std.json.push_str_bytes(mut out, v.svg.view_range(v.parts[i].from, v.parts[i].to))
+        }
+        out.push_byte('}')
+    }
+    out.push_str(v.after)
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Search and notes
+
+/// A layer the app titles: a frame or a section, shown.
+fn Doc.is_titled(d: Doc, v: V) -> bool {
+    if v.tag != OBJ || d.get(v, K_VISIBLE).tag == FALSE { return false }
+    let ty = d.get(v, K_TYPE)
+    if ty.tag == STR { return d.is(ty, "frame") || d.is(ty, "section") }
+    infer_ty(d, v) == .Some(Ty.Frame)
+}
+
+/// The named frames of the pages the agent draws, for the search of the app: screens, sections,
+/// component sets and frames, with their page.
+fn Viewer.search(mut v: Viewer, project: str) -> Response needs { std.sys.Fs } fails { Fail } {
+    let i = v.store.load(project)?
+    let out = Doc.new()
+    let frames: Vec<V> = []
+    for pg in v.store.open[i].p.pages {
+        if pg.generated(v.store.open[i].d) { continue }
+        for at in 0..v.store.open[i].d.count(pg.children) {
+            let c = v.store.open[i].d.at(pg.children, at)
+            if !v.store.open[i].d.is_titled(c) { continue }
+            if !v.store.open[i].d.is_section(c) {
+                v.store.open[i].push_found(c, if pg.device.is_some() { "screen" } else { "frame" }, pg.id, mut out, mut frames)
+                continue
+            }
+            // A section that only says "Screens" has no title on the canvas either.
+            if !is_generic(v.store.open[i].d.str(v.store.open[i].d.get(c, K_NAME))) { v.store.open[i].push_found(c, "section", pg.id, mut out, mut frames) }
+            for k in v.store.open[i].d.items_in(c, "children") { if v.store.open[i].d.is_titled(k) { v.store.open[i].push_found(k, "screen", pg.id, mut out, mut frames) } }
+        }
+    }
+    let list = out.list_of(frames)
+    Response.json(out, out.object_of([("frames", list)]))
+}
+
+fn Open.push_found(m: Open, v: V, kind: str, page: str, mut out: Doc, mut frames: Vec<V>) {
+    let (id, name) = (m.d.get(v, K_ID), m.d.get(v, K_NAME))
+    if id.tag != STR || name.tag != STR { return }
+    let kind = if m.d.get(v, K_SET).is_some() { "component" } else { kind }
+    frames.push(out.object_of([("id", out.new_str(m.d.str(id))), ("name", out.new_str(m.d.str(name))), ("kind", out.new_str(kind)), ("page", out.new_str(page))]))
+}
+
+/// The notes of a maquette, open and resolved (the newest first), each with the name of the screen
+/// it is on: the app says where a note is without opening its page.
+fn Viewer.annotations(mut v: Viewer, project: str) -> Response needs { std.sys.Env, std.sys.Fs } {
+    let (open, done) = (v.store.notes(project), v.store.done_notes(project))
+    done.reverse()
+    let out = Doc.new()
+    let at: Option<u64> = if (try v.store.load(project)) is .Ok(i) { .Some(i) } else { .None }
+    // A note about another version is on the layers of that version, not on those loaded.
+    let versioned = open.any({ n => n.version is .Some(_) }) || done.any({ n => n.note.version is .Some(_) })
+    let current: Option<u64> = .None
+    if versioned { if (try v.store.versions(project)) is .Ok(index) { current = .Some(index.current) } }
+    let boxes: Map<u64, Map<str, Box>> = Map.new()
+    let notes: Vec<V> = []
+    for n in open {
+        let record = out.note_record(n)
+        notes.push(v.with_screen(at, n, current, record, mut out, mut boxes))
+    }
+    let old: Vec<V> = []
+    let records = out.done_record(done)
+    for k in 0..done.len() { old.push(v.with_screen(at, done[k].note, current, out.at(records, k), mut out, mut boxes)) }
+    let (a, b) = (out.list_of(notes), out.list_of(old))
+    Response.json(out, out.object_of([("annotations", a), ("done", b)]))
+}
+
+/// The record of note `n` with the name of its screen. `boxes`: those of the screens of the pages
+/// laid out so far.
+fn Viewer.with_screen(mut v: Viewer, at: Option<u64>, n: Note, current: Option<u64>, record: V, mut out: Doc, mut boxes: Map<u64, Map<str, Box>>) -> V needs { std.sys.Env, std.sys.Fs } {
+    let Some(i) = at else { return record }
+    if n.version is .Some(_) && n.version != current { return record }
+    v.ready() catch { Fail => return record }
+    let name = v.store.open[i].screen_of(mut v.studio, n, mut boxes) ?? return record
+    let (text, key) = (out.new_str(name), out.key("screen"))
+    out.with(record, key, text)
+}
+
+/// The name of the screen a note is on: the one holding its layer, else the one under its pin.
+fn Open.screen_of(mut m: Open, mut st: Studio, n: Note, mut boxes: Map<u64, Map<str, Box>>) -> Option<str> needs { std.sys.Fs } {
+    if n.general { return .None }
+    let wanted = n.page.clone() ?? return .None
+    let at = m.p.pages.find_index({ pg => pg.id == wanted }) ?? return .None
+    let screens = m.d.screens(m.p.pages[at])
+    if n.node.clone() is .Some(node) {
+        for s in screens { if m.d.layer(m.d.list_of([s]), root_id(node)).is_some() { return m.d.text_or_none(s, "name") catch { Fail => .None } } }
+    }
+    if !boxes.contains(at) {
+        let ids: Vec<str> = []
+        for s in screens { if m.d.get(s, K_ID).tag == STR { ids.push(m.d.word(s, K_ID)) } }
+        let sc = m.scene(mut st)
+        boxes.insert(at, st.boxes(mut sc, mut m.d, m.p, at, ids))
+    }
+    let (x, y) = (n.x.to_f32(), n.y.to_f32())
+    let laid = boxes.lookup(at) ?? return .None
+    for s in screens {
+        let b = laid.lookup(m.d.word(s, K_ID)) ?? continue
+        if x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h { return m.d.text_or_none(s, "name") catch { Fail => .None } }
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pictures and files
+
+/// The first screen of a page: its first frame, or the first one of its first section.
+fn Doc.first_screen(d: Doc, pg: Sheet) -> Option<str> {
+    for i in 0..d.count(pg.children) {
+        let c = d.at(pg.children, i)
+        if !d.is_titled(c) { continue }
+        if !d.is_section(c) {
+            if d.get(c, K_ID).tag == STR { return .Some(d.word(c, K_ID)) }
+            continue
+        }
+        for k in d.items_in(c, "children") { if d.is_titled(k) {
+            if d.get(k, K_ID).tag == STR { return .Some(d.word(k, K_ID)) }
+            break
+        } }
+    }
+    .None
+}
+
+/// Small PNG for the list of maquettes, kept until the maquette changes. Without a page: the first
+/// screen of the first device page that has one (a page of many screens is unreadable that small),
+/// else the first page.
+fn Viewer.thumb(mut v: Viewer, project: str, page: str) -> Response needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    if !safe_name(project) { fail Fail { why: "bad project" } }
+    let stamp = stamp_of(v.store.meta_path(project)) ?? fail Fail { why: "not found" }
+    let dir = std.path.join(v.store.root, "thumbs/$project")
+    let prefix = "${if safe_name(page) { page } else { "" }}-"
+    let cache = std.path.join(dir, "$prefix${stamp.newest()}-f.png")
+    let png = std.sys.Fs.read(cache) catch { std.sys.IoError => v.draw_thumb(project, page, dir, prefix, cache)? }
+    // The page asks with the time the maquette changed: a new picture has a new address.
+    Response.new(200, "image/png", png).header("cache-control", "$FOREVER, immutable")
+}
+
+fn Viewer.draw_thumb(mut v: Viewer, project: str, page: str, dir: str, prefix: str, cache: str) -> Vec<u8> needs { std.sys.Env, std.sys.Fs } fails { Fail } {
+    v.ready()?
+    let i = v.store.load(project)?
+    let copies = v.store.copies_dir(project)
+    let screen: Option<str> = .None
+    if page == "" { for pg in v.store.open[i].p.pages { if pg.device.is_some() && screen is .None { screen = v.store.open[i].d.first_screen(pg) } } }
+    let (r, scale) = if screen is .Some(id) {
+        // The whole screen within 480 × 360: the picture of the card at 2×, which shows it whole.
+        let r = v.store.open[i].picture(mut v.studio, id, copies, "")?
+        (r, min(min(480.0 / max(r.area.w, 1.0), 360.0 / max(r.area.h, 1.0)), 1.0))
+    } else {
+        let at = v.store.open[i].p.page_index(v.store.open[i].d, page)?
+        let r = v.store.open[i].page_picture(mut v.studio, at, copies, PAGE_MARGIN, true)
+        (r, min(480.0 / max(max(r.area.w, r.area.h * 1.6), 1.0), 1.0))
+    }
+    let png = v.studio.g.texts.fonts.encode(r.svg, "png", scale)?
+    for e in list_dir(dir) { if e.name.starts_with(prefix) { remove_file(std.path.join(dir, e.name)) } }
+    try_make_dirs(dir)
+    write_whole(cache, png) catch { Fail => () }
+    png
+}
+
+/// The type of a file, from the end of its name.
+fn mime(name: str) -> str {
+    match format_of(name) ?? "" {
+        "png" => "image/png"
+        "jpg" | "jpeg" => "image/jpeg"
+        "gif" => "image/gif"
+        "webp" => "image/webp"
+        "svg" => "image/svg+xml"
+        "pdf" => "application/pdf"
+        "ttf" => "font/ttf"
+        "otf" => "font/otf"
+        "woff2" => "font/woff2"
+        _ => "application/octet-stream"
+    }
+}
+
+fn file_reply(dir: str, name: str) -> Response needs { std.sys.Fs } {
+    if !safe_name(name) { return Response.empty(400) }
+    let data = std.sys.Fs.read(std.path.join(dir, name)) catch { std.sys.IoError => return Response.empty(404) }
+    Response.new(200, mime(name), data).header("cache-control", FOREVER)
+}
+
+/// An image of a maquette at one of [[IMAGE_WIDTHS]], the size the app draws it at: made once and
+/// kept on this machine; the original when it is not wider, or not made of pixels.
+fn Viewer.sized_image(mut v: Viewer, project: str, name: str, width: str) -> Response needs { std.sys.Fs } {
+    let asked = parse_long(width) ?? return Response.empty(400)
+    if !safe_name(name) || !IMAGE_WIDTHS.any({ w => w.to_i64() == asked }) { return Response.empty(400) }
+    let dir = v.store.assets_dir(project)
+    let path = std.path.join(dir, name)
+    // Drawings and GIFs (animations), and files that are no image, as they are.
+    if !is_resizable(name) || image_file_size(path) is .None { return file_reply(dir, name) }
+    let copy = resized_file(v.store.copies_dir(project), path, asked.to_u32()) catch { Fail { why } => return Response.error(500, why) }
+    // A photo as PNG can weigh more than the original: the original then.
+    if copy == path || file_stat(copy).len >= file_stat(path).len { return file_reply(dir, name) }
+    file_reply(folder_of(copy), last_part(copy))
+}
+
+/// The fonts of the maquettes, for the page.
+fn Viewer.fonts_css(mut v: Viewer) -> Response needs { std.sys.Env, std.sys.Fs } {
+    v.ready() catch { Fail { why } => return Response.error(500, why) }
+    let dirs: Vec<str> = v.store.font_dirs()
+    let css = std.bytes.Bytes.new()
+    for face in v.studio.g.texts.fonts.faces {
+        if !dirs.any({ d => is_inside(face.file, d) }) || face.families.len() == 0 { continue }
+        let style = if face.slant == .Italic { "italic" } else { "normal" }
+        css.push_str("@font-face{font-family:'${std.text.replace(face.families[0], "'", "")}';src:url('/fonts/${last_part(face.file)}');font-weight:${face.weight};font-style:$style}\n")
+    }
+    Response.new(200, "text/css", css.into_vec()).header("cache-control", "no-cache")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Addresses
+
+/// A part of an address, its `%20` read.
+fn plain_text(s: str) -> str { std.text.from_utf8_lossy(percent_decoded(s)) }
+
+/// The value of `key` in a query (`a=1&b=x%20y`).
+fn asked(query: str, key: str) -> Option<str> {
+    for pair in std.text.split(std.text.replace(query, "+", " "), "&") {
+        let eq = find(pair, '=')
+        if plain_text(pair[0..eq].clone()) == key { return .Some(if eq < pair.len() { plain_text(pair[eq + 1..].clone()) } else { "" }) }
+    }
+    .None
+}
+
+/// Answers a request of the app's page (`app://main/…`).
+pub fn Viewer.request(mut v: Viewer, method: str, url: str) -> Response needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random } {
+    let target = if url.starts_with("app://main") { url[10..find(url, '#')].clone() } else { "/" }
+    let path = target[0..find(target, '?')].clone()
+    v.handle(method, path, if path.len() < target.len() { target[path.len() + 1..].clone() } else { "" })
+}
+
+/// Answers the lines `["request", "<method>", "<address>"]`, `["call", "<command>", <arguments>]`,
+/// `["events"]` and `["inbox"]`, as the app would ask them.
+fn serve_app(move store: Store, resources: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fail, std.sys.IoError } {
+    let v = Viewer.open(store, resources)
+    let changes = Changes.new(mut v.store)
+    // No folder to look in: a comparison reaches no agent app of this computer.
+    let agents = Agents { store: Store.open_at(v.store.root, v.store.workspace, std.sys.Env.var("HOME") ?? ""), dirs: .Some([]) }
+    let done = try answer_lines() { line =>
+        let d = Doc.new()
+        let given = d.parse(line) catch { BadJson => V.none() }
+        let words: [V; 3] = [V.none(), V.none(), V.none()]
+        for i in 0..std.num.min(d.count(given), 3) { words[i] = d.at(given, i) }
+        match d.text_of(words[0]) {
+            "request" => v.request(d.text_of(words[1]), d.text_of(words[2])).line()
+            "call" => {
+                let name = d.text_of(words[1])
+                let args = d.compact(words[2])
+                (if is_for_agents(name) { agents.call(name, args) } else { v.call(name, args) }).line()
+            }
+            "events" => changes.poll(mut v.store) ?? std.text.into_bytes("[]")
+            _ => {
+                if (try v.ready()) is .Ok(_) { v.store.import_inbox(mut v.studio) }
+                std.bytes.Bytes.new()
+            }
+        }
+    }
+    v.store.close()
+    agents.store.close()
+    done?
+}
+
+/// An answer as a line of JSON, its bodies in base64.
+fn Response.line(r: Response) -> std.bytes.Bytes {
+    let d = Doc.new()
+    let headers: Vec<V> = []
+    for h in r.headers { headers.push(d.new_str("${h.0}: ${h.1}")) }
+    let parts: Vec<V> = []
+    for one in r.parts {
+        let name = d.new_str(one.0)
+        let body = d.new_str(std.enc.base64_str(one.1, .Standard))
+        parts.push(d.list_of([name, body]))
+    }
+    let (a, b) = (d.list_of(headers), d.list_of(parts))
+    d.compact(d.object_of([("status", V.number(r.status)), ("headers", a), ("parts", b)]))
+}

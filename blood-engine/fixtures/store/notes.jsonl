@@ -1,0 +1,77 @@
+{"do": "create", "name": "Demo"}
+{"do": "add_note", "project": "demo", "text": " Calmer colors "}
+{"do": "add_note", "project": "demo", "text": "x", "x": 1}
+{"do": "add_note", "project": "demo", "text": "x", "x": 1, "y": 2}
+{"do": "add_note", "project": "demo", "text": "x", "node": "n1", "node_name": "Card"}
+{"do": "add_note", "project": "demo", "text": "  "}
+{"do": "add_note", "project": "nothing", "text": "x"}
+{"do": "add_note", "project": "demo", "text": "Bigger", "page": "p4", "node": "n1", "node_name": "Card", "x": 10, "y": 20.5}
+{"do": "add_note", "project": "demo", "author": "agent", "text": "Proposal: « bold »\ntitles", "page": "p4", "x": 0, "y": 0}
+{"do": "notes", "project": "demo"}
+{"do": "from_user_since", "project": "demo", "since": 0}
+{"do": "mark_read", "project": "demo"}
+{"do": "read_mark", "project": "demo"}
+{"do": "update_note", "project": "demo", "id": "a1", "text": " New "}
+{"do": "update_note", "project": "demo", "id": "a9", "text": "x"}
+{"do": "update_note", "project": "demo", "id": "a1", "text": " "}
+{"do": "find_notes", "project": "demo", "ids": ["a2", "a1"]}
+{"do": "find_notes", "project": "demo", "ids": ["a7"]}
+{"do": "reply", "project": "demo", "id": "a3", "text": "Yes, bold", "as": "r"}
+{"do": "reply", "project": "demo", "id": "a3", "author": "agent", "text": "Done"}
+{"do": "update_reply", "project": "demo", "id": "a3", "created": {"@": "r/ok/replies/0/created"}, "text": " No "}
+{"do": "update_reply", "project": "demo", "id": "a3", "created": 1, "text": "x"}
+{"do": "mark_reply_sent", "project": "demo", "id": "a3", "created": {"@": "r/ok/replies/0/created"}, "text": "No", "app": "T3 Code"}
+{"do": "remove_reply", "project": "demo", "id": "a3", "created": {"@": "r/ok/replies/0/created"}}
+{"do": "restore_reply", "project": "demo", "id": "a3", "reply": {"@": "r/ok/replies/0"}}
+{"do": "restore_reply", "project": "demo", "id": "a3", "reply": {"@": "r/ok/replies/0"}}
+{"do": "restore_reply", "project": "demo", "id": "a3", "reply": {"author": "agent", "text": "x", "created": 4}}
+{"do": "restore_reply", "project": "demo", "id": "a3", "reply": {"author": "user", "text": "x", "created": 4}}
+{"do": "reply", "project": "demo", "id": "a1", "author": "agent", "text": "a", "as": "b"}
+{"do": "update_reply", "project": "demo", "id": "a1", "created": {"@": "b/ok/replies/0/created"}, "text": "x"}
+{"do": "start_notes", "project": "demo", "ids": ["a1"], "agent": "Claude"}
+{"do": "start_notes", "project": "demo", "ids": ["a2"], "agent": "Claude"}
+{"do": "start_notes", "project": "demo", "ids": ["a8"], "agent": "Claude"}
+{"do": "start_notes", "project": "demo", "ids": [], "agent": "Claude"}
+{"do": "start_notes", "project": "demo", "ids": ["a1"], "agent": "Codex"}
+{"do": "reply", "project": "demo", "id": "a1", "author": "agent", "text": "Which one?"}
+{"do": "mark_sent", "project": "demo", "ids": ["a1", "a2"], "app": "T3 Code", "link": "t3://thread", "thread": "t1"}
+{"do": "mark_sent", "project": "demo", "ids": ["a2"], "app": "Codex"}
+{"do": "from_user_since", "project": "demo", "since": 0}
+{"do": "set_thread", "project": "demo", "id": "a3", "thread": "t9"}
+{"do": "update_note", "project": "demo", "id": "a2", "text": "Edited"}
+{"do": "resolve_notes", "project": "demo", "ids": ["a2", "a5"], "by": "Claude"}
+{"do": "resolve_notes", "project": "demo", "ids": ["a5"]}
+{"do": "done_notes", "project": "demo"}
+{"do": "add_note", "project": "demo", "text": "After"}
+{"do": "resolve_notes", "project": "demo", "ids": ["a4"]}
+{"do": "done_notes", "project": "demo"}
+{"do": "reopen_note", "project": "demo", "id": "a2"}
+{"do": "reopen_note", "project": "demo", "id": "a2"}
+{"do": "notes", "project": "demo"}
+{"do": "remove_notes", "project": "demo", "ids": ["a1", "a3"], "as": "gone"}
+{"do": "add_note", "project": "demo", "text": "New one"}
+{"do": "restore_notes", "project": "demo", "notes": {"@": "gone/ok"}}
+{"do": "notes", "project": "demo"}
+{"do": "restore_notes", "project": "demo", "notes": [{"id": "a40", "text": " t ", "x": 3, "y": 4, "general": true, "node": "n", "created": 5}, {"id": "a1", "author": "user", "page": "p1", "text": "again", "x": 1, "y": 2, "created": 6}]}
+{"do": "restore_notes", "project": "demo", "notes": [{"id": "a50", "text": "x", "x": 0, "y": 0, "created": 1}]}
+{"do": "restore_notes", "project": "demo", "notes": [{"id": "a50", "text": " ", "general": true, "x": 0, "y": 0, "created": 1}]}
+{"do": "remove_notes", "project": "demo", "ids": ["a1", "a2", "a3", "a4", "a5", "a6", "a40", "a41"]}
+{"do": "notes", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/annotations.json", "text": "[{\"id\":\"a1\",\"page\":\"\",\"text\":\"Older\",\"x\":0,\"y\":0,\"general\":true,\"created\":1},{\"id\":\"b\",\"page\":\"p1\",\"text\":\"On a page\",\"x\":0,\"y\":0,\"general\":true,\"created\":1,\"extra\":{\"a\":1}}]"}
+{"do": "notes", "project": "demo"}
+{"do": "update_note", "project": "demo", "id": "a1", "text": "Older, edited"}
+{"do": "add_note", "project": "demo", "text": "x"}
+{"do": "add_note", "project": "demo", "text": "n0"}
+{"do": "add_note", "project": "demo", "text": "n1"}
+{"do": "add_note", "project": "demo", "text": "n2"}
+{"do": "add_note", "project": "demo", "text": "n3"}
+{"do": "add_note", "project": "demo", "text": "n4"}
+{"do": "add_note", "project": "demo", "text": "n5"}
+{"do": "add_note", "project": "demo", "text": "n6"}
+{"do": "add_note", "project": "demo", "text": "n7"}
+{"do": "add_note", "project": "demo", "text": "n8"}
+{"do": "add_note", "project": "demo", "text": "n9"}
+{"do": "add_note", "project": "demo", "text": "n10"}
+{"do": "add_note", "project": "demo", "text": "n11"}
+{"do": "resolve_notes", "project": "demo", "ids": ["a4", "a5", "a6", "a7", "a8", "a9", "a10", "a11", "a12", "a13", "a14", "a15"]}
+{"do": "done_notes", "project": "demo"}

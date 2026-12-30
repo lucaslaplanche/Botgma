@@ -1,0 +1,215 @@
+namespace engine
+
+// Code mode: instead of one MCP tool per operation, two tools run the agent's JavaScript.
+// `search` explores the list of operations and the reference, `execute` chains operations in one
+// round trip and returns only what the agent needs. The Rust command's `mcp/code_mode.rs`; the
+// JavaScript runs in QuickJS (`sandbox.c`), in a new sandbox per call.
+
+/// A sandbox of `sandbox.c`.
+@repr(transparent)
+struct Js { priv raw: u64 }
+
+pub extern service JsHost {
+    fn make(memory: u64, ms: u64, max_console: u64, max_calls: u32) -> Option<Js> = "botgma_js_new"
+    fn free(js: Js) = "botgma_js_free"
+    fn give(js: Js, name: std.ffi.CStr, json: [u8]) -> bool = "botgma_js_give"
+    fn operations(js: Js, names: [u8]) -> bool = "botgma_js_operations"
+    fn start(js: Js, source: [u8]) = "botgma_js_start"
+    fn step(js: Js) -> bool = "botgma_js_step"
+    fn answer(js: Js, ok: bool, text: [u8]) = "botgma_js_answer"
+    fn read(js: Js, what: u32, mut out: [u8]) -> u64 = "botgma_js_read"
+    fn ok(js: Js) -> bool = "botgma_js_ok"
+    fn late(js: Js) -> bool = "botgma_js_late"
+}
+
+/// What [[JsHost.read]] copies.
+const OPERATION: u32 = 0
+const ARGUMENTS: u32 = 1
+const RESULT: u32 = 2
+const CONSOLE: u32 = 3
+
+/// JavaScript time allowed per call (s). Time spent in the operations (renders…) is not counted:
+/// the limit only stops runaway loops.
+const JS_SECONDS: u64 = 10
+const JS_MEGABYTES: u64 = 64
+/// Text returned to the agent (result and console), in bytes: about 25k tokens.
+const MAX_OUTPUT: u64 = 100000
+/// Operations one `execute` may call: their time is not counted, so a loop of calls needs its own
+/// bound.
+const MAX_CALLS: u32 = 200
+/// Images attached to one result (each is a whole PNG).
+const MAX_IMAGES: u64 = 8
+
+/// Operations agents call by another name.
+const ALIASES: [(str, str); 13] = [("remove", "delete"), ("tree", "get_tree"), ("get", "get_tree"), ("read", "get_tree"), ("screenshot", "render"), ("image", "render"), ("create", "add"), ("insert", "add"), ("edit", "update"), ("set", "update"), ("search", "find, or the search tool outside execute"), ("query", "find"), ("locate", "find")]
+
+/// A new sandbox.
+fn new_sandbox() -> Js needs { JsHost } fails { Fail } {
+    JsHost.make(JS_MEGABYTES << 20, JS_SECONDS * 1000, MAX_OUTPUT, MAX_CALLS) ?? fail Fail { why: "cannot start JavaScript: no memory" }
+}
+
+fn Js.text(js: Js, what: u32) -> std.bytes.Bytes needs { JsHost } {
+    let none: Vec<u8> = []
+    let out = Vec<u8>.filled(JsHost.read(js, what, mut none), 0)
+    let _ = JsHost.read(js, what, mut out)
+    std.bytes.Bytes.from_vec(out)
+}
+
+/// Starts the agent's code: the same line numbers as it has; a trailing `;` would end the
+/// expression.
+fn Js.start(js: Js, code: str) needs { JsHost } {
+    let source = std.text.trim_end(code)
+    let end = source.len()
+    while end > 0 && source.byte(end - 1) == ';' { end -= 1 }
+    JsHost.start(js, std.bytes.of_str("(${source[0..end]}\n)"))
+}
+
+/// What the code logged and returned, once it is over; why it failed.
+fn Js.outcome(js: Js) -> str needs { JsHost } fails { Fail } {
+    let ok = JsHost.ok(js)
+    let result = std.text.from_utf8_lossy(js.text(RESULT))
+    let console = std.text.from_utf8_lossy(js.text(CONSOLE))
+    if !ok && JsHost.late(js) { result = "time limit: the code ran for more than $JS_SECONDS s of JavaScript" } else if !ok && result.contains("out of memory") { result = "$result (limit $JS_MEGABYTES MB)" }
+    let text = if console == "" { result } else if ok { "console:\n$console\nreturned:\n$result" } else { "$result\n\nconsole:\n$console" }
+    if text.len() > MAX_OUTPUT { text = "${text[0..char_floor(text, MAX_OUTPUT)]}\n… truncated (${text.len()} bytes): return less data" }
+    if !ok { fail Fail { why: text } }
+    text
+}
+
+fn Call.code(c: Call) -> str fails { Fail } {
+    if c.text("code") == "" { fail Fail { why: "`code` is required: an async arrow function, e.g. async () => { … }" } }
+    c.text("code")
+}
+
+/// `search`: runs the code against the list of operations and the reference.
+fn Server.search(s: Server, c: Call) -> Answer needs { JsHost, std.sys.Fs } fails { Fail } {
+    let code = c.code()?
+    let api = s.resource("tools.json")?
+    let d = Doc.new()
+    let reference = d.compact(d.new_str(s.resource("reference.md")?))
+    let js = new_sandbox()?
+    defer JsHost.free(js)
+    if !JsHost.give(js, c"api", std.bytes.of_str(api)) || !JsHost.give(js, c"reference", reference) { fail Fail { why: "cannot start JavaScript" } }
+    js.start(code)
+    let _ = JsHost.step(js)
+    said(js.outcome()?)
+}
+
+/// `execute`: runs the code with `botgma`, one method per operation. The images of the operations
+/// cannot go through JavaScript: they are kept aside and come after the text.
+fn Server.execute(mut s: Server, c: Call) -> Answer needs { JsHost, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let code = c.code()?
+    let names = s.operations()?
+    let d = Doc.new()
+    let js = new_sandbox()?
+    defer JsHost.free(js)
+    if !JsHost.operations(js, d.compact(d.text_list(names))) { fail Fail { why: "cannot start JavaScript" } }
+    js.start(code)
+    let images: Vec<Part> = []
+    while JsHost.step(js) {
+        match try s.operation(js, mut images) {
+            .Ok(text) => JsHost.answer(js, true, text)
+            .Err(e) => JsHost.answer(js, false, std.bytes.of_str(e.why))
+        }
+    }
+    let out = said(js.outcome() catch { Fail { why } => fail Fail { why: name_unknown_operations(names, code, why) } })
+    out.parts.append_move(images)
+    out
+}
+
+/// Runs the operation the code waits for: its text as JSON, or its text and its data.
+fn Server.operation(mut s: Server, js: Js, mut images: Vec<Part>) -> std.bytes.Bytes needs { JsHost, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fail } {
+    let name = std.text.from_utf8_lossy(js.text(OPERATION))
+    let d = Doc.new()
+    let args = d.parse_text(js.text(ARGUMENTS))?
+    let c = Call { d: move d, args }
+    let out = s.call(name, mut c)?
+    let parts: Vec<str> = []
+    for p in out.parts {
+        match p {
+            .Text(t) => parts.push(t.clone())
+            .Image(_) => {
+                if images.len() >= MAX_IMAGES {
+                    // Not received: sent again by the next render.
+                    if name == "render" && s.pending.len() > 0 { s.pending.truncate(s.pending.len() - 1) }
+                    parts.push("[image not attached: $MAX_IMAGES at most per execute]")
+                    continue
+                }
+                images.push(p.clone())
+                parts.push("[image ${images.len()}]")
+            }
+        }
+    }
+    let text = c.d.new_str(std.text.join(parts, "\n"))
+    if !out.data.is_some() { return c.d.compact(text) }
+    let both = c.d.object_of([("text", text), ("data", out.data)])
+    c.d.compact(both)
+}
+
+/// The names of the operations.
+fn Server.operations(s: Server) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
+    let d = Doc.new()
+    let list = d.parse_text(s.resource("tools.json")?)?
+    let out: Vec<str> = []
+    for i in 0..d.count(list) { out.push(d.word(d.at(list, i), K_NAME)) }
+    out
+}
+
+/// JavaScript says only "not a function" for `botgma.remove(…)`: the error names each operation
+/// the code calls that Botgma does not have, the one meant and every operation.
+fn name_unknown_operations(known: Vec<str>, code: str, error: str) -> str {
+    if !error.contains("not a function") { return error.clone() }
+    let unknown: Vec<str> = []
+    let at: u64 = 0
+    while (try std.text.find_from(code, "botgma.", at)) is .Ok(found) {
+        at = found + 7
+        // Calls only (`botgma.name(`), and not part of a longer name (`mybotgma.x`).
+        if found > 0 && (is_name_byte(code.byte(found - 1)) || code.byte(found - 1) == '.') { continue }
+        let end = at
+        while end < code.len() && is_name_byte(code.byte(end)) { end += 1 }
+        let name = code[at..end].clone()
+        if name == "" || !std.text.trim_start(code[end..code.len()].clone()).starts_with("(") || known.contains(name) || unknown.contains(name) { continue }
+        unknown.push(name)
+    }
+    if unknown.len() == 0 { return error.clone() }
+    unknown.sort()
+    let lines: Vec<str> = []
+    for name in unknown {
+        let meant = operation_meant(known, name)
+        lines.push(if meant == "" { "botgma.$name is no operation" } else { "botgma.$name is no operation: did you mean $meant?" })
+    }
+    "${std.text.join(lines, "\n")}\n$error\nOperations: ${commas(known)}"
+}
+
+fn is_name_byte(c: u8) -> bool { is_letter(c) || is_digit(c) || c == '_' }
+
+/// The operation an agent means by `name`, "" when none is close.
+fn operation_meant(known: Vec<str>, name: str) -> str {
+    for (alias, operation) in ALIASES { if alias == name { return operation.clone() } }
+    let (best, least) = ("", 3u64)
+    for k in known {
+        let edits = distance(name, k)
+        if edits < least || (edits == least && edits <= 2 && k < best) {
+            best = k.clone()
+            least = edits
+        }
+    }
+    best
+}
+
+/// Edits between two names (Levenshtein).
+fn distance(a: str, b: str) -> u64 {
+    let row: Vec<u64> = []
+    for i in 0..b.len() + 1 { row.push(i) }
+    for i in 0..a.len() {
+        let before = row[0]
+        row[0] = i + 1
+        for j in 0..b.len() {
+            let changed: u64 = if a.byte(i) == b.byte(j) { 0 } else { 1 }
+            let next = std.num.min(before + changed, std.num.min(row[j], row[j + 1]) + 1)
+            before = row[j + 1]
+            row[j + 1] = next
+        }
+    }
+    row[b.len()]
+}

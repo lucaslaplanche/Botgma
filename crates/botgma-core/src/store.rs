@@ -657,6 +657,19 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
     done.map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
+/// Most lists and objects one in the other in a layer, about two a level of layers: `serde_json`
+/// reads back 127, those of the files that hold the layer included.
+const MAX_NESTING: usize = 120;
+
+/// How many lists and objects of `v` are one in the other.
+fn nesting(v: &Value) -> usize {
+    match v {
+        Value::Array(list) => 1 + list.iter().map(nesting).max().unwrap_or(0),
+        Value::Object(o) => 1 + o.values().map(nesting).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
 /// The file of page `id` in a maquette's `pages/` folder; an error for an id that would leave it.
 fn page_file(pages_dir: &Path, id: &str) -> Result<PathBuf, String> {
     safe_name(id).map(|id| pages_dir.join(format!("{id}.json"))).ok_or_else(|| format!("bad page id '{id}'"))
@@ -1477,14 +1490,18 @@ impl Store {
             .unwrap()
             .get(&p.id)
             .map(|(_, p)| p.clone());
-        for pg in &p.pages {
-            let unchanged = previous
-                .as_ref()
-                .and_then(|prev| prev.pages.iter().find(|x| x.id == pg.id))
-                .map(|x| x.children == pg.children)
-                .unwrap_or(false);
+        let changed = |pg: &Page| {
+            !previous.as_ref().and_then(|prev| prev.pages.iter().find(|x| x.id == pg.id)).is_some_and(|x| x.children == pg.children)
+        };
+        let changed: Vec<bool> = p.pages.iter().map(changed).collect();
+        for (pg, _) in p.pages.iter().zip(&changed).filter(|(_, changed)| **changed) {
+            if pg.children.iter().any(|c| nesting(c) > MAX_NESTING) {
+                return Err(format!("page \"{}\": too many layers one in the other (about {} at most), nothing written", pg.name, MAX_NESTING / 2));
+            }
+        }
+        for (pg, changed) in p.pages.iter().zip(changed) {
             let file = page_file(&pages_dir, &pg.id)?;
-            if !unchanged || !file.exists() {
+            if changed || !file.exists() {
                 write_atomic(&file, &pretty(&PageFileRef { children: &pg.children })?)?;
             }
         }
@@ -1816,6 +1833,24 @@ pub(crate) fn fnv1a(data: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layers_too_deep_to_be_read_back_are_not_written() {
+        let dir = std::env::temp_dir().join(format!("botgma-store-deep-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let open = || Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let nested = |levels: usize| (1..levels).fold(json!({"id": "n0", "w": 1}), |inner, i| json!({"id": format!("n{i}"), "children": [inner]}));
+        let mut p = open().create("Deep").unwrap();
+        for levels in [50, 60] {
+            p.pages[0].children = vec![nested(levels)];
+            open().save(&p).unwrap();
+            assert_eq!(open().load(&p.id).unwrap().pages[0].children.len(), 1, "{levels}");
+        }
+        p.pages[0].children = vec![nested(70)];
+        assert!(open().save(&p).is_err());
+        assert_eq!(open().load(&p.id).unwrap().pages[0].children, vec![nested(60)]);
+        let _ = fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn names_from_files_and_agents_stay_in_their_folders() {

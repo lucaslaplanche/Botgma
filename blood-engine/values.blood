@@ -1,0 +1,608 @@
+namespace engine
+
+// What authored layer properties mean (colors, paints, strokes, shadows, sizes): CSS-like
+// shorthands turned into typed values. The Rust engine's `model.rs`.
+
+/// A property value that cannot be read, and why: the caller draws its default.
+struct BadValue { why: str }
+
+fn bad(move why: str) -> BadValue { BadValue { why } }
+
+/// `s` between quotes in a message.
+fn quoted(s: [u8]) -> str { "'${std.text.from_utf8_lossy(s)}'" }
+
+@derive(Copy)
+struct Color { r: u8, g: u8, b: u8, a: f32 }
+
+const BLACK: Color = Color { r: 0, g: 0, b: 0, a: 1.0 }
+
+/// The color in CSS: `#rrggbb`, or `#rrggbbaa` when it is not opaque.
+fn Color.css(c: Color) -> str {
+    let out = std.bytes.Bytes.new()
+    push_hex_color(mut out, c)
+    let alpha = channel(c.a * 255.0)
+    if alpha != 255 { out.push_hex(alpha.to_u64(), 2, .Lower) }
+    std.text.from_utf8_lossy(out)
+}
+
+fn Color.faded(c: Color, a: f32) -> Color { Color { a: clamp(c.a * a, 0.0, 1.0), ..c } }
+
+@inline
+fn clamp(x: f32, lo: f32, hi: f32) -> f32 { if x < lo { lo } else if x > hi { hi } else { x } }
+
+@inline
+fn max(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@inline
+fn min(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+const NAMED_COLORS: [(str, u32); 52] = [
+    ("black", 0x000000), ("white", 0xffffff), ("red", 0xff0000), ("green", 0x008000), ("lime", 0x00ff00),
+    ("blue", 0x0000ff), ("yellow", 0xffff00), ("orange", 0xffa500), ("purple", 0x800080), ("pink", 0xffc0cb),
+    ("gray", 0x808080), ("grey", 0x808080), ("silver", 0xc0c0c0), ("navy", 0x000080), ("teal", 0x008080),
+    ("aqua", 0x00ffff), ("cyan", 0x00ffff), ("magenta", 0xff00ff), ("fuchsia", 0xff00ff), ("maroon", 0x800000),
+    ("olive", 0x808000), ("brown", 0xa52a2a), ("gold", 0xffd700), ("indigo", 0x4b0082), ("violet", 0xee82ee),
+    ("coral", 0xff7f50), ("salmon", 0xfa8072), ("tomato", 0xff6347), ("crimson", 0xdc143c), ("beige", 0xf5f5dc),
+    ("ivory", 0xfffff0), ("khaki", 0xf0e68c), ("lavender", 0xe6e6fa), ("turquoise", 0x40e0d0), ("tan", 0xd2b48c),
+    ("skyblue", 0x87ceeb), ("whitesmoke", 0xf5f5f5), ("gainsboro", 0xdcdcdc), ("lightgray", 0xd3d3d3), ("lightgrey", 0xd3d3d3),
+    ("darkgray", 0xa9a9a9), ("darkgrey", 0xa9a9a9), ("dimgray", 0x696969), ("slategray", 0x708090), ("royalblue", 0x4169e1),
+    ("dodgerblue", 0x1e90ff), ("steelblue", 0x4682b4), ("seagreen", 0x2e8b57), ("forestgreen", 0x228b22), ("orchid", 0xda70d6),
+    ("plum", 0xdda0dd), ("chocolate", 0xd2691e),
+]
+
+fn parse_color(s: [u8]) -> Color fails { BadValue } { parse_color_depth(trim(s), 0)? }
+
+fn parse_color_depth(s: [u8], depth: u64) -> Color fails { BadValue } {
+    if depth > 8 { fail bad("too many opacities in ${quoted(s)}") }
+    if eq_fold(s, b"transparent") || eq_fold(s, b"none") { return Color { a: 0.0, ..BLACK } }
+    // "<color>/<opacity%>" shorthand, e.g. "$primary/50" or "#000/10".
+    if find(s, '(') == s.len() {
+        let slash = rfind(s, '/')
+        if slash < s.len() {
+            if finite(trim_matches(s[slash + 1..s.len()], "%")) is .Some(p) {
+                return parse_color_depth(s[0..slash], depth + 1)?.faded(p / 100.0)
+            }
+        }
+    }
+    if starts(s, "$") { fail bad("unknown variable ${quoted(s)}") }
+    if starts(s, "#") { return parse_hex(s[1..s.len()]) ?? fail bad("bad hex color ${quoted(s)}") }
+    if starts_fold(s, "rgb") || starts_fold(s, "hsl") { return parse_color_fn(s) ?? fail bad("bad color ${quoted(s)}") }
+    for named in NAMED_COLORS {
+        if eq_fold(s, named.0) {
+            let n = named.1
+            return Color { r: (n >> 16).to_u8(), g: ((n >> 8) & 255).to_u8(), b: (n & 255).to_u8(), a: 1.0 }
+        }
+    }
+    fail bad("unknown color ${quoted(s)}")
+}
+
+fn parse_hex(raw: [u8]) -> Option<Color> { hex_color(trim(raw)) }
+
+fn color_part(p: [u8], scale: f32) -> Option<f32> {
+    if ends(p, "%") {
+        let .Some(f) = finite(p[0..p.len() - 1]) else { return .None }
+        return .Some(f / 100.0 * scale)
+    }
+    let .Some(f) = finite(trim_matches(p, "deg")) else { return .None }
+    .Some(f)
+}
+
+fn channel(f: f32) -> u8 { clamp(f.round(), 0.0, 255.0).to_u8() }
+
+fn parse_color_fn(s: [u8]) -> Option<Color> {
+    let open = find(s, '(')
+    let close = rfind(s, ')')
+    if open >= close || close == s.len() { return .None }
+    let parts: Vec<(u64, u64)> = []
+    let i = open + 1
+    while i < close {
+        let from = i
+        while i < close && s[i] != ',' && s[i] != ' ' && s[i] != '/' { i += 1 }
+        if i > from { parts.push((from, i)) }
+        i += 1
+    }
+    if parts.len() < 3 { return .None }
+    let a: f32 = if parts.len() > 3 { color_part(s[parts[3].0..parts[3].1], 1.0) ?? return .None } else { 1.0 }
+    let scale: f32 = if lower(s[0]) == 'r' { 255.0 } else { 1.0 }
+    let x = color_part(s[parts[0].0..parts[0].1], if lower(s[0]) == 'r' { 255.0 } else { 360.0 }) ?? return .None
+    let y = color_part(s[parts[1].0..parts[1].1], scale) ?? return .None
+    let z = color_part(s[parts[2].0..parts[2].1], scale) ?? return .None
+    if lower(s[0]) == 'r' { return .Some(Color { r: channel(x), g: channel(y), b: channel(z), a }) }
+    .Some(hsl(x, y, z, a))
+}
+
+fn hsl(h: f32, s: f32, l: f32, a: f32) -> Color {
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s
+    let hp = h.rem_euclid(360.0) / 60.0
+    let x = c * (1.0 - (hp % 2.0 - 1.0).abs())
+    let zero: f32 = 0.0
+    let (r, g, b) = match hp.to_u32() {
+        0 => (c, x, zero)
+        1 => (x, c, zero)
+        2 => (zero, c, x)
+        3 => (zero, x, c)
+        4 => (x, zero, c)
+        _ => (c, zero, x)
+    }
+    let m = l - c / 2.0
+    Color { r: channel((r + m) * 255.0), g: channel((g + m) * 255.0), b: channel((b + m) * 255.0), a }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Paints
+
+@derive(Copy)
+struct Stop { color: Color, pos: f32 }
+
+@derive(Copy, Eq)
+enum Fit { Cover, Contain, Fill, Tile }
+
+@derive(Copy, Eq)
+enum PaintKind { Solid, Linear, Radial, Image }
+
+/// What fills a shape. Of `x`, `y` and `r`: a linear gradient has its angle in `x` (CSS: 0 = to
+/// top, 90 = to right), a radial one its center and radius (fractions of the box), an image its
+/// opacity in `x`.
+struct Paint { kind: PaintKind, color: Color, x: f32, y: f32, r: f32, stops: Vec<Stop>, src: V, fit: Fit }
+
+fn Paint.solid(color: Color) -> Paint {
+    Paint { kind: .Solid, color, x: 0.0, y: 0.0, r: 0.0, stops: [], src: V.none(), fit: .Cover }
+}
+
+fn parse_fit(d: Doc, v: V) -> Fit {
+    let s = d.str(v)
+    if eq(s, "contain") { return .Contain }
+    if eq(s, "fill") || eq(s, "stretch") { return .Fill }
+    if eq(s, "tile") || eq(s, "repeat") { return .Tile }
+    .Cover
+}
+
+fn parse_paints(d: Doc, v: V) -> Vec<Paint> fails { BadValue } {
+    let out: Vec<Paint> = []
+    if v.tag == NULL || v.tag == NONE { return out }
+    if v.tag == ARR {
+        for i in 0..v.len() { out.push(parse_paint(d, d.at(v, i))?) }
+    } else {
+        out.push(parse_paint(d, v)?)
+    }
+    out
+}
+
+fn Doc.num_or(d: Doc, o: V, key: u32, other: f32) -> f32 { as_num(d, d.get(o, key)) ?? other }
+
+fn parse_paint(d: Doc, v: V) -> Paint fails { BadValue } {
+    if v.tag == STR { return parse_paint_str(d.str(v))? }
+    if v.tag != OBJ { fail bad("bad paint ${d.json(v)}") }
+    let ty = d.get(v, K_TYPE)
+    let has_src = d.get(v, K_SRC).is_some()
+    let has_stops = d.get(v, K_STOPS).is_some()
+    let named = ty.tag == STR
+    let opacity = d.num_or(v, K_OPACITY, 1.0)
+    if d.is(ty, "image") || (!named && has_src) {
+        let src = d.get(v, K_SRC)
+        if src.tag != STR { fail bad("image paint needs 'src'") }
+        return Paint { kind: .Image, x: opacity, src, fit: parse_fit(d, d.get(v, K_FIT)), ..Paint.solid(BLACK) }
+    }
+    let linear = d.is(ty, "linear") || (!named && has_stops)
+    if linear || d.is(ty, "radial") {
+        if !has_stops { fail bad("gradient needs 'stops'") }
+        let stops = parse_stops(d, d.get(v, K_STOPS), opacity)?
+        if linear { return Paint { kind: .Linear, x: d.num_or(v, K_ANGLE, 180.0), stops, ..Paint.solid(BLACK) } }
+        return Paint {
+            kind: .Radial
+            x: d.num_or(v, K_CX, 0.5)
+            y: d.num_or(v, K_CY, 0.5)
+            r: d.num_or(v, K_R, 0.5)
+            stops
+            ..Paint.solid(BLACK)
+        }
+    }
+    if named && !d.is(ty, "solid") && !d.is(ty, "color") { fail bad("unknown paint type ${quoted(d.str(ty))}") }
+    let c = d.get(v, K_COLOR)
+    if c.tag != STR { fail bad("solid paint needs 'color'") }
+    Paint.solid(parse_color(d.str(c))?.faded(opacity))
+}
+
+/// Where stop `i` of `n` is when it does not say.
+fn spread_pos(i: u64, n: u64) -> f32 { i.to_f32() / ((if n > 2 { n } else { 2 }).to_f32() - 1.0) }
+
+fn parse_stops(d: Doc, v: V, opacity: f32) -> Vec<Stop> fails { BadValue } {
+    if v.tag != ARR { fail bad("'stops' must be an array") }
+    let out: Vec<Stop> = []
+    for i in 0..v.len() {
+        let s = d.at(v, i)
+        let pos = spread_pos(i, v.len())
+        if s.tag == STR {
+            let stop = parse_stop_str(d.str(s), pos)?
+            out.push(Stop { color: stop.color.faded(opacity), pos: stop.pos })
+            continue
+        }
+        let c = V.none()
+        if s.tag == ARR {
+            if s.n > 0 { c = d.at(s, 0) }
+            if s.n > 1 { pos = as_num(d, d.at(s, 1)) ?? pos }
+        } else if s.tag == OBJ {
+            c = d.get(s, K_COLOR)
+            pos = as_num(d, d.get(s, K_POS).or(d.get(s, K_OFFSET))) ?? pos
+        }
+        if s.tag != ARR && s.tag != OBJ { fail bad("bad gradient stop") }
+        if c.tag != STR { fail bad("stop needs a color") }
+        if pos > 1.0 { pos = pos / 100.0 }
+        out.push(Stop { color: parse_color(d.str(c))?.faded(opacity), pos })
+    }
+    out
+}
+
+fn parse_stop_str(s: [u8], pos: f32) -> Stop fails { BadValue } {
+    let words = split_words(s)
+    if words.len() >= 2 {
+        let last = words[words.len() - 1]
+        if s[last.1 - 1] == '%' {
+            if finite(s[last.0..last.1 - 1]) is .Some(p) {
+                // The words before it, one space apart.
+                let color = std.bytes.Bytes.new()
+                for i in 0..words.len() - 1 {
+                    if i > 0 { color.push_byte(' ') }
+                    color.push_bytes(s[words[i].0..words[i].1])
+                }
+                return Stop { color: parse_color(color.view_of())?, pos: p / 100.0 }
+            }
+        }
+    }
+    Stop { color: parse_color(s)?, pos }
+}
+
+fn parse_paint_str(s: [u8]) -> Paint fails { BadValue } {
+    let t = trim(s)
+    let linear = starts_fold(t, "linear-gradient")
+    if !linear && !starts_fold(t, "radial-gradient") { return Paint.solid(parse_color(s)?) }
+    let open = find(s, '(') + 1
+    let close = rfind(s, ')')
+    if open > close || close == s.len() { fail bad("bad gradient") }
+    let inner = s[open..close]
+    let args = split_top(inner, ',')
+    let angle: f32 = 180.0
+    let cx: f32 = 0.5
+    let cy: f32 = 0.5
+    let head = false
+    if args.len() > 0 {
+        let first = lower_text(trim(inner[args[0].0..args[0].1]))
+        let f = std.bytes.of_str(first)
+        if linear {
+            if ends(f, "deg") {
+                let .Some(a) = finite(trim(f[0..f.len() - 3])) else { fail bad("bad gradient angle") }
+                angle = a
+                head = true
+            } else if ends(f, "turn") {
+                let .Some(a) = finite(trim(f[0..f.len() - 4])) else { fail bad("bad gradient angle") }
+                angle = a * 360.0
+                head = true
+            } else if starts(f, "to ") {
+                angle = side_angle(f)
+                head = true
+            }
+        } else if holds(f, "circle") || holds(f, "ellipse") || starts(f, "at ") {
+            let at = find_word(f, "at ")
+            if at < f.len() {
+                let end = at + 3 + find_word(f[at + 3..f.len()], "at ")
+                let (x, y) = parse_center(f[at + 3..end])
+                cx = x
+                cy = y
+            }
+            head = true
+        }
+    }
+    let skip: u64 = if head { 1 } else { 0 }
+    let stops: Vec<Stop> = []
+    for i in skip..args.len() {
+        stops.push(parse_stop_str(trim(inner[args[i].0..args[i].1]), spread_pos(i - skip, args.len() - skip))?)
+    }
+    if linear { return Paint { kind: .Linear, x: angle, stops, ..Paint.solid(BLACK) } }
+    Paint { kind: .Radial, x: cx, y: cy, r: 0.5, stops, ..Paint.solid(BLACK) }
+}
+
+/// Where `word` first is in `s`, `s.len()` when nowhere.
+fn find_word(s: [u8], word: str) -> u64 { std.bytes.find(s, 0, s.len(), word) }
+
+/// The angle of "to top right" and the like.
+fn side_angle(f: [u8]) -> f32 {
+    let (top, bottom, left, right) = (holds(f, "top"), holds(f, "bottom"), holds(f, "left"), holds(f, "right"))
+    if top { return if left { 315.0 } else if right { 45.0 } else { 0.0 } }
+    if bottom && left { return 225.0 }
+    if bottom && right { return 135.0 }
+    if left { 270.0 } else if right { 90.0 } else { 180.0 }
+}
+
+/// The center a radial gradient's "at x y" gives, as fractions of the box.
+fn parse_center(s: [u8]) -> (f32, f32) {
+    let found: Vec<f32> = []
+    for w in split_words(s) {
+        let word = s[w.0..w.1]
+        if eq(word, "center") {
+            found.push(50.0)
+        } else if eq(word, "left") || eq(word, "top") {
+            found.push(0.0)
+        } else if eq(word, "right") || eq(word, "bottom") {
+            found.push(100.0)
+        } else if finite(trim_matches(word, "%")) is .Some(p) {
+            found.push(p)
+        }
+    }
+    let x: f32 = if found.len() > 0 { found[0] } else { 50.0 }
+    let y: f32 = if found.len() > 1 { found[1] } else { 50.0 }
+    (x / 100.0, y / 100.0)
+}
+
+/// The parts of `s` between separators that are in no parentheses, as (start, end).
+fn split_top(s: [u8], sep: u8) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let depth: i64 = 0
+    let from: u64 = 0
+    for i in 0..s.len() {
+        let c = s[i]
+        if c == '(' { depth += 1 } else if c == ')' { depth -= 1 }
+        if c == sep && depth == 0 {
+            out.push((from, i))
+            from = i + 1
+        }
+    }
+    if trimmed_end(s[from..s.len()]) > 0 { out.push((from, s.len())) }
+    out
+}
+
+/// The words of `s`, `fn(a, b)` groups kept together, as (start, end).
+fn split_words(s: [u8]) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    for p in split_top(s, ' ') {
+        let end = p.0 + trimmed_end(s[p.0..p.1])
+        let start = p.0 + trimmed_start(s[p.0..end])
+        if end > start { out.push((start, end)) }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Strokes
+
+@derive(Copy, Eq)
+enum StrokeAlign { Auto, Inside, Center, Outside }
+
+struct Stroke {
+    paint: Paint
+    width: f32
+    align: StrokeAlign
+    dash: Vec<f32>
+    cap: str
+    join: str
+    /// top, right, bottom, left, only for box shapes.
+    sides: Option<[bool; 4]>
+}
+
+fn parse_strokes(d: Doc, v: V) -> Vec<Stroke> fails { BadValue } {
+    let out: Vec<Stroke> = []
+    if v.tag == NULL || v.tag == NONE { return out }
+    if v.tag == ARR {
+        for i in 0..v.len() { out.push(parse_stroke(d, d.at(v, i))?) }
+    } else {
+        out.push(parse_stroke(d, v)?)
+    }
+    out
+}
+
+fn parse_align(s: [u8]) -> StrokeAlign {
+    if eq_fold(s, b"outside") { .Outside } else if eq_fold(s, b"center") { .Center } else { .Inside }
+}
+
+fn parse_stroke(d: Doc, v: V) -> Stroke fails { BadValue } {
+    let s = Stroke { paint: Paint.solid(BLACK), width: 1.0, align: .Auto, dash: [], cap: "butt", join: "miter", sides: .None }
+    let dashed = false
+    let dotted = false
+    if v.tag == STR {
+        let text = d.str(v)
+        for p in split_words(text) {
+            let w = text[p.0..p.1]
+            if as_num_str(w) is .Some(n) {
+                s.width = n
+            } else if eq_fold(w, b"solid") || eq_fold(w, b"dashed") || eq_fold(w, b"dotted") {
+                dashed = eq_fold(w, b"dashed")
+                dotted = eq_fold(w, b"dotted")
+            } else if eq_fold(w, b"inside") || eq_fold(w, b"outside") || eq_fold(w, b"center") {
+                s.align = parse_align(w)
+            } else {
+                s.paint = parse_paint_str(w)?
+            }
+        }
+    } else if v.is_num() {
+        s.width = v.f64().to_f32()
+    } else if v.tag == OBJ {
+        let paint = d.get(v, K_COLOR).or(d.get(v, K_PAINT)).or(d.get(v, K_FILL))
+        if paint.is_some() { s.paint = parse_paint(d, paint)? }
+        s.width = d.num_or(v, K_WIDTH, s.width)
+        let align = d.get(v, K_ALIGN)
+        // Exactly as written here, unlike in the shorthand.
+        if align.tag == STR { s.align = if d.is(align, "outside") { .Outside } else if d.is(align, "center") { .Center } else { .Inside } }
+        dashed = d.is(d.get(v, K_STYLE), "dashed")
+        dotted = d.is(d.get(v, K_STYLE), "dotted")
+        let dash = d.get(v, K_DASH)
+        if dash.tag == ARR {
+            for i in 0..dash.len() { if as_num(d, d.at(dash, i)) is .Some(n) { s.dash.push(n) } }
+        } else if as_num(d, dash) is .Some(n) {
+            s.dash = [n, n]
+        }
+        if d.get(v, K_CAP).tag == STR { s.cap = std.text.from_utf8_lossy(d.str(d.get(v, K_CAP))) }
+        if d.get(v, K_JOIN).tag == STR { s.join = std.text.from_utf8_lossy(d.str(d.get(v, K_JOIN))) }
+        let sides = d.get(v, K_SIDES)
+        if sides.tag == ARR {
+            s.sides = .Some([has_word(d, sides, "top"), has_word(d, sides, "right"), has_word(d, sides, "bottom"), has_word(d, sides, "left")])
+        }
+    } else {
+        fail bad("bad stroke ${d.json(v)}")
+    }
+    if s.dash.len() == 0 {
+        if dashed { s.dash = [max(s.width * 3.0, 4.0), max(s.width * 2.0, 3.0)] }
+        if dotted {
+            s.dash = [0.01, s.width * 2.0]
+            s.cap = "round"
+        }
+    }
+    s
+}
+
+fn has_word(d: Doc, list: V, word: str) -> bool {
+    for i in 0..list.len() { if d.is(d.at(list, i), word) { return true } }
+    false
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shadows
+
+@derive(Copy)
+struct Shadow { x: f32, y: f32, blur: f32, spread: f32, color: Color, inset: bool }
+
+fn parse_shadows(d: Doc, v: V) -> Vec<Shadow> fails { BadValue } {
+    let out: Vec<Shadow> = []
+    if v.tag == NULL || v.tag == NONE { return out }
+    if v.tag == ARR {
+        for i in 0..v.len() { out.push(parse_shadow(d, d.at(v, i))?) }
+    } else if v.tag == STR {
+        let s = d.str(v)
+        for p in split_top(s, ',') { out.push(parse_shadow_str(s[p.0..p.1])?) }
+    } else {
+        out.push(parse_shadow(d, v)?)
+    }
+    out
+}
+
+fn parse_shadow(d: Doc, v: V) -> Shadow fails { BadValue } {
+    if v.tag == STR { return parse_shadow_str(d.str(v))? }
+    if v.tag != OBJ { fail bad("bad shadow ${d.json(v)}") }
+    let color = d.get(v, K_COLOR)
+    Shadow {
+        x: d.num_or(v, K_X, 0.0)
+        y: d.num_or(v, K_Y, 4.0)
+        blur: d.num_or(v, K_BLUR, 8.0)
+        spread: d.num_or(v, K_SPREAD, 0.0)
+        color: if color.tag == STR { parse_color(d.str(color))? } else { parse_color(b"#00000040")? }
+        inset: d.get(v, K_INSET).is_true()
+    }
+}
+
+fn parse_shadow_str(s: [u8]) -> Shadow fails { BadValue } {
+    let nums: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let n: u64 = 0
+    let color = Color { a: 0.25, ..BLACK }
+    let inset = false
+    for p in split_words(s) {
+        let w = s[p.0..p.1]
+        if eq(w, "inset") {
+            inset = true
+        } else if as_num_str(w) is .Some(x) {
+            if n < 4 { nums[n] = x }
+            n += 1
+        } else {
+            color = parse_color(w)?
+        }
+    }
+    Shadow { x: nums[0], y: nums[1], blur: nums[2], spread: nums[3], color, inset }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Numbers, sizes, boxes
+
+/// A number, or a text such as "12px". Never NaN or infinite.
+fn as_num(d: Doc, v: V) -> Option<f32> {
+    if v.is_num() {
+        let f = v.f64().to_f32()
+        return if f.is_finite() { .Some(f) } else { .None }
+    }
+    if v.tag == STR { as_num_str(d.str(v)) } else { .None }
+}
+
+fn as_num_str(s: [u8]) -> Option<f32> { finite(trim_matches(trim(s), "px")) }
+
+@derive(Copy, Eq)
+enum DimKind { Unset, Fixed, Hug, Fill, Pct }
+
+/// A width or height: `n` is its pixels, its grow weight, or its fraction of the parent.
+@derive(Copy)
+struct Dim { kind: DimKind, n: f32 }
+
+fn dim(kind: DimKind, n: Option<f32>) -> Dim {
+    if n is .Some(x) { Dim { kind, n: x } } else { Dim { kind: .Unset, n: 0.0 } }
+}
+
+fn parse_dim(d: Doc, v: V) -> Dim {
+    if v.is_num() { return dim(.Fixed, as_num(d, v)) }
+    let s = trim(d.str(v))
+    if v.tag != STR || s.len() == 0 { return dim(.Unset, .None) }
+    if eq(s, "hug") || eq(s, "auto") || eq(s, "fit") { return dim(.Hug, .Some(0.0)) }
+    if eq(s, "fill") || eq(s, "stretch") { return dim(.Fill, .Some(1.0)) }
+    if s[s.len() - 1] == '%' {
+        if finite(s[0..s.len() - 1]) is .Some(p) { return dim(.Pct, .Some(p / 100.0)) }
+        return dim(.Unset, .None)
+    }
+    if starts(s, "fill:") { return dim(.Fill, finite(s[5..s.len()])) }
+    dim(.Fixed, as_num_str(s))
+}
+
+/// A radius that makes a pill (`full`, `pill`, `round`, a percentage).
+fn is_pill(d: Doc, v: V) -> bool {
+    if v.tag != STR { return false }
+    let s = trim(d.str(v))
+    eq(s, "full") || eq(s, "pill") || eq(s, "round") || ends(s, "%")
+}
+
+/// CSS-like box shorthand in pixels, top, right, bottom, left: n | [v, h] | [t, h, b] |
+/// [t, r, b, l] | "8 16" | {top, right, bottom, left, x, y}.
+fn parse_box(d: Doc, v: V) -> [f32; 4] {
+    if v.tag == OBJ {
+        let x = as_num(d, d.get(v, K_X)) ?? 0.0
+        let y = as_num(d, d.get(v, K_Y)) ?? 0.0
+        return [d.num_or(v, K_TOP, y), d.num_or(v, K_RIGHT, x), d.num_or(v, K_BOTTOM, y), d.num_or(v, K_LEFT, x)]
+    }
+    let n: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let len: u64 = 0
+    if v.tag == ARR {
+        for i in 0..v.len() {
+            if i < 4 { n[i] = as_num(d, d.at(v, i)) ?? 0.0 }
+            len += 1
+        }
+    } else if v.tag == STR {
+        let s = d.str(v)
+        let i: u64 = 0
+        while i < s.len() {
+            let from = i
+            while i < s.len() && !is_space(char_at(s, i)) { i += char_len(s[i]) }
+            if as_num_str(s[from..i]) is .Some(x) {
+                if len < 4 { n[len] = x }
+                len += 1
+            }
+            if i < s.len() { i += char_len(s[i]) }
+        }
+    } else if v.is_some() {
+        n[0] = as_num(d, v) ?? 0.0
+        len = 1
+    }
+    if len == 1 { return [n[0], n[0], n[0], n[0]] }
+    if len == 2 { return [n[0], n[1], n[0], n[1]] }
+    if len == 3 { return [n[0], n[1], n[2], n[1]] }
+    n
+}
+
+fn parse_weight(d: Doc, v: V) -> u32 {
+    if v.is_num() { return v.f64().to_u16().to_u32() }
+    if v.tag != STR { return 400 }
+    let s = std.bytes.Bytes.new()
+    for c in d.str(v) { if c != '-' && c != ' ' && c != '_' { s.push_byte(lower(c)) } }
+    let w = s.view_of()
+    if eq(w, "thin") || eq(w, "hairline") { return 100 }
+    if eq(w, "extralight") || eq(w, "ultralight") { return 200 }
+    if eq(w, "light") { return 300 }
+    if eq(w, "medium") { return 500 }
+    if eq(w, "semibold") || eq(w, "demibold") { return 600 }
+    if eq(w, "bold") { return 700 }
+    if eq(w, "extrabold") || eq(w, "ultrabold") { return 800 }
+    if eq(w, "black") || eq(w, "heavy") { return 900 }
+    let n = std.num.parse_u64(std.text.from_utf8_lossy(w)) catch { std.Malformed | std.Overflow => return 400 }
+    if n > 65535 { 400 } else { n.to_u32() }
+}

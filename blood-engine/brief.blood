@@ -1,0 +1,211 @@
+namespace engine
+
+// The inspiration images of a maquette, in its `maquette.json`. The Rust engine's `brief.rs`.
+
+/// The fields an older version kept in the brief, in the order project.md gets them, and their
+/// label there.
+fn older_fields() -> [(str, str); 9] {
+    [
+        ("goal", "Goal"), ("audience", "Audience"), ("flows", "Key flows"), ("rules", "Rules"), ("direction", "Mood")
+        ("keywords", "Keywords"), ("avoid", "Avoid"), ("colors", "Colors"), ("fonts", "Fonts")
+    ]
+}
+
+fn is_older_field(key: str) -> bool {
+    for f in older_fields() { if f.0 == key { return true } }
+    false
+}
+
+const BRIEF_IN_PROJECT_MD: str = "what the project is for, its flows and its look go in project.md (`brief` action=write)"
+
+const DIRECTIONS_ARE_VERSIONS: str = "graphic directions are alternatives now: make each look a version (`versions` action=create, from 0, with a `description` of the style), design the key screen there, and let the user keep one"
+
+/// A reference as kept: its id, its image ("asset:<file>"), a note, a kind, where it comes from.
+fn Doc.read_reference(mut d: Doc, v: V) -> V fails { Fail } {
+    d.object(v, "a reference")?
+    let id = d.need_text(v, "id")?
+    let src = d.named(v, "src")
+    if src.is_some() && src.tag != STR { fail bad_field("src", "a text") }
+    let (note, tag, source) = (d.maybe_text(v, "note")?, d.maybe_text(v, "tag")?, d.maybe_text(v, "source")?)
+    d.record([("id", id), ("src", if src.n == 0 { V.none() } else { src }), ("note", note), ("tag", tag), ("source", source)])
+}
+
+/// The brief: its references, then every other field as written.
+fn Doc.read_brief(mut d: Doc, v: V) -> V fails { Fail } {
+    d.object(v, "the brief")?
+    let list = d.list_or_empty(v, "references")?
+    let references: Vec<V> = []
+    for i in 0..list.len() { references.push(d.read_reference(d.at(list, i))?) }
+    d.with_reference_list(v, references)
+}
+
+/// The words of an item of an older field.
+fn Doc.older_item(d: Doc, v: V) -> str {
+    if v.tag == STR { return std.text.from_utf8_lossy(trim(d.str(v))) }
+    if v.tag == OBJ {
+        let first = d.trimmed_field(v, "name", "family")
+        let second = d.trimmed_field(v, "color", "role")
+        if first != "" && second != "" { return if d.named(v, "role").is_some() { "$first ($second)" } else { "$first $second" } }
+        if first != "" { return first }
+        if second != "" { return second }
+    }
+    std.text.from_utf8_lossy(d.compact(v))
+}
+
+/// The text of field `name`, else of `other`, trimmed; "" without either.
+fn Doc.trimmed_field(d: Doc, v: V, name: str, other: str) -> str {
+    let s = trim(d.str(d.named(v, name)))
+    std.text.from_utf8_lossy(if s.len() > 0 { s } else { trim(d.str(d.named(v, other))) })
+}
+
+/// The fields an older version kept, as Markdown for project.md, "" when there are none.
+fn Doc.older_text(d: Doc, brief: V) -> str {
+    let lines: Vec<str> = []
+    for f in older_fields() {
+        let v = d.named(brief, f.0)
+        if v.or_none().tag == NONE { continue }
+        if v.tag == ARR {
+            if v.n == 0 { continue }
+            lines.push("- ${f.1}:")
+            for i in 0..v.len() { lines.push("  - ${d.older_item(d.at(v, i))}") }
+            continue
+        }
+        let words = d.older_item(v)
+        if words != "" { lines.push("- ${f.1}: $words") }
+    }
+    std.text.join(lines, "\n")
+}
+
+/// The brief without the fields [[Doc.older_text]] gave.
+fn Doc.without_older(mut d: Doc, brief: V) -> V {
+    let fields: Vec<(str, V)> = []
+    for i in 0..brief.len() {
+        let e = d.entries[brief.a + i]
+        if !is_older_field(d.key_text(e.key)) { fields.push((d.key_text(e.key).to_owned(), e.v)) }
+    }
+    d.record(fields)
+}
+
+/// The next free id with this prefix after the ids used: "a3", "r2"…
+fn next_after(prefix: u8, used: Vec<str>) -> str {
+    let top: u64 = 0
+    for id in used { top = std.num.max(top, number_after(id, prefix) ?? 0) }
+    let out = std.text.from_scalar(prefix.to_u32())
+    out.push("${top + 1}")
+    out
+}
+
+fn Doc.trimmed_text(mut d: Doc, o: V, name: str) -> V {
+    let s = d.text_of(d.named(o, name))
+    let t = trim(s)
+    if t.len() == 0 { V.none() } else { d.new_str(t) }
+}
+
+/// A reference as an agent gives it: an image (a path, a URL, a data URI), or an object.
+fn Doc.given_reference(mut d: Doc, v: V) -> V fails { Fail } {
+    if v.tag == STR {
+        let s = d.text_of(v)
+        let id = d.new_str("")
+        let src = if trim(s).len() == 0 { V.none() } else { d.new_str(trim(s)) }
+        return d.record([("id", id), ("src", src)])
+    }
+    if v.tag != OBJ { fail Fail { why: "bad reference ${std.text.from_utf8_lossy(d.compact(v))}: use an image path / URL or {\"src\",\"note\",\"tag\",\"source\"}" } }
+    let id = d.trimmed_text(v, "id")
+    if id.tag == NONE { id = d.new_str("") }
+    let src = d.trimmed_text(v, "src")
+    let note = d.trimmed_text(v, "note")
+    let tag = d.trimmed_text(v, "tag")
+    let source = d.trimmed_text(v, "source")
+    if source.tag == NONE { source = d.trimmed_text(v, "url") }
+    if src.tag == NONE && source.tag == NONE && note.tag == NONE { fail Fail { why: "a reference needs an image 'src', a 'source' link or a 'note'" } }
+    d.record([("id", id), ("src", src), ("note", note), ("tag", tag), ("source", source)])
+}
+
+/// One reference or a list of them.
+fn Doc.given_references(mut d: Doc, v: V) -> Vec<V> fails { Fail } {
+    let out: Vec<V> = []
+    if v.or_none().tag == NONE { return out }
+    if v.tag == STR || v.tag == OBJ { out.push(d.given_reference(v)?) } else if v.tag == ARR { for i in 0..v.len() { out.push(d.given_reference(d.at(v, i))?) } } else {
+        fail Fail { why: "'references' must be a list, got ${std.text.from_utf8_lossy(d.compact(v))}" }
+    }
+    out
+}
+
+/// The brief with `more` after its references, each with an id of its own; those ids.
+fn Doc.with_references(mut d: Doc, brief: V, more: Vec<V>) -> (V, Vec<str>) {
+    let list: Vec<V> = []
+    let used: Vec<str> = []
+    let old = d.named(brief, "references")
+    for i in 0..d.count(old) {
+        let r = d.at(old, i)
+        list.push(r)
+        used.push(d.text_of(d.named(r, "id")))
+    }
+    let ids: Vec<str> = []
+    for r in more {
+        let id = d.text_of(d.named(r, "id"))
+        if id == "" || used.contains(id) { id = next_after('r', used) }
+        let text = d.new_str(id)
+        list.push(d.record([("id", text), ("src", d.named(r, "src")), ("note", d.named(r, "note")), ("tag", d.named(r, "tag")), ("source", d.named(r, "source"))]))
+        used.push(id.clone())
+        ids.push(id)
+    }
+    (d.with_reference_list(brief, list), ids)
+}
+
+fn Doc.with_reference_list(mut d: Doc, brief: V, list: Vec<V>) -> V {
+    let kept = d.list_of(list)
+    let fields: Vec<(str, V)> = [("references", if kept.n == 0 { V.none() } else { kept })]
+    for i in 0..brief.len() {
+        let e = d.entries[brief.a + i]
+        if d.key_text(e.key) != "references" { fields.push((d.key_text(e.key).to_owned(), e.v)) }
+    }
+    d.record(fields)
+}
+
+/// The brief changed by the fields an agent gives (their images imported already): `append`
+/// keeps the references there. And what the agent should know.
+fn Doc.changed_brief(mut d: Doc, brief: V, given: V, append: bool) -> (V, Vec<str>) fails { Fail } {
+    if d.named(given, "directions").is_some() { fail Fail { why: DIRECTIONS_ARE_VERSIONS } }
+    if !d.named(given, "references").is_some() { fail Fail { why: "give the fields: references ($BRIEF_IN_PROJECT_MD)" } }
+    let warnings: Vec<str> = []
+    let out = brief
+    for i in 0..given.len() {
+        let e = d.entries[given.a + i]
+        let key = d.key_text(e.key).to_owned()
+        if key == "references" {
+            let more = d.given_references(e.v)?
+            if !append { out = d.with_reference_list(out, []) }
+            out = d.with_references(out, more).0
+        } else if key != "project" && key != "action" && key != "ids" {
+            warnings.push(if is_older_field(key) { "'$key' is not kept here: $BRIEF_IN_PROJECT_MD" } else { "unknown brief field '$key' (fields: references)" })
+        }
+    }
+    (out, warnings)
+}
+
+/// The brief without the references `ids`, and how many went.
+fn Doc.without_references(mut d: Doc, brief: V, ids: Vec<str>) -> (V, u64) {
+    let list: Vec<V> = []
+    let old = d.named(brief, "references")
+    for i in 0..d.count(old) { if !ids.contains(d.text_of(d.named(d.at(old, i), "id"))) { list.push(d.at(old, i)) } }
+    let gone = d.count(old) - list.len()
+    (d.with_reference_list(brief, list), gone)
+}
+
+/// The references, for agents.
+fn Doc.brief_summary(d: Doc, brief: V) -> str {
+    let list = d.named(brief, "references")
+    if d.count(list) == 0 { return "" }
+    let out = "References (${list.len()}):\n"
+    for i in 0..list.len() {
+        let r = d.at(list, i)
+        out.push("  ${d.text_of(d.named(r, "id"))}")
+        if d.named(r, "tag").is_some() { out.push(" [${d.text_of(d.named(r, "tag"))}]") }
+        if d.named(r, "src").n == 0 { out.push(" (link)") }
+        if d.named(r, "note").is_some() { out.push(" ${d.text_of(d.named(r, "note"))}") }
+        if d.named(r, "source").is_some() { out.push(" — ${d.text_of(d.named(r, "source"))}") }
+        out.push("\n")
+    }
+    out
+}

@@ -1,0 +1,539 @@
+namespace engine
+
+// Texts as outlines: the fonts asked for, their glyphs placed as OpenType says, then each glyph's
+// shape. What `usvg` does with `rustybuzz` and `ttf-parser` for the Rust engine.
+
+@derive(Copy, Eq)
+enum Anchor { Start, Middle, End }
+
+@derive(Copy, Eq)
+enum Dominant { Auto, UseScript, NoChange, ResetSize, Ideographic, Alphabetic, Hanging, Mathematical, Central, Middle, TextAfterEdge, TextBeforeEdge }
+
+@derive(Copy, Eq)
+enum Aligned { Auto, Baseline, BeforeEdge, TextBeforeEdge, Middle, Central, AfterEdge, TextAfterEdge, Ideographic, Alphabetic, Hanging, Mathematical }
+
+@derive(Copy, Eq)
+enum ShiftKind { Baseline, Subscript, Superscript, Number }
+
+/// A line drawn along a text, over or under it, in the fill and stroke of the element that asks for it.
+@derive(Copy)
+struct Rule { on: bool, fill: Option<Fill>, pen: Option<Pen> }
+
+const NO_RULE: Rule = Rule { on: false, fill: .None, pen: .None }
+
+/// Characters of one style: `at..end` of [[Writing.chars]].
+struct Words {
+    at: u64
+    end: u64
+    fill: Option<Fill>
+    pen: Option<Pen>
+    pen_first: bool
+    /// The families asked for, in order; the generic ones by their CSS names (`serif`…).
+    families: Vec<str>
+    slant: Slant
+    /// 1 (ultra-condensed) to 9 (ultra-expanded); 5: normal.
+    stretch: u32
+    weight: u32
+    size: f32
+    small_caps: bool
+    kerning: bool
+    underline: Rule
+    overline: Rule
+    strike: Rule
+    dominant: Dominant
+    aligned: Aligned
+    shifts: Vec<(ShiftKind, f32)>
+    visible: bool
+    spacing: f32
+    word_spacing: f32
+    /// `textLength`, and whether glyphs are stretched to it with their spaces.
+    length: Option<f32>
+    stretched: bool
+}
+
+/// Characters placed together: at (x, y) when given, else after the last ones; along `path` when
+/// there is one, from `start` of its length.
+struct Chunk { x: Option<f32>, y: Option<f32>, anchor: Anchor, words: Vec<Words>, path: Option<Contour>, start: f32, at: u64, end: u64 }
+
+/// A `<text>`: `dx`, `dy` and `rotate` are one a character, as many as given. `scale` is how much the
+/// drawing enlarges it.
+struct Writing { chars: std.bytes.Bytes, chunks: Vec<Chunk>, dx: Vec<f32>, dy: Vec<f32>, rotate: Vec<f32>, vertical: bool, smooth: bool, scale: f32 = 1.0 }
+
+/// Letters that go together: glyphs `first..first + count` of a line, on their own at (0, 0) until
+/// `m` places them; `turn` first stands them up in a vertical text.
+@derive(Copy)
+struct Cluster {
+    first: u64
+    count: u64
+    at: u64
+    /// Its words, in those of the chunk.
+    words: u64
+    width: f32
+    advance: f32
+    up: f32
+    down: f32
+    /// It does not simply follow the one before.
+    moved: bool
+    m: Matrix
+    turn: Matrix
+    shown: bool
+}
+
+/// A part of a text being laid out.
+struct TypeRow { glyphs: Vec<Inked>, clusters: Vec<Cluster>, fonts: Vec<u32> }
+
+/// The scripts whose letters are never set apart.
+const JOINED_SCRIPTS: str = "ArabSyrcNkooManiPhlpMandMongPhagDevaBengGuruModiShrdSyloTirhOgam"
+
+/// Adds a text to the painting: an item [[ItemKind.Text]] that holds its outlines; none when it
+/// draws nothing. With its box, from the measures of its fonts and not its outlines, as usvg has it.
+fn Painting.write_text(mut p: Painting, mut fonts: Fonts, t: Writing) -> Option<(u32, [f32; 4])> needs { std.sys.Fs } {
+    std.bytes.validate_utf8(t.chars) catch { std.Malformed => return .None }
+    let chars = read_characters(t.chars)
+    let base = p.chars.len()
+    p.chars.push_bytes(t.chars)
+    let span = p.spans.len()
+    let to = EMPTY_CHAIN
+    let around = NO_BOX
+    let last: (f32, f32) = (0.0, 0.0)
+    for k in 0..t.chunks.len() {
+        let c = t.chunks.get_view(k) ?? break
+        let row = fonts.lay_row(chars, c)
+        if row.clusters.len() == 0 { continue }
+        if t.vertical { row.stand_up(chars) }
+        row.space_out(chars, c)
+        row.fit(c)
+        let line = c.path is .None
+        let at: (f32, f32) = if line { (c.x ?? last.0, c.y ?? last.1) } else { (0.0, 0.0) }
+        let end = if c.path is .Some(path) { p.follow(path, fonts, t, c, mut row) } else { row.place(t, c) }
+        let m = if t.vertical && line { turned(90.0, at.0, at.1) } else { SAME }
+        for w in 0..c.words.len() { p.draw_words(mut fonts, t, chars, base, c, w, row, m.times(shift(at.0, at.1)), mut to, mut around) }
+        last = if t.vertical && line { (at.0 + end.1, at.1 + end.0) } else { (at.0 + end.0, at.1 + end.1) }
+    }
+    if to.first == NOWHERE { return .None }
+    p.items.push(Item { kind: .Text, first: to.first, smooth: t.smooth, span, spans: p.spans.len() - span, ..BLANK })
+    .Some((p.items.len().to_u32() - 1, around))
+}
+
+/// A turn by `angle` degrees around a point.
+fn turned(angle: f32, x: f32, y: f32) -> Matrix {
+    let (s, c) = (angle * RADIAN).sin_cos()
+    shift(x, y).times(Matrix { a: c, b: s, c: 0.0 - s, d: c, e: 0.0, f: 0.0 }).times(shift(0.0 - x, 0.0 - y))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Glyphs
+
+/// The glyphs of a chunk. All of it is shaped with each font, then each style keeps its own part:
+/// letters join, and turn from right to left, across styles.
+fn Fonts.lay_row(mut fonts: Fonts, t: Characters, c: Chunk) -> TypeRow needs { std.sys.Fs } {
+    let (from, end) = (t.index(c.at), t.index(c.end))
+    let parts = passages(t.list.view_of()[from..end])
+    if fonts.set.composed.len() == 0 { fonts.set.composed = composed_chars() }
+    let row = TypeRow { glyphs: [], clusters: [], fonts: [] }
+    for w in c.words {
+        let font = fonts.choose(w)
+        row.fonts.push(font)
+        if font == NOWHERE { continue }
+        let list = fonts.typeset(t, from, parts, font, w.small_caps, w.kerning)
+        if row.glyphs.len() == 0 { row.glyphs = list } else { overwrite(mut row.glyphs, list, t.index(w.at), t.index(w.end)) }
+    }
+    let i: u64 = 0
+    while i < row.glyphs.len() {
+        let first = i
+        while i < row.glyphs.len() && row.glyphs[i].at == row.glyphs[first].at { i += 1 }
+        if words_at(c, t.starts[row.glyphs[first].at]) is .Some(w) { row.gather(fonts, first, i, w, c.words[w].size) }
+    }
+    row
+}
+
+/// The words a byte of the text is in.
+fn words_at(c: Chunk, byte: u64) -> Option<u64> {
+    let (lo, hi): (u64, u64) = (0, c.words.len())
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if c.words[mid].end <= byte { lo = mid + 1 } else { hi = mid }
+    }
+    if lo < c.words.len() && byte >= c.words[lo].at { .Some(lo) } else { .None }
+}
+
+/// Makes a cluster of glyphs: each one goes after those before it.
+fn TypeRow.gather(mut row: TypeRow, fonts: Fonts, first: u64, end: u64, words: u64, size: f32) {
+    let x: f32 = 0.0
+    let width: f32 = 0.0
+    for i in first..end {
+        let g = row.glyphs[i]
+        row.glyphs[i].x = x + g.x
+        row.glyphs[i].y = 0.0 - g.y
+        x += g.advance
+        width = max(width, g.advance * (size / fonts.set.faces[g.font.to_u64()].measures.upem))
+    }
+    let m = fonts.set.faces[row.glyphs[first].font.to_u64()].measures
+    let k = size / m.upem
+    row.clusters.push(Cluster {
+        first, count: end - first, at: row.glyphs[first].at, words, width, advance: width, up: m.up * k, down: m.down * k
+        moved: false, m: SAME, turn: SAME, shown: true
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Places
+
+/// In a vertical text, letters that stand up do, the others stay lying on its axis.
+fn TypeRow.stand_up(mut row: TypeRow, t: Characters) {
+    for i in 0..row.clusters.len() {
+        let c = row.clusters[i]
+        let middle = (c.up + c.down) / 2.0
+        if in_table(UPRIGHT, t.list[c.at]) == 1 {
+            row.clusters[i].turn = shift(0.0, middle).times(turned(-90.0, c.width / 2.0, 0.0 - middle))
+            row.clusters[i].up = c.width / 2.0
+            row.clusters[i].down = 0.0 - c.width / 2.0
+        } else { row.clusters[i].m = shift(0.0, middle) }
+    }
+}
+
+/// Letter spacing, then word spacing.
+fn TypeRow.space_out(mut row: TypeRow, t: Characters, c: Chunk) {
+    let apart = c.words.any({ w => w.spacing != 0.0 })
+    for i in 0..row.clusters.len() {
+        let k = row.clusters[i]
+        let char = t.list[k.at]
+        let w = c.words.get_view(k.words) ?? continue
+        if apart && !is_joined_script(script_of(char)) {
+            let advance = k.advance + (if i + 1 < row.clusters.len() { w.spacing } else { 0.0 })
+            row.clusters[i].advance = advance
+            if !(advance > 0.0 && advance.is_finite()) { row.clusters[i] = Cluster { width: 0.0, advance: 0.0, count: 0, ..k } }
+        }
+        if is_word_space(char) { row.clusters[i].advance += w.word_spacing }
+    }
+}
+
+fn is_joined_script(script: u32) -> bool {
+    for i in 0..JOINED_SCRIPTS.len() / 4 { if be32(JOINED_SCRIPTS, i * 4) == script { return true } }
+    false
+}
+
+fn is_word_space(c: u32) -> bool {
+    match c { 0x20 | 0xA0 | 0x1361 | 0x10100 | 0x10101 | 0x1039F | 0x1091F => true, _ => false }
+}
+
+/// Fits words to their `textLength`: set apart, or stretched.
+fn TypeRow.fit(mut row: TypeRow, c: Chunk) {
+    for w in 0..c.words.len() {
+        let words = c.words.get_view(w) ?? break
+        let .Some(length) = words.length else { continue }
+        let width: f32 = 0.0
+        // One cluster a character: usvg leaves those it made of what another font cut.
+        let known: Set<u64> = Set.new()
+        let set: Vec<u64> = []
+        for i in 0..row.clusters.len() {
+            let k = row.clusters[i]
+            if k.words != w || !known.insert(k.at) { continue }
+            width += k.width
+            set.push(i)
+        }
+        if set.is_empty() { continue }
+        let gap = if set.len() > 1 { (length - width) / (set.len() - 1).to_f32() } else { 0.0 }
+        let scale = length / width
+        if words.stretched && scale < 0.001 { continue }
+        for i in set {
+            let k = row.clusters[i]
+            if !words.stretched {
+                row.clusters[i].advance = k.width + gap
+                continue
+            }
+            row.clusters[i].m = k.m.times(Matrix { a: scale, ..SAME })
+            if c.path.is_some() {
+                row.clusters[i].advance = k.advance * scale
+                row.clusters[i].width = k.width * scale
+            }
+        }
+    }
+}
+
+/// Where a row starts from its anchor.
+fn TypeRow.start(row: TypeRow, anchor: Anchor) -> f32 {
+    let length: f32 = 0.0
+    for k in row.clusters { length += k.advance }
+    match anchor { .Start => 0.0, .Middle => 0.0 - length / 2.0, .End => 0.0 - length }
+}
+
+/// What a list of the text says of a character, 0 when nothing.
+fn said_of(list: Vec<f32>, at: u64) -> f32 { list.get(at) ?? 0.0 }
+
+/// Places clusters one after the other; returns where the last one ends.
+fn TypeRow.place(mut row: TypeRow, t: Writing, c: Chunk) -> (f32, f32) {
+    let x = row.start(c.anchor)
+    let y: f32 = 0.0
+    for i in 0..row.clusters.len() {
+        let k = row.clusters[i]
+        let (dx, dy, angle) = (said_of(t.dx, k.at), said_of(t.dy, k.at), said_of(t.rotate, k.at))
+        x += if t.vertical { dy } else { dx }
+        y += if t.vertical { 0.0 - dx } else { dy }
+        let m = k.m.times(shift(x, y))
+        if angle != 0.0 { m = m.times(turned(angle, 0.0, 0.0)) }
+        row.clusters[i].m = m
+        row.clusters[i].moved = dx != 0.0 || dy != 0.0 || angle != 0.0
+        x += k.advance
+    }
+    (x, y)
+}
+
+/// Places clusters along a path, each one turned around its middle; those out of it are not drawn.
+fn Painting.follow(p: Painting, path: Contour, fonts: Fonts, t: Writing, c: Chunk, mut row: TypeRow) -> (f32, f32) {
+    let along = ((if t.vertical { c.y } else { c.x }) ?? 0.0) + c.start + row.start(c.anchor)
+    let lengths: Vec<f64> = Vec.with_capacity(row.clusters.len())
+    for k in row.clusters {
+        along += said_of(t.dx, k.at)
+        lengths.push((along + k.width / 2.0).to_f64())
+        along += k.advance
+    }
+    let spots = p.spots(path, lengths, t.scale)
+    let end: (f32, f32) = (0.0, 0.0)
+    let dy: f32 = 0.0
+    for i in 0..row.clusters.len() {
+        let k = row.clusters[i]
+        let .Some(spot) = spots[i] else {
+            row.clusters[i].shown = false
+            continue
+        }
+        dy += said_of(t.dy, k.at)
+        let raised = row.baseline(fonts, c, k.words, t.vertical)
+        let m = shift(spot.x - k.width / 2.0, spot.y).times(turned(spot.angle, k.width / 2.0, 0.0)).times(shift(0.0, dy + raised))
+        let angle = said_of(t.rotate, k.at)
+        if angle != 0.0 { m = m.times(turned(angle, 0.0, 0.0)) }
+        row.clusters[i].m = m.times(k.m)
+        row.clusters[i].moved = true
+        end = (spot.x + k.advance, spot.y)
+    }
+    end
+}
+
+/// How far down words go to be aligned, and in or out of the line. 0 without a font.
+fn TypeRow.baseline(row: TypeRow, fonts: Fonts, c: Chunk, words: u64, vertical: bool) -> f32 {
+    let w = c.words.get_view(words) ?? return 0.0
+    if row.fonts[words] == NOWHERE { return 0.0 }
+    let m = fonts.set.faces[row.fonts[words].to_u64()].measures
+    let k = w.size / m.upem
+    let up: f32 = 0.0
+    let i = w.shifts.len()
+    while i > 0 {
+        i -= 1
+        up += match w.shifts[i].0 {
+            .Baseline => 0.0
+            .Subscript => 0.0 - m.lowered * k
+            .Superscript => m.raised * k
+            .Number => w.shifts[i].1
+        }
+    }
+    if vertical { return 0.0 - up }
+    let aligned = if w.aligned == .Auto || w.aligned == .Baseline { dominant_line(w.dominant) } else { w.aligned }
+    m.line_at(aligned) * k - up
+}
+
+fn dominant_line(d: Dominant) -> Aligned {
+    match d {
+        .Ideographic => .Ideographic
+        .Hanging => .Hanging
+        .Mathematical => .Mathematical
+        .Central => .Central
+        .Middle => .Middle
+        .TextAfterEdge => .TextAfterEdge
+        .TextBeforeEdge => .TextBeforeEdge
+        _ => .Alphabetic
+    }
+}
+
+/// The height of a line of alignment, in units of the font.
+fn Measures.line_at(m: Measures, line: Aligned) -> f32 {
+    match line {
+        .BeforeEdge | .TextBeforeEdge => m.up
+        .Middle => m.x_height * 0.5
+        .Central => (m.up + m.down) * 0.5
+        .AfterEdge | .TextAfterEdge | .Ideographic => m.down
+        .Hanging => m.up * 0.8
+        .Mathematical => m.up * 0.5
+        _ => 0.0
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Drawing
+
+/// A glyph to draw as an outline, or a picture; `m`: from its units, y up.
+@derive(Copy)
+struct Sign { font: u32, id: u32, m: Matrix, at: u64, end: u64 }
+
+/// Draws the words `n` of a chunk. Hidden, they still show their glyphs in color: usvg forgets
+/// to hide those. `base`: where the text starts in [[Painting.chars]].
+fn Painting.draw_words(mut p: Painting, mut fonts: Fonts, t: Writing, chars: Characters, base: u64, c: Chunk, n: u64, row: TypeRow, at: Matrix, mut to: Chain, mut around: [f32; 4]) needs { std.sys.Fs } {
+    let w = c.words.get_view(n) ?? return
+    if row.fonts[n] == NOWHERE || !row.has_height() { return }
+    let m = if c.path.is_some() { at } else { at.times(shift(0.0, row.baseline(fonts, c, n, t.vertical))) }
+    if !(m.a + m.b + m.e + m.f).is_finite() { return }
+    row.surround(m, mut around)
+    let f = fonts.set.faces[row.fonts[n].to_u64()].measures
+    let k = w.size / f.upem
+    let half = (f.up - f.down) * k / 2.0
+    let lines = row.lines(n)
+    let thickness = f.thickness * k
+    p.draw_rule(w.rule(w.overline), lines, m, if t.vertical { 0.0 - half } else { 0.0 - f.up * k }, thickness, t.smooth, mut to, mut around)
+    p.draw_rule(w.rule(w.underline), lines, m, if t.vertical { half } else { 0.0 - f.underline * k }, thickness, t.smooth, mut to, mut around)
+    let signs: Vec<Sign> = []
+    for k in row.clusters {
+        if k.words != n || !k.shown { continue }
+        let own = m.times(k.m).times(k.turn)
+        for i in k.first..k.first + k.count {
+            let g = row.glyphs[i]
+            let s = w.size / fonts.set.faces[g.font.to_u64()].measures.upem
+            let start = base + chars.starts[g.at]
+            let sign = Sign { font: g.font, id: g.id, m: own.times(Matrix { a: s, b: 0.0, c: 0.0, d: 0.0 - s, e: g.x * s, f: g.y * s }), at: start, end: start + g.len }
+            if p.draw_layers(mut fonts, sign, t.smooth, mut to) { continue }
+            if fonts.set.faces[g.font.to_u64()].glyph_picture(g.id) is .Some(picture) {
+                p.draw_signs(mut fonts, signs, w, t.smooth, mut to)
+                signs.clear()
+                p.draw_glyph_picture(mut fonts, sign, picture, w, mut to)
+                continue
+            }
+            if w.visible { signs.push(sign) }
+        }
+    }
+    p.draw_signs(mut fonts, signs, w, t.smooth, mut to)
+    p.draw_rule(w.rule(w.strike), lines, m, if t.vertical { 0.0 } else { 0.0 - f.strike * k }, thickness, t.smooth, mut to, mut around)
+}
+
+/// A line as these words draw it: hidden, it only takes its place.
+fn Words.rule(w: Words, line: Rule) -> Rule { if w.visible { line } else { Rule { on: line.on, ..NO_RULE } } }
+
+fn Painting.link(mut p: Painting, mut to: Chain, item: Item) {
+    let id = p.items.len().to_u32()
+    p.items.push(item)
+    if to.last == NOWHERE { to.first = id } else { p.items[to.last.to_u64()].next = id }
+    to.last = id
+}
+
+/// Whether a row has a box: without one it draws nothing.
+fn TypeRow.has_height(row: TypeRow) -> bool { row.clusters.any({ k => k.shown && k.up > k.down && (k.m.a + k.m.b + k.m.e + k.m.f).is_finite() }) }
+
+/// Grows the box of a text by a row laid at `at`.
+fn TypeRow.surround(row: TypeRow, at: Matrix, mut around: [f32; 4]) {
+    for k in row.clusters {
+        if !k.shown || !(k.up > k.down) { continue }
+        join_box(mut around, at.box(k.m.times(k.turn).box([0.0, 0.0 - k.up, if k.advance > 0.0 { k.advance } else { 1.0 }, 0.0 - k.down])))
+    }
+}
+
+/// The lines along some words: how long, and where they start. One a letter that is moved.
+fn TypeRow.lines(row: TypeRow, words: u64) -> Vec<(f32, Matrix)> {
+    let out: Vec<(f32, Matrix)> = []
+    let open = false
+    for k in row.clusters {
+        if k.words != words {
+            open = false
+            continue
+        }
+        if open && !k.moved { out[out.len() - 1].0 += k.advance } else { out.push((k.advance, k.m)) }
+        open = true
+    }
+    out
+}
+
+fn Painting.draw_rule(mut p: Painting, rule: Rule, lines: Vec<(f32, Matrix)>, m: Matrix, down: f32, thickness: f32, smooth: bool, mut to: Chain, mut around: [f32; 4]) {
+    if !rule.on || !(thickness > 0.0) { return }
+    let path = p.new_contour()
+    for (width, own) in lines {
+        if !(width > 0.0) { continue }
+        let at = m.times(own).times(shift(0.0, down))
+        let (top, low) = (0.0 - thickness / 2.0, thickness / 2.0)
+        join_box(mut around, at.box([0.0, top, width, low]))
+        for (verb, x, y) in [(MOVE, 0.0f32, top), (LINE, width, top), (LINE, width, low), (LINE, 0.0f32, low)] {
+            p.verbs.push(verb)
+            p.points.push(at.x(x, y))
+            p.points.push(at.y(x, y))
+        }
+        p.verbs.push(CLOSE)
+    }
+    p.draw_contour(path, Item { fill: rule.fill, pen: rule.pen, smooth, ..BLANK }, mut to)
+}
+
+/// A path that starts with what is written next.
+fn Painting.new_contour(p: Painting) -> Contour { Contour { verb: p.verbs.len(), verbs: 0, point: p.points.len(), points: 0 } }
+
+/// Draws what was written since `start` in the style of `item`: nothing when a point is out of all bounds.
+fn Painting.draw_contour(mut p: Painting, start: Contour, item: Item, mut to: Chain) {
+    let path = Contour { verbs: p.verbs.len() - start.verb, points: p.points.len() - start.point, ..start }
+    if path.verbs < 2 || (item.fill is .None && item.pen is .None) { return }
+    for i in path.point..path.point + path.points { if !p.points[i].is_finite() { return } }
+    let fill = item.fill
+    if item.fill is .Some(f) { fill = .Some(Fill { evenodd: false, ..f }) }
+    p.link(mut to, Item { kind: .Path, path, fill, ..item })
+}
+
+/// Writes the outline of a glyph.
+fn Painting.push_glyph(mut p: Painting, mut fonts: Fonts, font: u32, id: u32, m: Matrix) needs { std.sys.Fs } {
+    if !(m.a + m.b + m.c + m.d + m.e + m.f).is_finite() { return }
+    let shape = fonts.set.faces[font.to_u64()].outline(id)
+    let t = fonts.set.faces.get_view(font.to_u64()) ?? return
+    p.verbs.push_bytes(t.verbs.view_range(shape.path.verb, shape.path.verb + shape.path.verbs))
+    let points = t.points.view_of()[shape.path.point..shape.path.point + shape.path.points]
+    for i in 0..points.len / 2 {
+        p.points.push(m.x(points[i * 2], points[i * 2 + 1]))
+        p.points.push(m.y(points[i * 2], points[i * 2 + 1]))
+    }
+}
+
+/// Draws glyphs that follow each other as one path.
+fn Painting.draw_signs(mut p: Painting, mut fonts: Fonts, signs: Vec<Sign>, w: Words, smooth: bool, mut to: Chain) needs { std.sys.Fs } {
+    let path = p.new_contour()
+    for s in signs { p.push_glyph(mut fonts, s.font, s.id, s.m) }
+    if p.verbs.len() == path.verb { return }
+    let span = p.spans.len()
+    p.write_spans(fonts, signs, w)
+    p.draw_contour(path, Item { fill: w.fill, pen: w.pen, pen_first: w.pen_first, smooth, span, spans: p.spans.len() - span, ..BLANK }, mut to)
+}
+
+/// Notes glyphs for what keeps texts as texts, a span a font.
+fn Painting.write_spans(mut p: Painting, fonts: Fonts, signs: Vec<Sign>, w: Words) {
+    for i in 0..signs.len() {
+        let s = signs[i]
+        if i == 0 || signs[i - 1].font != s.font {
+            p.spans.push(Span { font: fonts.set.faces[s.font.to_u64()].face, size: w.size, fill: w.fill, pen: w.pen, pen_first: w.pen_first, glyph: p.glyphs.len(), glyphs: 0 })
+        }
+        p.glyphs.push(Glyph { id: s.id, m: s.m, at: s.at, end: s.end })
+        p.spans[p.spans.len() - 1].glyphs += 1
+    }
+}
+
+/// Draws the layers of a glyph in color; false when it has none. As usvg, before the glyphs that wait.
+fn Painting.draw_layers(mut p: Painting, mut fonts: Fonts, s: Sign, smooth: bool, mut to: Chain) -> bool needs { std.sys.Fs } {
+    let layers = fonts.set.faces[s.font.to_u64()].layers(s.id)
+    for (id, color) in layers {
+        let path = p.new_contour()
+        p.push_glyph(mut fonts, s.font, id, s.m)
+        let ink = color ?? BLACK
+        let brush = p.brushes.len().to_u32()
+        p.brushes.push(Brush { color: Color { a: 1.0, ..ink }, ..PLAIN_BRUSH })
+        p.draw_contour(path, Item { fill: .Some(Fill { brush, opacity: ink.a, evenodd: false }), smooth: true, ..BLANK }, mut to)
+    }
+    layers.len() > 0
+}
+
+/// Draws the picture of a glyph, its lowest left corner where the outline has it.
+fn Painting.draw_glyph_picture(mut p: Painting, mut fonts: Fonts, s: Sign, move picture: GlyphPicture, w: Words, mut to: Chain) needs { std.sys.Fs } {
+    let (x, y) = fonts.set.faces[s.font.to_u64()].corner(s.id)
+    let upem = fonts.set.faces[s.font.to_u64()].measures.upem
+    // Where macOS puts Apple Color Emoji, though the font says nothing of it.
+    let lift = if y == 0.0 { 0.128 * upem } else { 0.0 - y }
+    let k = upem / picture.ppem
+    let m = s.m.times(Matrix { a: 1.0, b: 0.0, c: 0.0, d: -1.0, e: 0.0, f: 0.0 }).times(shift(0.0 - x, lift))
+        .times(Matrix { a: k, b: 0.0, c: 0.0, d: k, e: 0.0, f: 0.0 }).times(shift(picture.x, 0.0 - picture.height.to_f32() - picture.y))
+    if picture.width == 0 || picture.height == 0 || !(m.a + m.b + m.c + m.d + m.e + m.f).is_finite() { return }
+    let span = p.spans.len()
+    p.write_spans(fonts, [s], w)
+    let n = p.pictures.len()
+    for i in 0..n { if std.bytes.eq(p.pictures[i].data, picture.data) { n = i } }
+    if n == p.pictures.len() { p.pictures.push(Picture { width: picture.width, height: picture.height, data: picture.data }) }
+    let first = p.items.len().to_u32()
+    p.items.push(Item { kind: .Picture, picture: n.to_u32(), ..BLANK })
+    p.link(mut to, Item { first, m, span, spans: 1, ..BLANK })
+}
