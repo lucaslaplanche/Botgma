@@ -130,7 +130,7 @@ fn Texts.style(mut t: Texts, d: Doc, p: V, base: Option<Run>) -> Run needs { std
             return r
         }
     }
-    let name = if r.family.is_some() { d.str(r.family) } else { std.bytes.of_str(DEFAULT_FONT)[..] }
+    let name = if r.family.is_some() { t.fonts.family_name(d.str(r.family)) } else { DEFAULT_FONT }
     r.font = t.fonts.find(name, r.weight, r.italic)
     r.css = t.css_list(name)
     t.faces.push((r.family, r.weight, r.italic, r.font, r.css))

@@ -186,7 +186,7 @@ fn properties() -> Value {
         "boolean": {"op": ["union", "subtract", "intersect", "exclude", "xor"]},
         "text": {
             "size": [10, 11.5, 16, "20px", 48, "$font-size.title"], "weight": [100, 400, 650, "bold", "$weight.medium"], "italic": [true], "color": color, "fill": fill,
-            "font": ["Helvetica Neue", "Arial", "Georgia", "system-ui", "ui-monospace", "Times New Roman", "Nope Font", "Menlo", "Avenir Next"],
+            "font": ["Helvetica Neue", "Arial", "arial", "GEORGIA", "Georgia", "system-ui", "ui-monospace", "Times New Roman", "Nope Font", "Menlo", "Avenir Next"],
             "letterSpacing": [1, "2%", "0.05em", -0.5], "decoration": ["underline", "strikethrough"], "transform": ["uppercase", "lowercase", "capitalize"],
             "textStyle": ["h1", "body", "none", "resp"], "lineHeight": [1.2, "24px", "150%", 30, "$leading.snug"], "align": ["center", "right", "left"], "valign": ["center", "bottom"],
             "maxLines": [1, 2], "paragraphSpacing": [8], "list": ["bullet", "number"], "stroke": stroke, "shadow": shadow,

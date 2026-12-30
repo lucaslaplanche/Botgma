@@ -56,6 +56,8 @@ struct Font {
 struct Fonts {
     faces: Vec<Face>
     fonts: Vec<Font>
+    /// The installed families as their fonts write them, by lowercase name.
+    names: Map<str, str>
     /// The font of each "family weight style" asked for.
     found: Map<str, u32>
     seen: Map<str, bool>
@@ -79,7 +81,7 @@ fn signed32(x: u32) -> i64 { if x >= 0x80000000 { x.to_i64() - 0x100000000 } els
 
 /// The fonts of the system, of the user, then of `dirs`.
 fn Fonts.load(dirs: Vec<str>) -> Fonts needs { std.sys.Fs, std.sys.Env } {
-    let fonts = Fonts { faces: [], fonts: [], found: Map.new(), seen: Map.new() }
+    let fonts = Fonts { faces: [], fonts: [], names: Map.new(), found: Map.new(), seen: Map.new() }
     fonts.add_dir("/Library/Fonts")
     fonts.add_dir("/System/Library/Fonts")
     // Downloadable fonts.
@@ -176,6 +178,7 @@ fn Fonts.add_face(mut fonts: Fonts, fd: std.os.Fd, path: str, start: u64) needs 
     }
     let post = read_start(fd, tables, TAG_POST, 8)
     if face.slant == .Normal && post.len() > 0 && be32(post, 4) != 0 { face.slant = .Italic }
+    for f in face.families { fonts.names.insert(lower_text(f), f.clone()) }
     fonts.faces.push(face)
 }
 
@@ -279,6 +282,12 @@ fn system_stack(first: str) -> str {
         ".SF NS Rounded" => "ui-rounded, system-ui, sans-serif"
         _ => "ui-serif, 'New York', Georgia, serif"
     }
+}
+
+/// The family as its font writes it (`arial` is `Arial`), or as given when it is not installed.
+fn Fonts.family_name(fonts: Fonts, family: [u8]) -> str {
+    let name = fonts.names.get(lower_text(family)) catch { std.NotFound => return std.text.from_utf8_lossy(family) }
+    name.clone()
 }
 
 /// The font that measures `family` at a weight: a fallback when it is not installed, NOWHERE

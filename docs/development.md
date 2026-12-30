@@ -100,10 +100,8 @@ mise run blood-compare maquette botgma 15      # a real one, 15 times, with the 
 What it leaves out: the pages Botgma generates (Design system, Icons, Inspiration) and the Library
 view, warnings, `<style>` sheets in an `svg` layer (dropped, where the Rust engine applies them),
 the natural size of an image that is not PNG, JPEG, GIF, WebP or SVG, and variable fonts whose
-widths are only in their `gvar` table or that use version 2 of `avar`. Two results differ on
-purpose: a font written in another case (`arial`) is always measured as that font, where the
-Rust engine depends on the spelling it met first; and numbers too large for a drawing come out
-as 0 rather than `NaN` or `inf`.
+widths are only in their `gvar` table or that use version 2 of `avar`. Numbers too large for a
+drawing come out as 0 on purpose, rather than `NaN` or `inf`.
 
 ## How the app stays live
 
