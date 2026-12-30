@@ -22,6 +22,9 @@ the Homebrew tap and in the update manifest.
   says what it left out. A maquette nested too deep to be read back is no longer written.
 - `execute` reports a rejected promise even when reading its reason rejects others: the code could
   pass as successful.
+- Exporting a layer of an absurd size (a height of `1e30`) says that it is too large to draw, instead
+  of failing with an internal error.
+- `render` no longer warns about missing fonts that only an earlier `code` call used.
 
 ## [0.21.1] - 2026-12-10
 
