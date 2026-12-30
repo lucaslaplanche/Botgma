@@ -50,6 +50,8 @@ pub fn page(
     pad: f32,
     with_bg: bool,
 ) -> Rendered {
+    // Those a layout before this one asked for (the export to code reports none).
+    text::take_missing();
     let ctx = ctx(store, p);
     let generated = layout::generated_nodes(p, page_idx);
     let nodes = generated.as_deref().unwrap_or(&p.pages[page_idx].children);
@@ -246,6 +248,8 @@ pub fn node(
     mode: Mode,
     background: Option<&str>,
 ) -> Result<Rendered, String> {
+    // Those a layout before this one asked for (the export to code reports none).
+    text::take_missing();
     node_in(&ctx(store, p), p, node_id, mode, background)
 }
 
@@ -715,9 +719,12 @@ fn pixmap(svg: &str, scale: f32) -> Result<resvg::tiny_skia::Pixmap, String> {
     // A large page at a high scale takes the largest scale that fits in MAX_PIXELS, rather
     // than failing.
     let scale = scale.min((MAX_PIXELS / (size.width() * size.height()).max(1.0)).sqrt());
-    let w = (size.width() * scale).ceil().max(1.0) as u32;
-    let h = (size.height() * scale).ceil().max(1.0) as u32;
-    let mut pix = resvg::tiny_skia::Pixmap::new(w, h).ok_or("cannot allocate image")?;
+    let (w, h) = ((size.width() * scale).ceil().max(1.0), (size.height() * scale).ceil().max(1.0));
+    // A drawing far longer than wide: a pixel across is already too many (`resvg` panics on some).
+    if w * h > MAX_PIXELS * 1.01 {
+        return Err(format!("too large to draw: {}×{}", size.width(), size.height()));
+    }
+    let mut pix = resvg::tiny_skia::Pixmap::new(w as u32, h as u32).ok_or("cannot allocate image")?;
     resvg::render(
         &tree,
         resvg::tiny_skia::Transform::from_scale(scale, scale),
@@ -944,6 +951,33 @@ mod tests {
     }
 
     #[test]
+    fn a_drawing_too_long_to_draw_is_an_error() {
+        crate::text::init(&[]);
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="1e30"><rect width="100" height="1e30"/></svg>"#;
+        for format in ["png", "webp"] {
+            assert_eq!(encode(svg, format, 1.0).unwrap_err(), "too large to draw: 100×1000000000000000000000000000000", "{format}");
+        }
+    }
+
+    #[test]
+    fn a_render_reports_the_missing_fonts_of_its_own_layers_only() {
+        crate::text::init(&[]);
+        let dir = std::env::temp_dir().join(format!("botgma-own-fonts-{}", std::process::id()));
+        let store = Store::open_at(dir.join("machine"), dir.join("workspace"));
+        let (p, idx) = project(vec![
+            json!({"type": "text", "name": "T", "text": "Hi", "font": "Nope Font"}),
+            json!({"type": "rect", "name": "R", "w": 10, "h": 10}),
+        ]);
+        let [text, rect] = [0, 1].map(|i| p.pages[idx].children[i]["id"].as_str().unwrap().to_string());
+        assert!(node(&store, &p, &text, Mode::Raster, None).unwrap().warnings.iter().any(|w| w.contains("Nope Font")));
+        // A layout nobody reports: what the export to code asks.
+        let ctx = ctx(&store, &p);
+        layout::layout_page(&layout::page_root(&p, idx, &ctx), &ctx);
+        assert_eq!(node(&store, &p, &rect, Mode::Raster, None).unwrap().warnings, Vec::<String>::new());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn compact_values() {
         assert_eq!(compact(&json!({"gap": 16.0, "x": null, "padding": [8.0, 16.5]})), json!({"gap": 16, "padding": [8, 16.5]}));
     }
@@ -1039,6 +1073,17 @@ mod tests {
     }
 
     /// The SVG of a Mobile page holding `layers` (texts of the page warnings appended).
+    /// As in CSS: `arial` is Arial, in the page and in the exports (whose font search is exact).
+    #[test]
+    fn a_font_named_in_another_case_is_that_font() {
+        crate::text::init(&[]);
+        let family = crate::text::families().into_iter().find(|f| *f != f.to_ascii_lowercase() && !f.starts_with("Helvetica")).expect("a font is installed");
+        let of = |font: &str| page_svg(vec![json!({"id": "t", "text": "Wide or illicit", "font": font, "size": 40, "fill": "#000"})], vec![]);
+        let other_case = of(&family.to_ascii_lowercase());
+        assert_eq!(other_case, of(&family));
+        assert!(other_case.0.contains(&family), "{}", other_case.0);
+    }
+
     fn page_svg(layers: Vec<Value>, components: Vec<Value>) -> (String, Vec<String>) {
         crate::text::init(&[]);
         let (mut p, idx) = project(layers);

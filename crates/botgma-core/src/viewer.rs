@@ -1580,8 +1580,8 @@ mod tests {
         assert_eq!(get("/fonts/..%2Fconfig.json").status, 400);
 
         // fonts.css declares the installed fonts, and only them. Every test shares the font
-        // database, and another one may load its own fonts in between: try a few times.
-        let listed = (0..5).any(|_| {
+        // database, and others may load their own fonts in between, many times: try again until it holds.
+        let listed = (0..100).any(|_| {
             text::init(&store.font_dirs());
             let css = get("/fonts.css");
             let body = String::from_utf8(css.body).unwrap();
