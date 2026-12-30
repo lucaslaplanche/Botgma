@@ -7,6 +7,11 @@ the Homebrew tap and in the update manifest.
 
 ## [Unreleased]
 
+### Fixed
+
+- A font named in another case (`arial` for Arial) is measured and exported as that font. It could
+  take the width of a replacement font, or draw as one in a PNG or a PDF.
+
 ## [0.21.1] - 2026-12-10
 
 ### Fixed

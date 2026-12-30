@@ -25,6 +25,9 @@ struct FaceMetrics {
 struct FontState {
     db: Arc<Database>,
     fonts_dirs: Vec<PathBuf>,
+    /// The installed families as their fonts write them, by lowercase name: the database only
+    /// finds a family by its exact name, while CSS ignores the case.
+    names: HashMap<String, String>,
     /// The face found for each (family, weight, italic), and whether the family is missing
     /// (the face is then a fallback): every render using it reports it again.
     faces: HashMap<(String, u16, bool), (Option<ID>, bool)>,
@@ -97,9 +100,11 @@ pub fn init(fonts_dirs: &[PathBuf]) {
         }
     }
     db.set_sans_serif_family(DEFAULT_FONT);
+    let names = db.faces().flat_map(|f| &f.families).map(|(n, _)| (n.to_ascii_lowercase(), n.clone())).collect();
     *write_state() = Some(FontState {
         db: Arc::new(db),
         fonts_dirs: fonts_dirs.to_vec(),
+        names,
         faces: HashMap::new(),
         metrics: HashMap::new(),
     });
@@ -137,6 +142,11 @@ pub fn families() -> Vec<String> {
 /// Fonts requested by a design that are not installed (reported back to Claude as warnings).
 pub fn take_missing() -> Vec<String> {
     MISSING.take()
+}
+
+/// The family as its font writes it (`arial` is `Arial`), or as given when it is not installed.
+pub fn family_name(family: &str) -> String {
+    read_state().as_ref().and_then(|st| st.names.get(&family.to_ascii_lowercase())).map_or(family, String::as_str).to_string()
 }
 
 fn note_missing(family: &str) {
@@ -188,10 +198,9 @@ fn resolve_face(st: &mut FontState, family: &str, weight: u16, italic: bool) -> 
             ..Default::default()
         })
     };
-    let mut id = if has_family_in(&st.db, family) {
-        query(family)
-    } else {
-        system_alias(family).and_then(|names| names.iter().filter(|n| has_family_in(&st.db, n)).find_map(|n| query(n)))
+    let mut id = match st.names.get(&key.0) {
+        Some(name) => query(name),
+        None => system_alias(family).and_then(|names| names.iter().find_map(|n| query(n))),
     };
     let missing = id.is_none();
     if missing {
@@ -200,11 +209,6 @@ fn resolve_face(st: &mut FontState, family: &str, weight: u16, italic: bool) -> 
     }
     st.faces.insert(key, (id, missing));
     id
-}
-
-fn has_family_in(db: &Database, name: &str) -> bool {
-    db.faces()
-        .any(|f| f.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)))
 }
 
 fn with_metrics<T>(
