@@ -622,12 +622,18 @@ impl Gen<'_> {
 
     // --- values to utilities -----------------------------------------------------------------
 
+    /// The value of variable `name`, that `v` refers to; none for a variable that refers back to
+    /// itself, which resolves to the same reference.
+    fn value_behind(&self, v: &Value, name: &str) -> Option<Value> {
+        self.vars.resolve(name, &Default::default()).filter(|r| r != v)
+    }
+
     /// `$space.4` → `4` (spacing utilities); 16 → `4`; 13 → `[13px]`.
     fn spacing(&self, v: &Value) -> Option<String> {
         if let Some(name) = v.as_str().and_then(|s| s.strip_prefix('$')) {
             return match utility(self.vars, name) {
                 Some(("spacing", key)) => Some(key),
-                _ => self.vars.resolve(name, &Default::default()).as_ref().and_then(|r| self.spacing(r)),
+                _ => self.value_behind(v, name).as_ref().and_then(|r| self.spacing(r)),
             };
         }
         let n = num(v)?;
@@ -728,7 +734,7 @@ impl Gen<'_> {
             if let Some(("font-weight", key)) = utility(self.vars, name) {
                 return format!("font-{key}");
             }
-            if let Some(r) = self.vars.resolve(name, &Default::default()) {
+            if let Some(r) = self.value_behind(v, name) {
                 return self.weight(&r);
             }
         }
@@ -2469,5 +2475,22 @@ mod tests {
         let good = json!({"as": "button", "scroll": "sticky", "link": "Home"});
         assert!(crate::model::bad_values(good.as_object().unwrap()).is_empty());
         assert!(crate::model::unknown_keys(good.as_object().unwrap()).is_empty());
+    }
+
+    #[test]
+    fn a_variable_that_refers_to_itself_counts_as_unset() {
+        let (dir, store, mut p) = maquette("loops");
+        p.variables.push(serde_json::from_value(json!({"name": "Loops", "modes": ["one"], "vars": {
+            "odd": {"value": "$odd"}, "ping": {"value": "$pong"}, "pong": {"value": "$ping"}, "wide": {"value": 12}, "inner": {"value": "$wide"}}})).unwrap());
+        let screen = json!({"id": "k1", "name": "Loops", "layout": "column", "gap": "$odd", "padding": "$ping", "children": [
+            {"id": "k2", "text": "Bold", "weight": "$pong"}, {"id": "k3", "layout": "row", "gap": "$inner"}]});
+        let m = p.page_index(Some("Mobile")).unwrap();
+        p.pages[m].children.push(screen);
+        store.save(&p).unwrap();
+        let jsx = generate(&store, &p, "k1", Format::Jsx, false).unwrap();
+        // 12 px is 3 of Tailwind's 4 px steps; a loop has no value.
+        assert_eq!(jsx.matches("gap-").count(), 1, "{jsx}");
+        assert!(jsx.contains("gap-3") && !jsx.contains(" p-") && jsx.contains("font-normal"), "{jsx}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

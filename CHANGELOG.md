@@ -11,6 +11,8 @@ the Homebrew tap and in the update manifest.
 
 - A font named in another case (`arial` for Arial) is measured and exported as that font. It could
   take the width of a replacement font, or draw as one in a PNG or a PDF.
+- `code` no longer crashes on a gap, a padding or a weight whose variable refers to itself
+  (`odd: "$odd"`): the property counts as not set.
 
 ## [0.21.1] - 2026-12-10
 
