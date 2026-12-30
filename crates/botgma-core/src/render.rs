@@ -1039,6 +1039,17 @@ mod tests {
     }
 
     /// The SVG of a Mobile page holding `layers` (texts of the page warnings appended).
+    /// As in CSS: `arial` is Arial, in the page and in the exports (whose font search is exact).
+    #[test]
+    fn a_font_named_in_another_case_is_that_font() {
+        crate::text::init(&[]);
+        let family = crate::text::families().into_iter().find(|f| *f != f.to_ascii_lowercase() && !f.starts_with("Helvetica")).expect("a font is installed");
+        let of = |font: &str| page_svg(vec![json!({"id": "t", "text": "Wide or illicit", "font": font, "size": 40, "fill": "#000"})], vec![]);
+        let other_case = of(&family.to_ascii_lowercase());
+        assert_eq!(other_case, of(&family));
+        assert!(other_case.0.contains(&family), "{}", other_case.0);
+    }
+
     fn page_svg(layers: Vec<Value>, components: Vec<Value>) -> (String, Vec<String>) {
         crate::text::init(&[]);
         let (mut p, idx) = project(layers);
