@@ -128,7 +128,7 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # bun, which runs the Tauri CLI that signs the update archive
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       # In a keychain of this run only, which scripts/bundle-macos.sh signs the app from.
       - name: Code signing identity
         env:
