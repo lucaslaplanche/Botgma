@@ -28,6 +28,7 @@ struct Drawing {
     /// The parts one after the other in `svg`: the id of a top-level layer, where its markup is.
     svg: std.bytes.Bytes
     parts: Vec<(V, u64, u64)>
+    warnings: Vec<str>
 }
 
 /// Opens the maquette of `dir`, whose images are served as those of `project`. `fonts` are the
@@ -52,8 +53,8 @@ fn Engine.open(dir: str, project: str, fonts: Vec<str>, icons: str) -> Engine ne
     let files = Files.open(std.path.join(dir, "assets"), icons) catch { std.sys.IoError => fail BadMaquette { file: icons.clone() } }
     Engine {
         end: d.mark(), project: project.clone(), maquette, pages
-        b: Builder { styles: [], nesting: Nesting { chain: [], expanded: 0 }, tree: Tree.new(), vars: Vars.new(d, d.get(maquette, K_VARIABLES)), lib: Library.new(d, lists) }, d
-        g: Layout { tree: Tree.new(), texts: Texts.new(Fonts.load(fonts)), files, kids: [], open: [], known: [], known_of: [], block_of: [] }
+        b: Builder { texts: d.get(d.get(maquette, K_STYLES), K_TEXT), styles: [], checked: [], nesting: Nesting.new(), tree: Tree.new(), warnings: Warnings.new(), vars: Vars.new(d, d.get(maquette, K_VARIABLES)), lib: Library.new(d, lists) }, d
+        g: Layout { tree: Tree.new(), texts: Texts.new(Fonts.load(fonts)), files, kids: [], open: [], known: [], known_of: [], block_of: [], warnings: Warnings.new() }
     }
 }
 
@@ -68,23 +69,34 @@ fn Engine.lay_out(mut e: Engine, at: u64) -> Laid needs { std.sys.Fs } {
     let page = e.pages[at]
     let device = e.d.get(page.entry, K_KIND)
     let modes = e.b.vars.start_page(e.d, device, e.d.get(page.entry, K_MODES))
-    e.b.styles = page_styles(mut e.d, e.d.get(e.d.get(e.maquette, K_STYLES), K_TEXT), device)
+    e.b.styles = page_styles(mut e.d, e.b.texts, device)
     e.b.nesting.expanded = 0
+    e.b.checked.clear()
+    e.b.warnings = Warnings.new()
     e.b.tree = Tree.new()
     let root = e.b.page(mut e.d, page.layers, modes)
     std.mem.swap(mut e.g.tree, mut e.b.tree)
     e.g.start()
+    std.mem.swap(mut e.g.warnings, mut e.b.warnings)
     e.g.compute(e.d, root, .None, .None)
 }
 
 /// Forgets the boxes of the last page.
 fn Layout.start(mut g: Layout) {
     g.texts.clear()
+    g.texts.fonts.missing.clear()
     g.kids.clear()
     g.open.clear()
     g.known.clear()
     g.known_of = Vec.filled(g.tree.nodes.len(), NOWHERE)
     g.block_of = Vec.filled(g.tree.nodes.len(), NOWHERE)
+}
+
+/// What is wrong in the page drawn.
+fn Layout.said(g: Layout) -> Vec<str> {
+    let out = g.warnings.list.clone()
+    for f in g.texts.fonts.missing { out.push("font '$f' is not installed (fallback used) — install it with fonts action=add") }
+    out
 }
 
 /// Draws page `at`.
@@ -93,7 +105,7 @@ fn Engine.draw(mut e: Engine, at: u64) -> Drawing needs { std.sys.Fs } {
     let bounds = e.g.page_bounds(e.d, root)
     let out = Drawing {
         bounds: [bounds[0], bounds[1], max(bounds[2], 1.0), max(bounds[3], 1.0)]
-        frames: std.bytes.Bytes.new(), svg: std.bytes.Bytes.new(), parts: []
+        frames: std.bytes.Bytes.new(), svg: std.bytes.Bytes.new(), parts: [], warnings: []
     }
     e.push_frames(e.pages[at], root, mut out.frames)
     let pen = Emitter.new(e.project, root)
@@ -116,6 +128,7 @@ fn Engine.draw(mut e: Engine, at: u64) -> Drawing needs { std.sys.Fs } {
         out.svg.push_str("</g>")
         out.parts.push((id, r#from, out.svg.len()))
     }
+    out.warnings = e.g.said()
     out
 }
 

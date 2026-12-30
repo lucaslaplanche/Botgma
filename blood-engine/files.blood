@@ -33,6 +33,28 @@ fn Files.icon(files: Files, name: [u8]) -> Option<(u64, u64)> {
     files.icon_of.lookup_bytes(key)
 }
 
+/// The icons whose names hold the most words of `name`, the shortest first, 5 at most.
+fn Files.like_icon(files: Files, name: [u8]) -> Vec<str> {
+    let query = lower_text(name)
+    files.search_icons(query.replace("-", " "), 5)
+}
+
+/// The names of the icons that hold some of the words of `query`, those that hold the most
+/// first, then the shortest, then in alphabetical order.
+fn Files.search_icons(files: Files, query: str, limit: u64) -> Vec<str> {
+    let words = std.text.split_whitespace(lower_text(std.bytes.of_str(query)))
+    let hits: Vec<(i64, str)> = []
+    for name in files.icon_of.keys() {
+        let score: i64 = 0
+        for w in words { if name.contains(w) { score += 1 } }
+        if score > 0 { hits.push((score * 100 - std.num.min(name.len(), 99).to_i64(), name.clone())) }
+    }
+    hits.sort_by { a, b => if a.0 == b.0 { std.text.cmp(a.1, b.1) } else { b.0.cmp(a.0) } }
+    let out: Vec<str> = []
+    for h in hits { if out.len() < limit { out.push(h.1.clone()) } }
+    out
+}
+
 /// The file name of an image reference "asset:<file>", empty when it would leave the folder.
 fn asset_file(src: [u8]) -> [u8] from { src } {
     let f = src[std.num.min(6, src.len())..src.len()]

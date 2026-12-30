@@ -1,0 +1,77 @@
+namespace engine
+
+// What is wrong in the layers of a drawing, for the agent that made them.
+
+const MAX_WARNINGS: u64 = 50
+
+/// Messages, each once.
+struct Warnings { list: Vec<str> }
+
+fn Warnings.new() -> Warnings { Warnings { list: [] } }
+
+fn Warnings.add(mut w: Warnings, move why: str) {
+    if w.list.len() < MAX_WARNINGS && !w.list.contains(why) { w.list.push(why) }
+}
+
+/// Of the layer whose id is `id`.
+fn Warnings.of(mut w: Warnings, d: Doc, id: V, why: str) { w.add("${d.text_of(id)}: $why") }
+
+/// [[Warnings.of]] for a value read as an empty list.
+fn Warnings.none<T>(mut w: Warnings, d: Doc, id: V, why: str) -> Vec<T> {
+    w.of(d, id, why)
+    []
+}
+
+/// The properties a layer can have.
+const KNOWN_KEYS: [str; 86] = [
+    "id", "type", "name", "x", "y", "w", "h", "right", "bottom", "minW", "maxW", "minH", "maxH", "rotation",
+    "flipX", "flipY", "opacity", "blend", "visible", "fill", "stroke", "radius", "shadow", "blur",
+    "backdropBlur", "absolute", "alignSelf", "colSpan", "mask", "component", "note", "children", "of",
+    "overrides", "size", "layout", "gap", "rowGap", "colGap", "padding", "align", "justify", "wrap",
+    "columns", "clip", "op", "text", "spans", "font", "weight", "italic", "color", "lineHeight",
+    "letterSpacing", "valign", "decoration", "transform", "maxLines", "textStyle", "src", "fit", "icon",
+    "strokeWidth", "svg", "d", "viewBox", "fillRule", "arrow", "x2", "y2", "sides", "points", "innerRadius",
+    "variant", "props", "modes", "cornerSmoothing", "arc", "filter", "paragraphSpacing", "list", "set", "as",
+    "link", "scroll", "source",
+]
+
+/// The keys of `props` that are no property of a layer.
+fn unknown_keys(d: Doc, props: V) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in props.a..props.a + props.len() {
+        let name = d.key_text(d.entries[i].key)
+        if !KNOWN_KEYS.any({ k => k == name }) { out.push(name.to_owned()) }
+    }
+    out
+}
+
+/// The props of a text style that its CSS class carries.
+const CLASS_PROPS: [u32; 4] = [K_SIZE, K_LINE_HEIGHT, K_LETTER_SPACING, K_WEIGHT]
+
+/// The problems of a text style: unknown props, and overrides of a device that are not props.
+fn text_style_warnings(d: Doc, name: str, style: V) -> Vec<str> {
+    if style.tag != OBJ { return ["text style '$name' must be an object"] }
+    let out: Vec<str> = []
+    let unknown: Vec<str> = []
+    for k in unknown_keys(d, style) { if k != "tablet" && k != "desktop" { unknown.push(k.clone()) } }
+    if unknown.len() > 0 { out.push("text style '$name': unknown props ${commas(unknown)} (ignored)") }
+    for device in [K_TABLET, K_DESKTOP] {
+        let props = d.get(style, device)
+        if !props.is_some() { continue }
+        let on = d.key_text(device)
+        if props.tag != OBJ {
+            out.push("text style '$name': $on must be an object of props, e.g. {{\"size\":36}")
+            continue
+        }
+        let unread = unknown_keys(d, props)
+        if unread.len() > 0 { out.push("text style '$name': unknown props ${commas(unread)} in $on (ignored)") }
+        let unset: Vec<str> = []
+        for k in CLASS_PROPS { if d.get(props, k).is_some() && !d.get(style, k).is_some() { unset.push(d.key_text(k).to_owned()) } }
+        if unset.len() > 0 {
+            out.push("text style '$name': ${commas(unset)} set in $on only: give the style a base value too, or the exported class drops it")
+        }
+    }
+    out
+}
+
+fn commas(list: Vec<str>) -> str { std.text.join(list, ", ") }

@@ -25,6 +25,8 @@ struct Layout {
     known_of: Vec<u32>
     /// The [[Block]] of each text node, once read.
     block_of: Vec<u32>
+    /// What is wrong in the page being drawn.
+    warnings: Warnings
 }
 
 @derive(Copy, Eq)
@@ -98,7 +100,7 @@ fn Layout.compute_new(mut g: Layout, d: Doc, node: u32, w: Option<f32>, h: Optio
     if n.ty == .Text {
         let block = g.block_of[node.to_u64()]
         if block == NOWHERE {
-            block = g.texts.block(d, n.p)
+            block = g.texts.block(d, n.p, n.id, mut g.warnings)
             g.block_of[node.to_u64()] = block
         }
         out.text = g.texts.break_lines(block, w0)

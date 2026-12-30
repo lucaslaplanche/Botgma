@@ -100,8 +100,8 @@ fn Texts.clear(mut t: Texts) {
 // ---------------------------------------------------------------------------------------------
 // Styles
 
-/// The style of a text or of a span over `base`, that of the text around it.
-fn Texts.style(mut t: Texts, d: Doc, p: V, base: Option<Run>) -> Run needs { std.sys.Fs } {
+/// The style of a text or of a span over `base`, that of the text around it; `id`: its layer.
+fn Texts.style(mut t: Texts, d: Doc, p: V, base: Option<Run>, id: V, mut warnings: Warnings) -> Run needs { std.sys.Fs } {
     let r = base ?? Run { family: V.none(), font: NOWHERE, css: 0, size: 16.0, weight: 400, italic: false, spacing: 0.0, decoration: V.none(), fill: V.none() }
     let (weight, italic) = (V.none(), V.none())
     let (fill, color, spacing) = (V.none(), V.none(), V.none())
@@ -119,7 +119,11 @@ fn Texts.style(mut t: Texts, d: Doc, p: V, base: Option<Run>) -> Run needs { std
             _ => ()
         }
     }
-    r.fill = fill.or(color).or(r.fill)
+    let own = fill.or(color)
+    if own.is_some() {
+        r.fill = own
+        let _: Vec<Paint> = parse_paints(d, own) catch { BadValue { why } => warnings.none(d, id, why) }
+    }
     if spacing.is_some() { r.spacing = letter_spacing(d, spacing, r.size) }
     if weight.is_some() { r.weight = parse_weight(d, weight) }
     if italic.is_some() { r.italic = italic.is_true() }
@@ -201,8 +205,8 @@ fn Texts.width(mut t: Texts, run: u32, at: u64, end: u64) -> f32 {
 }
 
 /// Reads the text of a node.
-fn Texts.block(mut t: Texts, d: Doc, p: V) -> u32 needs { std.sys.Fs } {
-    let base = t.style(d, p, .None)
+fn Texts.block(mut t: Texts, d: Doc, p: V, id: V, mut warnings: Warnings) -> u32 needs { std.sys.Fs } {
+    let base = t.style(d, p, .None, id, mut warnings)
     let runs = t.runs.len()
     let pieces = t.pieces.len()
     let transform = d.get(p, K_TRANSFORM)
@@ -214,7 +218,7 @@ fn Texts.block(mut t: Texts, d: Doc, p: V) -> u32 needs { std.sys.Fs } {
             if s.tag == STR {
                 t.add_run(base, d.str(s), d.str(transform))
             } else if s.tag == OBJ {
-                let style = t.style(d, s, .Some(base))
+                let style = t.style(d, s, .Some(base), id, mut warnings)
                 let how = d.get(s, K_TRANSFORM)
                 t.add_run(style, d.str(d.get(s, K_TEXT)), d.str(if how.tag == STR { how } else { transform }))
             }

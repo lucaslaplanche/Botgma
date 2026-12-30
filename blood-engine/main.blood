@@ -66,6 +66,11 @@ fn Engine.written(e: Engine, page: Drawing) -> std.bytes.Bytes {
         out.push_bytes(page.svg.view_range(p.1, p.2))
         out.push_byte('\n')
     }
+    for w in page.warnings {
+        out.push_str("warning ")
+        out.push_str(w)
+        out.push_byte('\n')
+    }
     out
 }
 

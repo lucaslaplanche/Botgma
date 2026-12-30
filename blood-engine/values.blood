@@ -3,8 +3,13 @@ namespace engine
 // What authored layer properties mean (colors, paints, strokes, shadows, sizes): CSS-like
 // shorthands turned into typed values. The Rust engine's `model.rs`.
 
-/// A property value that cannot be read: the caller draws its default.
-struct BadValue {}
+/// A property value that cannot be read, and why: the caller draws its default.
+struct BadValue { why: str }
+
+fn bad(move why: str) -> BadValue { BadValue { why } }
+
+/// `s` between quotes in a message.
+fn quoted(s: [u8]) -> str { "'${std.text.from_utf8_lossy(s)}'" }
 
 @derive(Copy)
 struct Color { r: u8, g: u8, b: u8, a: f32 }
@@ -39,7 +44,7 @@ const NAMED_COLORS: [(str, u32); 52] = [
 fn parse_color(s: [u8]) -> Color fails { BadValue } { parse_color_depth(trim(s), 0)? }
 
 fn parse_color_depth(s: [u8], depth: u64) -> Color fails { BadValue } {
-    if depth > 8 { fail BadValue {} }
+    if depth > 8 { fail bad("too many opacities in ${quoted(s)}") }
     if eq_fold(s, b"transparent") || eq_fold(s, b"none") { return Color { a: 0.0, ..BLACK } }
     // "<color>/<opacity%>" shorthand, e.g. "$primary/50" or "#000/10".
     if find(s, '(') == s.len() {
@@ -50,53 +55,53 @@ fn parse_color_depth(s: [u8], depth: u64) -> Color fails { BadValue } {
             }
         }
     }
-    if s.len() == 0 { fail BadValue {} }
-    if s[0] == '#' { return parse_hex(s[1..s.len()])? }
-    if starts_fold(s, "rgb") || starts_fold(s, "hsl") { return parse_color_fn(s)? }
+    if starts(s, "$") { fail bad("unknown variable ${quoted(s)}") }
+    if starts(s, "#") { return parse_hex(s[1..s.len()]) ?? fail bad("bad hex color ${quoted(s)}") }
+    if starts_fold(s, "rgb") || starts_fold(s, "hsl") { return parse_color_fn(s) ?? fail bad("bad color ${quoted(s)}") }
     for named in NAMED_COLORS {
         if eq_fold(s, named.0) {
             let n = named.1
             return Color { r: (n >> 16).to_u8(), g: ((n >> 8) & 255).to_u8(), b: (n & 255).to_u8(), a: 1.0 }
         }
     }
-    fail BadValue {}
+    fail bad("unknown color ${quoted(s)}")
 }
 
-fn parse_hex(raw: [u8]) -> Color fails { BadValue } {
+fn parse_hex(raw: [u8]) -> Option<Color> {
     let h = trim(raw)
     let digits: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
     let n = h.len()
-    if n > 8 { fail BadValue {} }
+    if n > 8 { return .None }
     for i in 0..n {
-        let .Some(x) = std.enc.hex_nibble(h[i]) else { fail BadValue {} }
+        let .Some(x) = std.enc.hex_nibble(h[i]) else { return .None }
         digits[i] = x
     }
     if n == 3 || n == 4 {
         let a: f32 = if n == 4 { (digits[3] * 17).to_f32() / 255.0 } else { 1.0 }
-        return Color { r: digits[0] * 17, g: digits[1] * 17, b: digits[2] * 17, a }
+        return .Some(Color { r: digits[0] * 17, g: digits[1] * 17, b: digits[2] * 17, a })
     }
     if n == 6 || n == 8 {
         let a: f32 = if n == 8 { (digits[6] * 16 + digits[7]).to_f32() / 255.0 } else { 1.0 }
-        return Color { r: digits[0] * 16 + digits[1], g: digits[2] * 16 + digits[3], b: digits[4] * 16 + digits[5], a }
+        return .Some(Color { r: digits[0] * 16 + digits[1], g: digits[2] * 16 + digits[3], b: digits[4] * 16 + digits[5], a })
     }
-    fail BadValue {}
+    return .None
 }
 
-fn color_part(p: [u8], scale: f32) -> f32 fails { BadValue } {
+fn color_part(p: [u8], scale: f32) -> Option<f32> {
     if ends(p, "%") {
-        let .Some(f) = finite(p[0..p.len() - 1]) else { fail BadValue {} }
-        return f / 100.0 * scale
+        let .Some(f) = finite(p[0..p.len() - 1]) else { return .None }
+        return .Some(f / 100.0 * scale)
     }
-    let .Some(f) = finite(trim_matches(p, "deg")) else { fail BadValue {} }
-    f
+    let .Some(f) = finite(trim_matches(p, "deg")) else { return .None }
+    .Some(f)
 }
 
 fn channel(f: f32) -> u8 { clamp(f.round(), 0.0, 255.0).to_u8() }
 
-fn parse_color_fn(s: [u8]) -> Color fails { BadValue } {
+fn parse_color_fn(s: [u8]) -> Option<Color> {
     let open = find(s, '(')
     let close = rfind(s, ')')
-    if open >= close || close == s.len() { fail BadValue {} }
+    if open >= close || close == s.len() { return .None }
     let parts: Vec<(u64, u64)> = []
     let i = open + 1
     while i < close {
@@ -105,14 +110,14 @@ fn parse_color_fn(s: [u8]) -> Color fails { BadValue } {
         if i > from { parts.push((from, i)) }
         i += 1
     }
-    if parts.len() < 3 { fail BadValue {} }
-    let a: f32 = if parts.len() > 3 { color_part(s[parts[3].0..parts[3].1], 1.0)? } else { 1.0 }
+    if parts.len() < 3 { return .None }
+    let a: f32 = if parts.len() > 3 { color_part(s[parts[3].0..parts[3].1], 1.0) ?? return .None } else { 1.0 }
     let scale: f32 = if lower(s[0]) == 'r' { 255.0 } else { 1.0 }
-    let x = color_part(s[parts[0].0..parts[0].1], if lower(s[0]) == 'r' { 255.0 } else { 360.0 })?
-    let y = color_part(s[parts[1].0..parts[1].1], scale)?
-    let z = color_part(s[parts[2].0..parts[2].1], scale)?
-    if lower(s[0]) == 'r' { return Color { r: channel(x), g: channel(y), b: channel(z), a } }
-    hsl(x, y, z, a)
+    let x = color_part(s[parts[0].0..parts[0].1], if lower(s[0]) == 'r' { 255.0 } else { 360.0 }) ?? return .None
+    let y = color_part(s[parts[1].0..parts[1].1], scale) ?? return .None
+    let z = color_part(s[parts[2].0..parts[2].1], scale) ?? return .None
+    if lower(s[0]) == 'r' { return .Some(Color { r: channel(x), g: channel(y), b: channel(z), a }) }
+    .Some(hsl(x, y, z, a))
 }
 
 fn hsl(h: f32, s: f32, l: f32, a: f32) -> Color {
@@ -176,7 +181,7 @@ fn Doc.num_or(d: Doc, o: V, key: u32, other: f32) -> f32 { as_num(d, d.get(o, ke
 
 fn parse_paint(d: Doc, v: V) -> Paint fails { BadValue } {
     if v.tag == STR { return parse_paint_str(d.str(v))? }
-    if v.tag != OBJ { fail BadValue {} }
+    if v.tag != OBJ { fail bad("bad paint ${d.json(v)}") }
     let ty = d.get(v, K_TYPE)
     let has_src = d.get(v, K_SRC).is_some()
     let has_stops = d.get(v, K_STOPS).is_some()
@@ -184,11 +189,12 @@ fn parse_paint(d: Doc, v: V) -> Paint fails { BadValue } {
     let opacity = d.num_or(v, K_OPACITY, 1.0)
     if d.is(ty, "image") || (!named && has_src) {
         let src = d.get(v, K_SRC)
-        if src.tag != STR { fail BadValue {} }
+        if src.tag != STR { fail bad("image paint needs 'src'") }
         return Paint { kind: .Image, x: opacity, src, fit: parse_fit(d, d.get(v, K_FIT)), ..Paint.solid(BLACK) }
     }
     let linear = d.is(ty, "linear") || (!named && has_stops)
     if linear || d.is(ty, "radial") {
+        if !has_stops { fail bad("gradient needs 'stops'") }
         let stops = parse_stops(d, d.get(v, K_STOPS), opacity)?
         if linear { return Paint { kind: .Linear, x: d.num_or(v, K_ANGLE, 180.0), stops, ..Paint.solid(BLACK) } }
         return Paint {
@@ -200,9 +206,9 @@ fn parse_paint(d: Doc, v: V) -> Paint fails { BadValue } {
             ..Paint.solid(BLACK)
         }
     }
-    if named && !d.is(ty, "solid") && !d.is(ty, "color") { fail BadValue {} }
+    if named && !d.is(ty, "solid") && !d.is(ty, "color") { fail bad("unknown paint type ${quoted(d.str(ty))}") }
     let c = d.get(v, K_COLOR)
-    if c.tag != STR { fail BadValue {} }
+    if c.tag != STR { fail bad("solid paint needs 'color'") }
     Paint.solid(parse_color(d.str(c))?.faded(opacity))
 }
 
@@ -210,7 +216,7 @@ fn parse_paint(d: Doc, v: V) -> Paint fails { BadValue } {
 fn spread_pos(i: u64, n: u64) -> f32 { i.to_f32() / ((if n > 2 { n } else { 2 }).to_f32() - 1.0) }
 
 fn parse_stops(d: Doc, v: V, opacity: f32) -> Vec<Stop> fails { BadValue } {
-    if v.tag != ARR { fail BadValue {} }
+    if v.tag != ARR { fail bad("'stops' must be an array") }
     let out: Vec<Stop> = []
     for i in 0..v.len() {
         let s = d.at(v, i)
@@ -228,7 +234,8 @@ fn parse_stops(d: Doc, v: V, opacity: f32) -> Vec<Stop> fails { BadValue } {
             c = d.get(s, K_COLOR)
             pos = as_num(d, d.get(s, K_POS).or(d.get(s, K_OFFSET))) ?? pos
         }
-        if c.tag != STR { fail BadValue {} }
+        if s.tag != ARR && s.tag != OBJ { fail bad("bad gradient stop") }
+        if c.tag != STR { fail bad("stop needs a color") }
         if pos > 1.0 { pos = pos / 100.0 }
         out.push(Stop { color: parse_color(d.str(c))?.faded(opacity), pos })
     }
@@ -260,7 +267,7 @@ fn parse_paint_str(s: [u8]) -> Paint fails { BadValue } {
     if !linear && !starts_fold(t, "radial-gradient") { return Paint.solid(parse_color(s)?) }
     let open = find(s, '(') + 1
     let close = rfind(s, ')')
-    if open > close || close == s.len() { fail BadValue {} }
+    if open > close || close == s.len() { fail bad("bad gradient") }
     let inner = s[open..close]
     let args = split_top(inner, ',')
     let angle: f32 = 180.0
@@ -272,11 +279,11 @@ fn parse_paint_str(s: [u8]) -> Paint fails { BadValue } {
         let f = std.bytes.of_str(first)
         if linear {
             if ends(f, "deg") {
-                let .Some(a) = finite(trim(f[0..f.len() - 3])) else { fail BadValue {} }
+                let .Some(a) = finite(trim(f[0..f.len() - 3])) else { fail bad("bad gradient angle") }
                 angle = a
                 head = true
             } else if ends(f, "turn") {
-                let .Some(a) = finite(trim(f[0..f.len() - 4])) else { fail BadValue {} }
+                let .Some(a) = finite(trim(f[0..f.len() - 4])) else { fail bad("bad gradient angle") }
                 angle = a * 360.0
                 head = true
             } else if starts(f, "to ") {
@@ -438,7 +445,7 @@ fn parse_stroke(d: Doc, v: V) -> Stroke fails { BadValue } {
             s.sides = .Some([has_word(d, sides, "top"), has_word(d, sides, "right"), has_word(d, sides, "bottom"), has_word(d, sides, "left")])
         }
     } else {
-        fail BadValue {}
+        fail bad("bad stroke ${d.json(v)}")
     }
     if s.dash.len() == 0 {
         if dashed { s.dash = [max(s.width * 3.0, 4.0), max(s.width * 2.0, 3.0)] }
@@ -477,7 +484,7 @@ fn parse_shadows(d: Doc, v: V) -> Vec<Shadow> fails { BadValue } {
 
 fn parse_shadow(d: Doc, v: V) -> Shadow fails { BadValue } {
     if v.tag == STR { return parse_shadow_str(d.str(v))? }
-    if v.tag != OBJ { fail BadValue {} }
+    if v.tag != OBJ { fail bad("bad shadow ${d.json(v)}") }
     let color = d.get(v, K_COLOR)
     Shadow {
         x: d.num_or(v, K_X, 0.0)

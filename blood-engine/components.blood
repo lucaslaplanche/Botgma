@@ -14,6 +14,8 @@ struct Library { index: Map<str, u64>, mains: Vec<Vec<V>> }
 /// The components being expanded around a layer, outermost first, and the instances so far.
 struct Nesting { chain: Vec<V>, expanded: u64 }
 
+fn Nesting.new() -> Nesting { Nesting { chain: [], expanded: 0 } }
+
 fn Library.new(d: Doc, pages: Vec<V>) -> Library {
     let lib = Library { index: Map.new<str, u64>(), mains: [] }
     for p in pages { lib.collect(d, p) }
@@ -102,12 +104,14 @@ fn Library.pick(lib: Library, mut d: Doc, of: V, variant: V) -> V {
 }
 
 /// An instance as plain layers: its main's tree with props, root overrides and overrides applied.
-/// Child ids become "<instance id>/<main child id>". None when its component does not exist.
-fn Library.expand(lib: Library, mut d: Doc, obj: V) -> V {
-    let main = lib.pick(mut d, d.get(obj, K_OF), d.get(obj, K_VARIANT))
+/// `id` is the instance's; child ids become "<instance id>/<main child id>". None when its
+/// component does not exist.
+fn Library.expand(lib: Library, mut d: Doc, obj: V, id: V, mut warnings: Warnings) -> V {
+    let of = d.get(obj, K_OF)
+    let main = lib.pick(mut d, of, d.get(obj, K_VARIANT))
     if main.tag != OBJ { return V.none() }
+    warn_props(d, d.get(main, K_PROPS), d.get(obj, K_PROPS), of, id, mut warnings)
     let props = d.merged(d.get(main, K_PROPS), d.get(obj, K_PROPS))
-    let id = d.id_of(obj)
     let filled = d.fill(main, if props.tag == OBJ && props.n > 0 { props } else { V.none() }, id, false)
     // The main's identity is replaced by the instance's; its own props win over the main's.
     let own = d.open_entries.len()
@@ -136,10 +140,28 @@ fn Library.expand(lib: Library, mut d: Doc, obj: V) -> V {
     if overrides.tag == OBJ {
         for i in overrides.a..overrides.a + overrides.len() {
             let e = d.entries[i]
-            root = d.overridden(root, e.key, e.v)
+            if d.overridden(root, e.key, e.v) is .Some(new) {
+                root = new
+            } else {
+                warnings.of(d, id, "override target '${d.key_text(e.key)}' not found in component ${quoted(d.str(of))}")
+            }
         }
     }
     root
+}
+
+/// Says which props `given` to an instance its component does not have.
+fn warn_props(d: Doc, has: V, given: V, of: V, id: V, mut warnings: Warnings) {
+    if given.tag != OBJ { return }
+    let names: Vec<str> = []
+    if has.tag == OBJ { for i in has.a..has.a + has.len() { names.push(d.key_text(d.entries[i].key).to_owned()) } }
+    for i in given.a..given.a + given.len() {
+        let name = d.key_text(d.entries[i].key).to_owned()
+        if names.contains(name) { continue }
+        warnings.of(d, id, "component ${quoted(d.str(of))} has no prop '$name' (props: ${commas(names)})")
+        names.push(name)
+        names.sort()
+    }
 }
 
 /// `v` with the "{prop}" placeholders of its texts replaced (props none: left alone) and, when
@@ -271,8 +293,8 @@ fn Doc.replaced(mut d: Doc, root: V, path: Vec<u64>, depth: u64, new: V) -> V {
 }
 
 /// `root` with one override applied; `path` is the name of a layer, or names from the outside in.
-/// Paths going through a nested instance are handed to that instance.
-fn Doc.overridden(mut d: Doc, root: V, path: u32, val: V) -> V {
+/// Paths going through a nested instance are handed to that instance. None: no such layer.
+fn Doc.overridden(mut d: Doc, root: V, path: u32, val: V) -> Option<V> {
     let names = d.key_text(path).to_owned()
     let s = std.bytes.of_str(names)
     let cur = root
@@ -285,7 +307,7 @@ fn Doc.overridden(mut d: Doc, root: V, path: u32, val: V) -> V {
             continue
         }
         let step = d.find_descendant(cur, s[i..end])
-        if step.len() == 0 { return root }
+        if step.len() == 0 { return .None }
         for at in step { cur = d.at(d.get(cur, K_CHILDREN), at) }
         way.append_copy(step)
         i = end
@@ -294,14 +316,14 @@ fn Doc.overridden(mut d: Doc, root: V, path: u32, val: V) -> V {
             let rest = d.key(trim_matches(s[i..s.len()], "/"))
             let given = d.get(cur, K_OVERRIDES)
             // Overrides that are no object stay as they are.
-            if given.is_some() && given.tag != OBJ { return root }
+            if given.is_some() && given.tag != OBJ { return .Some(root) }
             let old = d.get(given, rest)
             let new = if old.tag == OBJ && val.tag == OBJ { d.merged(old, val) } else { val }
             let all = d.with(given, rest, new)
-            return d.replaced(root, way, 0, d.with(cur, K_OVERRIDES, all))
+            return .Some(d.replaced(root, way, 0, d.with(cur, K_OVERRIDES, all)))
         }
     }
-    d.replaced(root, way, 0, d.changed_by(cur, val))
+    .Some(d.replaced(root, way, 0, d.changed_by(cur, val)))
 }
 
 /// Layer `t` with an override's value in it: props, or the one value a shorthand sets.
@@ -332,11 +354,23 @@ fn Doc.changed_by(mut d: Doc, t: V, val: V) -> V {
     out
 }
 
-/// Enters a component: false when it is not drawn, as it would be inside itself, or past the
-/// limits above. Each true is followed by [[Nesting.leave]].
-fn Nesting.enter(mut n: Nesting, d: Doc, name: V) -> bool {
-    for c in n.chain { if std.bytes.eq(d.str(c), d.str(name)) { return false } }
-    if n.chain.len() >= MAX_NESTING || n.expanded >= MAX_INSTANCES { return false }
+/// Enters a component for the layer `id`: false when it is not drawn, as it would be inside
+/// itself, or past the limits above. Each true is followed by [[Nesting.leave]].
+fn Nesting.enter(mut n: Nesting, d: Doc, name: V, id: V, mut warnings: Warnings) -> bool {
+    for c in n.chain { if std.bytes.eq(d.str(c), d.str(name)) {
+        warnings.of(d, id, "component ${quoted(d.str(name))} holds an instance of itself: not drawn inside it")
+        return false
+    } }
+    if n.chain.len() >= MAX_NESTING {
+        warnings.of(d, id, "components nested more than $MAX_NESTING deep")
+        return false
+    }
+    if n.expanded >= MAX_INSTANCES {
+        // Once: every instance after it would say the same.
+        if n.expanded == MAX_INSTANCES { warnings.of(d, id, "more than $MAX_INSTANCES instances in one drawing: the rest is not drawn") }
+        n.expanded = MAX_INSTANCES + 1
+        return false
+    }
     n.chain.push(name)
     n.expanded += 1
     true

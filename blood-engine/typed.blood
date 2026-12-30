@@ -251,6 +251,9 @@ fn Doc.compact(d: Doc, v: V) -> std.bytes.Bytes {
     out
 }
 
+/// `v` as compact JSON, in a text.
+fn Doc.json(d: Doc, v: V) -> str { std.text.from_utf8_lossy(d.compact(v)) }
+
 /// Reads JSON a file or an agent gave.
 fn Doc.parse_text(mut d: Doc, src: [u8]) -> V fails { Fail } {
     d.parse(src) catch { BadJson { at } => fail Fail { why: "not JSON at byte $at" } }

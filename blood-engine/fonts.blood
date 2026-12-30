@@ -58,8 +58,10 @@ struct Fonts {
     fonts: Vec<Font>
     /// The installed families as their fonts write them, by lowercase name.
     names: Map<str, str>
-    /// The font of each "family weight style" asked for.
-    found: Map<str, u32>
+    /// The font of each "family weight style" asked for, and whether it stands for a missing one.
+    found: Map<str, (u32, bool)>
+    /// The families asked for that are not installed.
+    missing: Vec<str>
     seen: Map<str, bool>
 }
 
@@ -81,7 +83,7 @@ fn signed32(x: u32) -> i64 { if x >= 0x80000000 { x.to_i64() - 0x100000000 } els
 
 /// The fonts of the system, of the user, then of `dirs`.
 fn Fonts.load(dirs: Vec<str>) -> Fonts needs { std.sys.Fs, std.sys.Env } {
-    let fonts = Fonts { faces: [], fonts: [], names: Map.new(), found: Map.new(), seen: Map.new() }
+    let fonts = Fonts { faces: [], fonts: [], names: Map.new(), found: Map.new(), missing: [], seen: Map.new() }
     fonts.add_dir("/Library/Fonts")
     fonts.add_dir("/System/Library/Fonts")
     // Downloadable fonts.
@@ -290,6 +292,11 @@ fn Fonts.family_name(fonts: Fonts, family: [u8]) -> str {
     name.clone()
 }
 
+/// Notes that a layer asks for a font that is not installed, once whatever its case.
+fn Fonts.miss(mut fonts: Fonts, family: [u8]) {
+    if !fonts.missing.any({ m => eq_fold(std.bytes.of_str(m), family) }) { fonts.missing.push(std.text.from_utf8_lossy(family)) }
+}
+
 /// The font that measures `family` at a weight: a fallback when it is not installed, NOWHERE
 /// when no fallback is either.
 fn Fonts.find(mut fonts: Fonts, family: [u8], weight: u32, italic: bool) -> u32 needs { std.sys.Fs } {
@@ -297,10 +304,15 @@ fn Fonts.find(mut fonts: Fonts, family: [u8], weight: u32, italic: bool) -> u32 
     key.push_str(lower_text(family))
     key.push_byte(if italic { 1 } else { 0 })
     key.push_u64(weight.to_u64())
-    if fonts.found.lookup_bytes(key) is .Some(font) { return font }
+    if fonts.found.lookup_bytes(key) is .Some(found) {
+        if found.1 { fonts.miss(family) }
+        return found.0
+    }
     let name = std.text.from_utf8_lossy(family)
     let face = fonts.query(name, weight, italic)
     for alias in system_alias(family) { if face is .None { face = fonts.query(alias, weight, italic) } }
+    let missing = face is .None
+    if missing { fonts.miss(family) }
     for f in FALLBACKS { if face is .None { face = fonts.query(f, weight, italic) } }
     let font = NOWHERE
     if face is .Some(i) {
@@ -308,7 +320,7 @@ fn Fonts.find(mut fonts: Fonts, family: [u8], weight: u32, italic: bool) -> u32 
         let loaded = open_font(fonts.faces.get_view(i) ?? return NOWHERE, weight)
         fonts.fonts.push(loaded)
     }
-    fonts.found.insert(std.text.from_utf8_lossy(key), font)
+    fonts.found.insert(std.text.from_utf8_lossy(key), (font, missing))
     font
 }
 

@@ -8,7 +8,7 @@
 //! wrong kind; the second one a real one, and times both (in a release build). When the project
 //! of a real one has an `expected.txt`, what the Rust engine draws is written there: it is what
 //! the tests of the Blood engine expect.
-use botgma_core::{render, store::Store, text};
+use botgma_core::{render, store::Store, svg, text};
 use serde_json::{Map, Value, json};
 use std::{fmt::Write, fs, path::Path, process::Command, time::Instant};
 
@@ -76,6 +76,9 @@ fn compare(engine: &str, work: &Path, folder: &Path, runs: usize) -> Fallible<us
             let v = render::page_parts(&store, &p, i);
             times.push(start.elapsed().as_secs_f64() * 1e3);
             rust = written(&v)?;
+        }
+        for warning in render::page(&store, &p, i, svg::Mode::Web, 0.0, false).warnings {
+            writeln!(rust, "warning {warning}")?;
         }
         times.sort_by(f64::total_cmp);
         if runs > 1 {

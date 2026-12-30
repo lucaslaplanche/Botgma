@@ -309,8 +309,8 @@ fn Emitter.shadow_filter(mut e: Emitter, shadows: Vec<Shadow>, w: f32, h: f32) -
 }
 
 /// A chain of CSS filters: blur() brightness() contrast() saturate() grayscale() sepia()
-/// hue-rotate() invert() opacity(); none when it holds no filter.
-fn Emitter.css_filter(mut e: Emitter, spec: [u8], w: f32, h: f32) -> Option<Id> {
+/// hue-rotate() invert() opacity(); none when it holds no filter. `bad`: what is wrong in it.
+fn Emitter.css_filter(mut e: Emitter, spec: [u8], w: f32, h: f32, mut bad: Vec<str>) -> Option<Id> {
     let prims = std.bytes.Bytes.new()
     let pad: f32 = 2.0
     let n: u64 = 0
@@ -318,7 +318,11 @@ fn Emitter.css_filter(mut e: Emitter, spec: [u8], w: f32, h: f32) -> Option<Id> 
     for p in split_top(spec, ' ') {
         let part = trim(spec[p.0..p.1])
         let open = find(part, '(')
-        if part.len() == 0 || part[part.len() - 1] != ')' || open == part.len() { continue }
+        if part.len() == 0 { continue }
+        if part[part.len() - 1] != ')' || open == part.len() {
+            bad.push("bad filter ${quoted(part)}")
+            continue
+        }
         let name = trim(part[0..open])
         let arg = trim(part[open + 1..part.len() - 1])
         let v: f32 = if arg.len() > 0 && arg[arg.len() - 1] == '%' {
@@ -328,7 +332,10 @@ fn Emitter.css_filter(mut e: Emitter, spec: [u8], w: f32, h: f32) -> Option<Id> 
         }
         let kind: u64 = 0
         while kind < FILTERS.len() && !eq(name, FILTERS[kind]) { kind += 1 }
-        if kind == FILTERS.len() { continue }
+        if kind == FILTERS.len() {
+            bad.push("unknown filter ${quoted(name)}")
+            continue
+        }
         let transfer = kind == F_BRIGHTNESS || kind == F_CONTRAST || kind == F_INVERT || kind == F_OPACITY
         prims.push_str(if kind == F_BLUR { "<feGaussianBlur in=\"" } else if transfer { "<feComponentTransfer in=\"" } else { "<feColorMatrix in=\"" })
         if n == 0 { prims.push_str("SourceGraphic\"") } else { prims.push_str("f${n - 1}\"") }
@@ -422,15 +429,15 @@ fn Emitter.emit(mut e: Emitter, mut g: Layout, d: Doc, l: Laid, ax: f32, ay: f32
     // area a backdrop blur reads.
     if !turned && !effects && e.outside(d, n, l, nx, ny) { return }
     if turned { e.turned += 1 }
-    let shadows = parse_shadows(d, shadow) catch { BadValue => [] }
-    let strokes = parse_strokes(d, stroke) catch { BadValue => [] }
+    let shadows = parse_shadows(d, shadow) catch { BadValue { why } => g.warnings.none(d, n.id, why) }
+    let strokes = parse_strokes(d, stroke) catch { BadValue { why } => g.warnings.none(d, n.id, why) }
     let fills: Vec<Paint> = []
-    if n.ty != .Text && n.ty != .Icon && n.ty != .Line { fills = parse_paints(d, d.get(n.p, K_FILL)) catch { BadValue => [] } }
+    if n.ty != .Text && n.ty != .Icon && n.ty != .Line { fills = parse_paints(d, d.get(n.p, K_FILL)) catch { BadValue { why } => g.warnings.none(d, n.id, why) } }
     let mark = e.paths.len()
     let shape = g.shape(d, l, mut e.paths)
 
     // The layer's group: its place, opacity, blend mode and blur.
-    e.open_layer(d, n, l, filter, as_num(d, blur_v) ?? 0.0)
+    e.open_layer(d, n, l, filter, as_num(d, blur_v) ?? 0.0, mut g.warnings)
 
     // Shadows cast by the filled shape itself, else by the whole group.
     let wrapped = false
@@ -468,7 +475,7 @@ fn Emitter.emit(mut e: Emitter, mut g: Layout, d: Doc, l: Laid, ax: f32, ay: f32
         .Text => e.text(mut g, d, n, l, strokes)
         .Image => e.image(mut g, d, n, l, shape)
         .Icon => e.icon(mut g, d, n, l)
-        .Svg => e.raw_svg(g, d, n, l)
+        .Svg => e.raw_svg(mut g, d, n, l)
         .Frame | .Group => e.children(mut g, d, n, l, nx, ny, shape)
         _ => ()
     }
@@ -484,7 +491,7 @@ fn Emitter.emit(mut e: Emitter, mut g: Layout, d: Doc, l: Laid, ax: f32, ay: f32
 }
 
 /// Opens the group of a layer.
-fn Emitter.open_layer(mut e: Emitter, d: Doc, n: Node, l: Laid, filter: V, blur: f32) {
+fn Emitter.open_layer(mut e: Emitter, d: Doc, n: Node, l: Laid, filter: V, blur: f32, mut warnings: Warnings) {
     e.out.push_str("<g")
     push_matrix(mut e.out, node_matrix(d, n, l))
     e.out.push_str(" data-id=\"")
@@ -513,7 +520,9 @@ fn Emitter.open_layer(mut e: Emitter, d: Doc, n: Node, l: Laid, filter: V, blur:
             spec.push_str(") ")
         }
         spec.push_bytes(d.str(filter))
-        id = e.css_filter(spec, l.w, l.h)
+        let bad: Vec<str> = []
+        id = e.css_filter(spec, l.w, l.h, mut bad)
+        for why in bad { warnings.of(d, n.id, why) }
     } else if blur > 0.0 {
         id = .Some(e.blur_filter(blur / 2.0, l.w, l.h))
     }
@@ -865,7 +874,7 @@ fn Emitter.text(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid, strokes
             if e.inks[at] is .Some(known) {
                 ink = known
             } else {
-                let paints = parse_paints(d, r.fill) catch { BadValue => [] }
+                let paints = parse_paints(d, r.fill) catch { BadValue { .. } => [] }
                 if paints.len() > 0 { ink = e.ink(mut g, d, paints[0], l.w, l.h) }
                 e.inks[at] = .Some(ink)
             }
@@ -927,6 +936,7 @@ fn Emitter.image(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid, shape:
     let fit = parse_fit(d, d.get(n.p, K_FIT))
     let file = asset_file(d.str(src))
     if !g.files.has(file) {
+        if src.tag == STR && !d.is(src, "placeholder") { g.warnings.of(d, n.id, "image ${quoted(d.str(src))} not found, showing a placeholder") }
         if shape is .Some(s) {
             e.path(s, "fill", ink_of(MISSING))
             e.out.push_str("/>")
@@ -971,13 +981,18 @@ fn Emitter.placeholder(mut e: Emitter, files: Files, w: f32, h: f32) {
 }
 
 fn Emitter.icon(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid) needs { std.sys.Fs } {
-    let .Some(icon) = g.files.icon(d.str(d.get(n.p, K_ICON))) else {
+    let name = d.str(d.get(n.p, K_ICON))
+    let .Some(icon) = g.files.icon(name) else {
+        g.warnings.of(d, n.id, "unknown icon ${quoted(name)} (try: ${commas(g.files.like_icon(name))})")
         e.placeholder(g.files, l.w, l.h)
         return
     }
     let color = d.get(n.p, K_COLOR).or(d.get(n.p, K_FILL))
     let paint = Paint.solid(BLACK)
-    if color.is_some() { paint = parse_paint(d, color) catch { BadValue => Paint.solid(BLACK) } }
+    if color.is_some() { paint = parse_paint(d, color) catch { BadValue { why } => {
+        g.warnings.of(d, n.id, why)
+        Paint.solid(BLACK)
+    } } }
     let ink = e.ink(mut g, d, paint, 24.0, 24.0)
     e.out.push_str("<svg")
     push_attr_num(mut e.out, "width", l.w)
@@ -990,8 +1005,9 @@ fn Emitter.icon(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid) needs {
     e.out.push_str("</svg>")
 }
 
-fn Emitter.raw_svg(mut e: Emitter, g: Layout, d: Doc, n: Node, l: Laid) {
+fn Emitter.raw_svg(mut e: Emitter, mut g: Layout, d: Doc, n: Node, l: Laid) {
     let m = parse_markup(d.str(d.get(n.p, K_SVG))) catch { BadMarkup => {
+        g.warnings.of(d, n.id, "invalid svg markup")
         e.placeholder(g.files, l.w, l.h)
         return
     } }
@@ -1028,4 +1044,4 @@ fn Emitter.raw_svg(mut e: Emitter, g: Layout, d: Doc, n: Node, l: Laid) {
     e.out.push_str("</svg>")
 }
 
-fn readable_color(s: [u8]) -> Option<Color> { .Some(parse_color(s) catch { BadValue => return .None }) }
+fn readable_color(s: [u8]) -> Option<Color> { .Some(parse_color(s) catch { BadValue { .. } => return .None }) }
