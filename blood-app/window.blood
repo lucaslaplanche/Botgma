@@ -1,0 +1,192 @@
+/// The window: no title bar, the traffic lights in the page's first bar, and transparent views
+/// over the empty parts of the page's top edge, which move the window.
+namespace app.window
+
+/// Where the traffic lights sit, from the window's top-left corner: the page's first bar is 36
+/// points high, 8 from the top.
+const LIGHTS_X: f64 = 16.0
+const LIGHTS_Y: f64 = 19.0
+
+/// Titled, closable, miniaturizable, resizable, content under the title bar.
+const STYLE: u64 = 32783
+const FULL_SCREEN: u64 = 16384
+const BUFFERED: u64 = 2
+const HIDDEN: i64 = 1
+
+const LEFT_DOWN: u64 = 1
+const LEFT_UP: u64 = 2
+const RIGHT_DOWN: u64 = 3
+const LEFT_DRAGGED: u64 = 6
+
+pub extern service Callbacks {
+    @c_symbol("botgma_shell_send_event") fn send_event() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+    @c_symbol("botgma_shell_appearance") fn appearance_changed() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel) -> ()>
+    @c_symbol("botgma_shell_first_press") fn first_press() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> bool>
+    @c_symbol("botgma_shell_drag_press") fn drag_press() -> std.ffi.CFn<fn(app.mac.Obj, objc.ObjcSel, app.mac.Obj) -> ()>
+}
+
+/// Makes the classes of the window, the page's view and the drag views: once, before `open`.
+pub fn register() needs { app.mac.Mac, Callbacks } {
+    let window = app.mac.Mac.new_class(app.mac.Mac.window(), c"BotgmaWindow", 0)
+    app.mac.action(window, c"sendEvent:", Callbacks.send_event())
+    app.mac.Mac.register(window)
+    let page = app.mac.Mac.new_class(app.mac.Mac.web_view(), c"BotgmaPageView", 0)
+    app.mac.method(page, c"viewDidChangeEffectiveAppearance", objc.Imp.from_c_fn(Callbacks.appearance_changed()), c"v@:")
+    app.mac.Mac.register(page)
+    let drag = app.mac.Mac.new_class(app.mac.Mac.view(), c"BotgmaDragView", 0)
+    app.mac.action(drag, c"mouseDown:", Callbacks.drag_press())
+    app.mac.method(drag, c"acceptsFirstMouse:", objc.Imp.from_c_fn(Callbacks.first_press()), c"B@:@")
+    app.mac.Mac.register(drag)
+}
+
+/// The window, not shown yet, filled by `view`.
+pub fn open(view: app.mac.Obj, delegate: app.mac.Obj) -> app.mac.Obj needs { app.mac.Mac, objc.Runtime } {
+    let c = objc.Runtime.get_class(c"BotgmaWindow") ?? app.mac.Mac.window()
+    let w = app.mac.Mac.init_window(app.mac.Mac.alloc(c), objc.CgRect.new(0.0, 0.0, 1280.0, 820.0), STYLE, BUFFERED, false)
+    app.mac.Mac.set_released_when_closed(w, false)
+    app.mac.Mac.set_title(w, app.mac.text("Botgma"))
+    app.mac.Mac.set_clear_title_bar(w, true)
+    app.mac.Mac.set_title_visibility(w, HIDDEN)
+    app.mac.Mac.set_content(w, view)
+    app.mac.Mac.set_delegate(w, delegate)
+    app.mac.Mac.center(w)
+    place_lights(w)
+    w
+}
+
+pub fn is_full_screen(w: app.mac.Obj) -> bool needs { app.mac.Mac } { app.mac.Mac.style(w) & FULL_SCREEN != 0 }
+
+/// Moves the traffic lights to their place: the title bar's container grows to keep them inside,
+/// so that they still answer the pointer. AppKit puts them back at each resize.
+pub fn place_lights(w: app.mac.Obj) needs { app.mac.Mac } {
+    if is_full_screen(w) { return }
+    let .Some(close) = app.mac.Mac.button(w, 0) else { return }
+    let .Some(minimize) = app.mac.Mac.button(w, 1) else { return }
+    let .Some(bar) = app.mac.Mac.parent(close) else { return }
+    let .Some(container) = app.mac.Mac.parent(bar) else { return }
+    let first = app.mac.Mac.frame(close)
+    let spacing = app.mac.Mac.frame(minimize).origin.x - first.origin.x
+    let height = LIGHTS_Y * 2.0 + first.size.height
+    let old = app.mac.Mac.frame(container)
+    app.mac.Mac.set_frame(container, objc.CgRect.new(old.origin.x, app.mac.Mac.frame(w).size.height - height, old.size.width, height))
+    let x = LIGHTS_X
+    for i in 0..3 {
+        // The title bar is not flipped, but the lights are centered in it.
+        if app.mac.Mac.button(w, i) is .Some(b) { app.mac.Mac.set_origin(b, objc.CgPoint.new(x, LIGHTS_Y)) }
+        x += spacing
+    }
+}
+
+/// The room the traffic lights take at the window's left: 0 in full screen, where they are hidden.
+pub fn lights_width(w: app.mac.Obj) -> f64 needs { app.mac.Mac } {
+    if is_full_screen(w) { return 0.0 }
+    let .Some(zoom) = app.mac.Mac.button(w, 2) else { return 0.0 }
+    let r = app.mac.Mac.rect_to(zoom, app.mac.Mac.bounds(zoom), .None)
+    r.origin.x + r.size.width
+}
+
+/// Replaces the drag views over the web view `view` (flipped, as the page's coordinates are).
+pub fn set_drag_regions(view: app.mac.Obj, rects: Vec<app.page.Rect>) needs { app.mac.Mac, objc.Runtime } {
+    let key = app.mac.Mac.sel(c"botgmaDragViews")
+    if app.mac.Mac.get_state(view, key) is .Some(old) {
+        for i in 0..app.mac.Mac.count(old) { app.mac.Mac.remove_view(app.mac.Mac.at(old, i)) }
+    }
+    let views = app.mac.list([])
+    let c = objc.Runtime.get_class(c"BotgmaDragView") ?? app.mac.Mac.view()
+    for r in rects {
+        let v = app.mac.Mac.autorelease(app.mac.Mac.init_view(app.mac.Mac.alloc(c), objc.CgRect.new(r.x, r.y, r.width, r.height)))
+        app.mac.Mac.add_view(view, v)
+        app.mac.Mac.add(views, v)
+    }
+    app.mac.Mac.set_state(view, key, .Some(views), app.mac.RETAIN)
+}
+
+/// The window switched between light and dark: AppKit puts the traffic lights back in their usual
+/// place, and the delegate moves them again once it is done.
+@c_fn("botgma_shell_appearance")
+pub fn on_appearance_changed(this: app.mac.Obj, cmd: objc.ObjcSel) {
+    provide { app.mac.Mac, objc.Runtime } {
+        if objc.Runtime.get_class(c"BotgmaPageView") is .Some(c) { app.mac.Mac.super_appearance_changed(this, c) }
+        let .Some(w) = app.mac.Mac.window_of(this) else { return }
+        if app.mac.Mac.delegate(w) is .Some(d) { app.mac.Mac.perform_later(d, app.mac.Mac.sel(c"windowDidResize:"), this, 0.0) }
+    }
+}
+
+/// A press moves the window even when another app is in front, as a title bar does.
+@c_fn("botgma_shell_first_press")
+pub fn on_first_press(this: app.mac.Obj, cmd: objc.ObjcSel, event: app.mac.Obj) -> bool { true }
+
+/// A press on a drag view moves the window; a double click does what System Settings › Desktop &
+/// Dock says.
+@c_fn("botgma_shell_drag_press")
+pub fn on_drag_press(this: app.mac.Obj, cmd: objc.ObjcSel, event: app.mac.Obj) {
+    provide { app.mac.Mac } {
+        let .Some(w) = app.mac.Mac.window_of(this) else { return }
+        if app.mac.Mac.clicks(event) != 2 { return app.mac.Mac.drag(w, event) }
+        let defaults = app.mac.Mac.user_defaults(app.mac.Mac.defaults())
+        match app.mac.str_or(app.mac.Mac.default_text(defaults, app.mac.text("AppleActionOnDoubleClick")), "") {
+            "None" => ()
+            "Minimize" => app.mac.Mac.miniaturize(w, .None)
+            _ => app.mac.Mac.zoom(w, .None)
+        }
+    }
+}
+
+@c_fn("botgma_shell_send_event")
+pub fn on_send_event(this: app.mac.Obj, cmd: objc.ObjcSel, event: app.mac.Obj) {
+    provide { app.mac.Mac, objc.Runtime } {
+        if route_strip_press(this, event) { return }
+        let .Some(c) = objc.Runtime.get_class(c"BotgmaWindow") else { return }
+        app.mac.Mac.super_send_event(this, c, event)
+    }
+}
+
+/// AppKit gives a press in the invisible title bar (the window's top 28 points) to that bar,
+/// never to the page under it: sends it to the view there, with its drags and its release, as
+/// AppKit does lower down. Returns whether the event was handled.
+priv fn route_strip_press(w: app.mac.Obj, event: app.mac.Obj) -> bool needs { app.mac.Mac } {
+    let key = app.mac.Mac.sel(c"botgmaPressedView")
+    let kind = app.mac.Mac.event_type(event)
+    if kind == LEFT_DRAGGED || kind == LEFT_UP {
+        let .Some(view) = app.mac.Mac.get_state(w, key) else { return false }
+        if kind == LEFT_UP {
+            app.mac.Mac.mouse_up(view, event)
+            app.mac.Mac.set_state(w, key, .None, app.mac.RETAIN)
+        } else {
+            app.mac.Mac.mouse_dragged(view, event)
+        }
+        return true
+    }
+    if kind != LEFT_DOWN && kind != RIGHT_DOWN { return false }
+    app.mac.Mac.set_state(w, key, .None, app.mac.RETAIN)
+    let .Some(view) = strip_view(w, app.mac.Mac.location(event)) else { return false }
+    if !app.mac.Mac.is_key(w) {
+        app.mac.Mac.show(w, .None)
+        if !app.mac.Mac.takes_first_mouse(view, event) { return true }
+    }
+    if kind == RIGHT_DOWN {
+        app.mac.Mac.right_mouse_down(view, event)
+        return true
+    }
+    if app.mac.Mac.takes_focus(view) { let _ = app.mac.Mac.focus(w, view) }
+    app.mac.Mac.set_state(w, key, .Some(view), app.mac.RETAIN)
+    app.mac.Mac.mouse_down(view, event)
+    true
+}
+
+/// The page's or a drag view under `at` (window coordinates) in the invisible title bar, outside
+/// the traffic lights.
+priv fn strip_view(w: app.mac.Obj, at: objc.CgPoint) -> Option<app.mac.Obj> needs { app.mac.Mac } {
+    if is_full_screen(w) { return .None }
+    let free = app.mac.Mac.layout_rect(w)
+    if at.y < free.origin.y + free.size.height { return .None }
+    for i in 0..3 {
+        let .Some(b) = app.mac.Mac.button(w, i) else { continue }
+        let r = app.mac.Mac.rect_to(b, app.mac.Mac.bounds(b), .None)
+        if at.x >= r.origin.x && at.x <= r.origin.x + r.size.width && at.y >= r.origin.y && at.y <= r.origin.y + r.size.height { return .None }
+    }
+    let .Some(content) = app.mac.Mac.content(w) else { return .None }
+    let .Some(frame) = app.mac.Mac.parent(content) else { return .None }
+    // `hitTest:` takes a point of the view's superview.
+    app.mac.Mac.hit(content, app.mac.Mac.point_from(frame, at, .None))
+}

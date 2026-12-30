@@ -1,0 +1,66 @@
+/// The menu bar.
+namespace app.menus
+
+const SHIFT: u64 = 131072
+const CONTROL: u64 = 262144
+const OPTION: u64 = 524288
+const COMMAND: u64 = 1048576
+
+/// Sets the menu bar. The actions named `botgma…` are `shell`'s; AppKit gives the others to what
+/// has the focus.
+pub fn install(shell: app.mac.Obj) needs { app.mac.Mac } {
+    let nsapp = app.mac.Mac.shared_app(app.mac.Mac.application())
+    let bar = app.mac.Mac.autorelease(app.mac.Mac.new(app.mac.Mac.menu()))
+
+    let botgma = menu(bar, "Botgma")
+    item(botgma, "About Botgma", c"orderFrontStandardAboutPanel:", "", COMMAND, .None)
+    item(botgma, "Check for Updates…", c"botgmaCheckUpdates:", "", COMMAND, .Some(shell))
+    separator(botgma)
+    item(botgma, "Hide Botgma", c"hide:", "h", COMMAND, .None)
+    item(botgma, "Hide Others", c"hideOtherApplications:", "h", COMMAND | OPTION, .None)
+    item(botgma, "Show All", c"unhideAllApplications:", "", COMMAND, .None)
+    separator(botgma)
+    item(botgma, "Quit Botgma", c"terminate:", "q", COMMAND, .None)
+
+    let file = menu(bar, "File")
+    item(file, "Import .fig File…", c"botgmaImportFile:", "o", COMMAND, .Some(shell))
+    item(file, "Open Folder…", c"botgmaOpenFolder:", "o", COMMAND | SHIFT, .Some(shell))
+    item(file, "Connect an Agent…", c"botgmaConnectAgent:", "", COMMAND, .Some(shell))
+    separator(file)
+    item(file, "Close Window", c"performClose:", "w", COMMAND, .None)
+
+    let edit = menu(bar, "Edit")
+    item(edit, "Undo", c"undo:", "z", COMMAND, .None)
+    item(edit, "Redo", c"redo:", "z", COMMAND | SHIFT, .None)
+    separator(edit)
+    item(edit, "Cut", c"cut:", "x", COMMAND, .None)
+    item(edit, "Copy", c"copy:", "c", COMMAND, .None)
+    item(edit, "Paste", c"paste:", "v", COMMAND, .None)
+    item(edit, "Select All", c"selectAll:", "a", COMMAND, .None)
+
+    let view = menu(bar, "View")
+    item(view, "Enter Full Screen", c"toggleFullScreen:", "f", COMMAND | CONTROL, .None)
+
+    let window = menu(bar, "Window")
+    item(window, "Minimize", c"performMiniaturize:", "m", COMMAND, .None)
+    item(window, "Zoom", c"performZoom:", "", COMMAND, .None)
+
+    app.mac.Mac.set_windows_menu(nsapp, window)
+    app.mac.Mac.set_main_menu(nsapp, bar)
+}
+
+priv fn menu(bar: app.mac.Obj, title: str) -> app.mac.Obj needs { app.mac.Mac } {
+    let m = app.mac.Mac.autorelease(app.mac.Mac.init_menu(app.mac.Mac.alloc(app.mac.Mac.menu()), app.mac.text(title)))
+    let holder = app.mac.Mac.autorelease(app.mac.Mac.new(app.mac.Mac.menu_item()))
+    app.mac.Mac.set_submenu(holder, m)
+    app.mac.Mac.add_item(bar, holder)
+    m
+}
+
+priv fn item(m: app.mac.Obj, title: str, action: std.ffi.CStr, key: str, modifiers: u64, target: Option<app.mac.Obj>) needs { app.mac.Mac } {
+    let i = app.mac.Mac.add_entry(m, app.mac.text(title), app.mac.Mac.sel(action), app.mac.text(key))
+    app.mac.Mac.set_modifiers(i, modifiers)
+    if target is .Some(t) { app.mac.Mac.set_target(i, t) }
+}
+
+priv fn separator(m: app.mac.Obj) needs { app.mac.Mac } { app.mac.Mac.add_item(m, app.mac.Mac.separator(app.mac.Mac.menu_item())) }

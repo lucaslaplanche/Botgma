@@ -5,6 +5,8 @@
 | `crates/botgma-core` | Engine: store, layout, SVG / PNG / PDF rendering, rules, Figma import, tokens, annotations, code-to-maquette links (`sync.rs`: `source` props, the Claude Code hook), the app's viewer page (`viewer.html`), its bridge to the app (`bridge.js`: commands, live events, file drops) and its routes (`viewer.rs`) |
 | `crates/botgma-cli` | `botgma` binary: CLI (with `botgma hook`, run by Claude Code after each edit, and `botgma fig-dump`, a .fig file's decoded message as JSON to debug the import), skills built in from `skills/` (`skills.rs`, served by the `skills` tool and as MCP prompts), MCP server (`mcp/mod.rs` protocol, `mcp/schema.rs` tool descriptions, `mcp/tools.rs` tool code, `mcp/code_mode.rs` the JavaScript sandbox of code mode, the default; `--tools` serves `schema.rs`'s tools one by one) |
 | `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal) |
+| `crates/botgma-ffi` | `botgma-core` behind a C ABI, for the Blood shell: the viewer's routes, the page's commands on maquettes (`commands.rs`), live events |
+| `blood-app` | Trial desktop app for macOS whose shell is written in [Blood](https://github.com/anomalyco/blood) ([The Blood shell](#the-blood-shell)) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
@@ -47,6 +49,30 @@ The macOS window has no title bar (`WindowChrome::Custom`, traffic lights at 16,
 asks the room they take (`window_chrome`) to place its bars, and reports the empty parts of its
 top edge (`drag_regions`): the app lays transparent `.window_drag()` views over the web view
 there, which move and zoom the window.
+
+## The Blood shell
+
+`blood-app/` is a trial of the desktop shell in Blood 0.0.28, a language whose versions break one
+another before 1.0. It shows the same page over the same engine as `botgma-app`, and is not
+released. Blood calls AppKit, WebKit and the Objective-C runtime itself: there is no Objective-C
+or Swift file.
+
+| File | Role |
+| --- | --- |
+| `main.blood` | Start: the engine, the menus, the window |
+| `shell.blood` | The Objective-C object behind the page's requests and commands, the menus, the dialogs, the clipboard and the live updates |
+| `window.blood`, `menus.blood` | The window without a title bar and its drag views; the menu bar |
+| `page.blood`, `drops.blood` | The page's messages as values; dropped files. Tested by `mise run blood-test` |
+| `engine.blood`, `mac.blood` | What Blood calls: `botgma-ffi`, and the system |
+| `smoke.blood` | A second entry that runs part of the page's commands in the real app and writes what they answered in a note; run it with `BOTGMA_DATA` on a copy of a maquette, never yours |
+
+```sh
+mise run blood-test               # needs Blood in ~/.blood/bin or on the PATH
+mise run blood-app                # "Botgma Blood.app", next to Botgma.app
+```
+
+A symbol, class or selector that Blood calls must be listed in `package.blood`. The shell has no
+updater and does not send notes to agent apps; it needs macOS 15. The CI does not build it.
 
 ## How the app stays live
 

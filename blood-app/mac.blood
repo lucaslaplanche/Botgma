@@ -1,0 +1,273 @@
+/// The parts of AppKit, WebKit and the Objective-C runtime the shell uses.
+namespace app.mac
+
+/// Any Objective-C object, not owned.
+@derive(Copy)
+@repr(transparent)
+pub struct Obj { priv raw: u64 }
+
+pub extern service Mac {
+    // The runtime.
+    fn new_class(parent: objc.ObjcClass, name: std.ffi.CStr, extra: u64) -> objc.ObjcClass = "objc_allocateClassPair"
+    fn add_method(c: objc.ObjcClass, sel: objc.ObjcSel, imp: objc.Imp, types: std.ffi.CStr) -> bool = "class_addMethod"
+    fn register(c: objc.ObjcClass) = "objc_registerClassPair"
+    fn sel(name: std.ffi.CStr) -> objc.ObjcSel = "sel_registerName"
+    fn set_state(o: Obj, key: objc.ObjcSel, value: Option<Obj>, policy: u64) = "objc_setAssociatedObject"
+    fn get_state(o: Obj, key: objc.ObjcSel) -> Option<Obj> = "objc_getAssociatedObject"
+    fn sleep_us(us: u32) -> i32 = "usleep"
+
+    @objc_class("NSObject") fn object() -> objc.ObjcClass
+    @objc_class("NSString") fn string() -> objc.ObjcClass
+    @objc_class("NSData") fn data() -> objc.ObjcClass
+    @objc_class("NSNumber") fn number() -> objc.ObjcClass
+    @objc_class("NSMutableArray") fn array() -> objc.ObjcClass
+    @objc_class("NSMutableDictionary") fn dictionary() -> objc.ObjcClass
+    @objc_class("NSMutableSet") fn set() -> objc.ObjcClass
+    @objc_class("NSURL") fn url() -> objc.ObjcClass
+    @objc_class("NSURLRequest") fn url_request() -> objc.ObjcClass
+    @objc_class("NSHTTPURLResponse") fn http_response() -> objc.ObjcClass
+    @objc_class("NSOperationQueue") fn queue() -> objc.ObjcClass
+    @objc_class("NSInvocationOperation") fn operation() -> objc.ObjcClass
+    @objc_class("NSUUID") fn uuid() -> objc.ObjcClass
+    @objc_class("NSProcessInfo") fn process_info() -> objc.ObjcClass
+    @objc_class("NSBundle") fn bundle() -> objc.ObjcClass
+    @objc_class("NSUserDefaults") fn defaults() -> objc.ObjcClass
+    @objc_class("NSApplication") fn application() -> objc.ObjcClass
+    @objc_class("NSWindow") fn window() -> objc.ObjcClass
+    @objc_class("NSView") fn view() -> objc.ObjcClass
+    @objc_class("NSMenu") fn menu() -> objc.ObjcClass
+    @objc_class("NSMenuItem") fn menu_item() -> objc.ObjcClass
+    @objc_class("NSOpenPanel") fn open_panel() -> objc.ObjcClass
+    @objc_class("NSSavePanel") fn save_panel() -> objc.ObjcClass
+    @objc_class("NSAlert") fn alert() -> objc.ObjcClass
+    @objc_class("NSPasteboard") fn pasteboard() -> objc.ObjcClass
+    @objc_class("NSWorkspace") fn workspace() -> objc.ObjcClass
+    @objc_class("UTType") fn file_type() -> objc.ObjcClass
+    @objc_class("WKWebView") fn web_view() -> objc.ObjcClass
+    @objc_class("WKUserScript") fn user_script() -> objc.ObjcClass
+    @objc_class("WKWebViewConfiguration") fn web_config() -> objc.ObjcClass
+
+    // Foundation.
+    @objc("new") fn new(c: objc.ObjcClass) -> Obj
+    @objc("alloc") fn alloc(c: objc.ObjcClass) -> Obj
+    @objc("autorelease") fn autorelease(o: Obj) -> Obj
+    @objc("isKindOfClass:") fn is_a(o: Obj, c: objc.ObjcClass) -> bool
+    @objc("performSelector:withObject:afterDelay:") fn perform_later(o: Obj, sel: objc.ObjcSel, arg: Obj, seconds: f64)
+    @objc("performSelectorOnMainThread:withObject:waitUntilDone:") fn perform_on_main(o: Obj, sel: objc.ObjcSel, arg: Obj, wait: bool)
+    @objc("performSelectorInBackground:withObject:") fn perform_on_thread(o: Obj, sel: objc.ObjcSel, arg: Obj)
+    @objc("initWithBytes:length:encoding:") fn init_string(s: Obj, bytes: [u8], encoding: u64) -> Option<Obj>
+    @objc("initWithBytes:length:encoding:") fn init_string_at(s: Obj, bytes: std.ffi.Ptr<u8>, len: u64, encoding: u64) -> Option<Obj>
+    @objc("UTF8String") fn utf8(s: Obj) -> Option<str>
+    @objc("UUIDString") fn uuid_string(u: Obj) -> Obj
+    @objc("dataWithBytes:length:") fn data_at(c: objc.ObjcClass, bytes: std.ffi.Ptr<u8>, len: u64) -> Obj
+    @objc("dataWithBytes:length:") fn data_of(c: objc.ObjcClass, bytes: [u8]) -> Obj
+    @objc("length") fn length(o: Obj) -> u64
+    @objc("getBytes:length:") fn copy_bytes(d: Obj, mut into: [u8])
+    @objc("writeToURL:atomically:") fn write_to(d: Obj, url: Obj, atomically: bool) -> bool
+    @objc("numberWithBool:") fn number_of(c: objc.ObjcClass, b: bool) -> Obj
+    @objc("boolValue") fn bool_value(n: Obj) -> bool
+    @objc("addObject:") fn add(collection: Obj, o: Obj)
+    @objc("removeObject:") fn remove(collection: Obj, o: Obj)
+    @objc("containsObject:") fn has(collection: Obj, o: Obj) -> bool
+    @objc("count") fn count(a: Obj) -> u64
+    @objc("objectAtIndex:") fn at(a: Obj, i: u64) -> Obj
+    @objc("setObject:forKey:") fn put(d: Obj, value: Obj, key: Obj)
+    @objc("URLWithString:") fn url_of(c: objc.ObjcClass, s: Obj) -> Option<Obj>
+    @objc("fileURLWithPath:") fn file_url(c: objc.ObjcClass, path: Obj) -> Obj
+    @objc("path") fn path(url: Obj) -> Option<Obj>
+    @objc("absoluteString") fn url_text(url: Obj) -> Obj
+    @objc("processInfo") fn this_process(c: objc.ObjcClass) -> Obj
+    @objc("processIdentifier") fn pid(p: Obj) -> u32
+    @objc("mainBundle") fn main_bundle(c: objc.ObjcClass) -> Obj
+    @objc("executablePath") fn executable(b: Obj) -> Option<Obj>
+    @objc("standardUserDefaults") fn user_defaults(c: objc.ObjcClass) -> Obj
+    @objc("stringForKey:") fn default_text(d: Obj, key: Obj) -> Option<Obj>
+    @objc("setQualityOfService:") fn set_quality(o: Obj, quality: i64)
+    @objc("initWithTarget:selector:object:") fn init_operation(o: Obj, target: Obj, sel: objc.ObjcSel, arg: Obj) -> Obj
+    @objc("setMaxConcurrentOperationCount:") fn set_max_operations(queue: Obj, n: i64)
+    @objc("addOperation:") fn add_operation(queue: Obj, operation: Obj)
+
+    // Requests of the page.
+    @objc("requestWithURL:") fn request_of(c: objc.ObjcClass, url: Obj) -> Obj
+    @objc("request") fn task_request(task: Obj) -> Obj
+    @objc("URL") fn url_in(o: Obj) -> Option<Obj>
+    @objc("HTTPMethod") fn method(request: Obj) -> Option<Obj>
+    @objc("HTTPBody") fn body_data(request: Obj) -> Option<Obj>
+    @objc("HTTPBodyStream") fn body_stream(request: Obj) -> Option<Obj>
+    @objc("open") fn open_stream(s: Obj)
+    @objc("close") fn close_stream(s: Obj)
+    @objc("read:maxLength:") fn read_stream(s: Obj, mut into: [u8]) -> i64
+    @objc("initWithURL:statusCode:HTTPVersion:headerFields:") fn init_response(r: Obj, url: Obj, status: i64, version: Option<Obj>, headers: Obj) -> Obj
+    @objc("didReceiveResponse:") fn did_response(task: Obj, response: Obj)
+    @objc("didReceiveData:") fn did_data(task: Obj, data: Obj)
+    @objc("didFinish") fn did_finish(task: Obj)
+
+    // The web view.
+    @objc("setURLSchemeHandler:forURLScheme:") fn set_scheme(config: Obj, handler: Obj, scheme: Obj)
+    @objc("userContentController") fn controller(config: Obj) -> Obj
+    @objc("addScriptMessageHandler:name:") fn add_handler(controller: Obj, handler: Obj, name: Obj)
+    @objc("initWithSource:injectionTime:forMainFrameOnly:") fn init_script(s: Obj, source: Obj, at: i64, main_frame_only: bool) -> Obj
+    @objc("addUserScript:") fn add_script(controller: Obj, script: Obj)
+    @objc("initWithFrame:configuration:") fn init_web_view(v: Obj, move frame: objc.CgRect, config: Obj) -> Obj
+    @objc("loadRequest:") fn load(v: Obj, request: Obj) -> Option<Obj>
+    @objc("evaluateJavaScript:completionHandler:") fn evaluate(v: Obj, script: Obj, done: Option<Obj>)
+    @objc("body") fn message_body(m: Obj) -> Obj
+    @objc("frameInfo") fn message_frame(m: Obj) -> Obj
+    @objc("isMainFrame") fn is_main_frame(f: Obj) -> bool
+    @objc("securityOrigin") fn origin(f: Obj) -> Obj
+    @objc("protocol") fn origin_scheme(o: Obj) -> Obj
+
+    // The app, its window and its views.
+    @objc("sharedApplication") fn shared_app(c: objc.ObjcClass) -> Obj
+    @objc("setActivationPolicy:") fn set_policy(app: Obj, policy: i64) -> bool
+    @objc("setDelegate:") fn set_delegate(o: Obj, delegate: Obj)
+    @objc("delegate") fn delegate(o: Obj) -> Option<Obj>
+    @objc("run") fn run(app: Obj)
+    @objc("initWithContentRect:styleMask:backing:defer:") fn init_window(w: Obj, move frame: objc.CgRect, style: u64, backing: u64, lazy: bool) -> Obj
+    @objc("setTitle:") fn set_title(o: Obj, title: Obj)
+    @objc("setTitlebarAppearsTransparent:") fn set_clear_title_bar(w: Obj, on: bool)
+    @objc("setTitleVisibility:") fn set_title_visibility(w: Obj, visibility: i64)
+    @objc("setReleasedWhenClosed:") fn set_released_when_closed(w: Obj, on: bool)
+    @objc("setContentView:") fn set_content(w: Obj, view: Obj)
+    @objc("contentView") fn content(w: Obj) -> Option<Obj>
+    @objc("contentLayoutRect") fn layout_rect(w: Obj) -> objc.CgRect
+    @objc("center") fn center(w: Obj)
+    @objc("makeKeyAndOrderFront:") fn show(w: Obj, sender: Option<Obj>)
+    @objc("styleMask") fn style(w: Obj) -> u64
+    @objc("standardWindowButton:") fn button(w: Obj, which: u64) -> Option<Obj>
+    @objc("isKeyWindow") fn is_key(w: Obj) -> bool
+    @objc("makeFirstResponder:") fn focus(w: Obj, view: Obj) -> bool
+    @objc("miniaturize:") fn miniaturize(w: Obj, sender: Option<Obj>)
+    @objc("zoom:") fn zoom(w: Obj, sender: Option<Obj>)
+    @objc("performWindowDragWithEvent:") fn drag(w: Obj, event: Obj)
+    @objc_super("viewDidChangeEffectiveAppearance") fn super_appearance_changed(v: Obj, c: objc.ObjcClass)
+    @objc_super("sendEvent:") fn super_send_event(w: Obj, c: objc.ObjcClass, event: Obj)
+    @objc("initWithFrame:") fn init_view(v: Obj, move frame: objc.CgRect) -> Obj
+    @objc("addSubview:") fn add_view(v: Obj, child: Obj)
+    @objc("removeFromSuperview") fn remove_view(v: Obj)
+    @objc("superview") fn parent(v: Obj) -> Option<Obj>
+    @objc("window") fn window_of(v: Obj) -> Option<Obj>
+    @objc("frame") fn frame(v: Obj) -> objc.CgRect
+    @objc("bounds") fn bounds(v: Obj) -> objc.CgRect
+    @objc("setFrame:") fn set_frame(v: Obj, move frame: objc.CgRect)
+    @objc("setFrameOrigin:") fn set_origin(v: Obj, move at: objc.CgPoint)
+    @objc("convertRect:toView:") fn rect_to(v: Obj, move r: objc.CgRect, other: Option<Obj>) -> objc.CgRect
+    @objc("convertPoint:fromView:") fn point_from(v: Obj, move p: objc.CgPoint, other: Option<Obj>) -> objc.CgPoint
+    @objc("hitTest:") fn hit(v: Obj, move p: objc.CgPoint) -> Option<Obj>
+    @objc("acceptsFirstMouse:") fn takes_first_mouse(v: Obj, event: Obj) -> bool
+    @objc("acceptsFirstResponder") fn takes_focus(v: Obj) -> bool
+    @objc("type") fn event_type(e: Obj) -> u64
+    @objc("clickCount") fn clicks(e: Obj) -> i64
+    @objc("locationInWindow") fn location(e: Obj) -> objc.CgPoint
+    @objc("mouseDown:") fn mouse_down(v: Obj, e: Obj)
+    @objc("mouseDragged:") fn mouse_dragged(v: Obj, e: Obj)
+    @objc("mouseUp:") fn mouse_up(v: Obj, e: Obj)
+    @objc("rightMouseDown:") fn right_mouse_down(v: Obj, e: Obj)
+
+    // Menus.
+    @objc("initWithTitle:") fn init_menu(m: Obj, title: Obj) -> Obj
+    @objc("addItem:") fn add_item(m: Obj, item: Obj)
+    @objc("addItemWithTitle:action:keyEquivalent:") fn add_entry(m: Obj, title: Obj, action: objc.ObjcSel, key: Obj) -> Obj
+    @objc("separatorItem") fn separator(c: objc.ObjcClass) -> Obj
+    @objc("setSubmenu:") fn set_submenu(item: Obj, m: Obj)
+    @objc("setTarget:") fn set_target(item: Obj, target: Obj)
+    @objc("setKeyEquivalentModifierMask:") fn set_modifiers(item: Obj, mask: u64)
+    @objc("setMainMenu:") fn set_main_menu(app: Obj, m: Obj)
+    @objc("setWindowsMenu:") fn set_windows_menu(app: Obj, m: Obj)
+
+    // Dialogs, the clipboard, other apps.
+    @objc("openPanel") fn new_open_panel(c: objc.ObjcClass) -> Obj
+    @objc("savePanel") fn new_save_panel(c: objc.ObjcClass) -> Obj
+    @objc("setCanChooseFiles:") fn choose_files(p: Obj, on: bool)
+    @objc("setCanChooseDirectories:") fn choose_folders(p: Obj, on: bool)
+    @objc("setCanCreateDirectories:") fn create_folders(p: Obj, on: bool)
+    @objc("setMessage:") fn set_message(p: Obj, text: Obj)
+    @objc("setAllowedContentTypes:") fn set_types(p: Obj, types: Obj)
+    @objc("typeWithFilenameExtension:") fn type_of(c: objc.ObjcClass, extension: Obj) -> Option<Obj>
+    @objc("setNameFieldStringValue:") fn set_name(p: Obj, name: Obj)
+    @objc("runModal") fn run_modal(p: Obj) -> i64
+    @objc("setMessageText:") fn set_message_text(a: Obj, text: Obj)
+    @objc("setInformativeText:") fn set_details(a: Obj, text: Obj)
+    @objc("generalPasteboard") fn clipboard(c: objc.ObjcClass) -> Obj
+    @objc("clearContents") fn clear(p: Obj) -> i64
+    @objc("setData:forType:") fn set_clip(p: Obj, data: Obj, kind: Obj) -> bool
+    @objc("setString:forType:") fn set_clip_text(p: Obj, text: Obj, kind: Obj) -> bool
+    @objc("sharedWorkspace") fn shared_workspace(c: objc.ObjcClass) -> Obj
+    @objc("openURL:") fn open_url(w: Obj, url: Obj) -> bool
+}
+
+/// Adds a method to a class not registered yet.
+pub fn method(c: objc.ObjcClass, name: std.ffi.CStr, imp: Option<objc.Imp>, types: std.ffi.CStr) needs { Mac } {
+    if imp is .Some(f) { let _ = Mac.add_method(c, Mac.sel(name), f, types) }
+}
+
+/// Adds a method that takes one object and answers nothing.
+pub fn action(c: objc.ObjcClass, name: std.ffi.CStr, f: std.ffi.CFn<fn(Obj, objc.ObjcSel, Obj) -> ()>) needs { Mac } {
+    method(c, name, objc.Imp.from_c_fn(f), c"v@:@")
+}
+
+const UTF8: u64 = 4
+
+const MODAL_OK: i64 = 1
+
+/// `OBJC_ASSOCIATION_RETAIN`: a state that any thread may read.
+pub const RETAIN: u64 = 769
+
+/// An `NSString` holding `s`.
+pub fn text(s: str) -> Obj needs { Mac } {
+    match Mac.init_string(Mac.alloc(Mac.string()), std.bytes.of_str(s).view_of(), UTF8) {
+        .Some(o) => Mac.autorelease(o)
+        // Never: a `str` is UTF-8.
+        .None => Mac.autorelease(Mac.new(Mac.string()))
+    }
+}
+
+/// An `NSString` of `len` UTF-8 bytes at `at`; an empty one when they are not UTF-8.
+pub fn text_at(at: std.ffi.Ptr<u8>, len: u64) -> Obj needs { Mac } {
+    match Mac.init_string_at(Mac.alloc(Mac.string()), at, len, UTF8) {
+        .Some(o) => Mac.autorelease(o)
+        .None => text("")
+    }
+}
+
+pub fn str_of(s: Obj) -> str needs { Mac } { Mac.utf8(s) ?? "" }
+
+pub fn str_or(s: Option<Obj>, fallback: str) -> str needs { Mac } {
+    match s {
+        .Some(o) => str_of(o)
+        .None => fallback.clone()
+    }
+}
+
+/// An array of `items`: what a job carries from one thread to another.
+pub fn list(items: [Obj]) -> Obj needs { Mac } {
+    let a = Mac.autorelease(Mac.new(Mac.array()))
+    for o in items { Mac.add(a, o) }
+    a
+}
+
+/// Opens `url` with the user's app for it; false when there is none.
+pub fn open(url: Obj) -> bool needs { Mac } { Mac.open_url(Mac.shared_workspace(Mac.workspace()), url) }
+
+/// Runs an open or save panel: the URL picked, `None` when the user cancels.
+pub fn pick(panel: Obj) -> Option<Obj> needs { Mac } {
+    if Mac.run_modal(panel) != MODAL_OK { return .None }
+    Mac.url_in(panel)
+}
+
+pub fn file(path: str) -> Obj needs { Mac } { Mac.file_url(Mac.url(), text(path)) }
+
+/// The bytes of an `NSData`.
+pub fn bytes_of(data: Obj) -> Vec<u8> needs { Mac } {
+    let out: Vec<u8> = Vec.filled(Mac.length(data), 0)
+    Mac.copy_bytes(data, mut out)
+    out
+}
+
+/// Shows a message with an OK button.
+pub fn alert(message: str) needs { Mac } {
+    let a = Mac.autorelease(Mac.new(Mac.alert()))
+    Mac.set_message_text(a, text("Botgma"))
+    Mac.set_details(a, text(message))
+    let _ = Mac.run_modal(a)
+}

@@ -1,0 +1,76 @@
+/// The shell driven from its real page: runs notes, versions, drops, routes and the window's
+/// commands, and leaves what they answered in a note on the maquette `demo`, to read by hand. Not
+/// covered: the dialogs, the clipboard, opening documents, exports, deletions. It writes to the
+/// store: only run it with `BOTGMA_DATA` set to a folder made for it, on a copy of a maquette.
+namespace app.smoke
+
+const PAGE_LOADED_S: f64 = 2.0
+
+const SCRIPT: str = """
+(() => {
+  const app = window.botgma, out = {}, events = [];
+  const run = async (name, cmd, args) => {
+    try { out[name] = { ok: await app.invoke(cmd, args) }; } catch (e) { out[name] = { error: String(e) }; }
+    return out[name].ok;
+  };
+  app.on("welcome", () => events.push("welcome"));
+  (async () => {
+    const project = "demo";
+    await run("window_chrome", "window_chrome");
+    await run("cli_command", "cli_command");
+    await run("page_visible", "page_visible", { visible: true });
+    await run("drag_regions", "drag_regions", { rects: [[200, 0, 300, 12]] });
+    await run("show_project", "show_project", { project });
+    await run("show_missing", "show_project", { project: "nope" });
+    const note = await run("add_annotation", "add_annotation", { project, page: "p1", text: "Héllo \\u2028 \\"b\\"", x: 12.5, y: 3 });
+    const id = note && note.id;
+    const replied = await run("reply_annotation", "reply_annotation", { project, id, text: "r1" });
+    const created = replied && replied.note.replies[0].created;
+    await run("update_reply", "update_reply", { project, id, created, text: "r2" });
+    const reply = replied && replied.note.replies[0];
+    await run("remove_reply", "remove_reply", { project, id, created });
+    await run("restore_reply", "restore_reply", { project, id, reply });
+    await run("update_annotation", "update_annotation", { project, id, text: "new" });
+    const removed = await run("remove_annotations", "remove_annotations", { project, ids: [id] });
+    await run("restore_annotations", "restore_annotations", { project, notes: removed });
+    const version = await run("create_version", "create_version", { project, from: 1, description: "try" });
+    const v = version && version.id;
+    await run("describe_version", "describe_version", { project, id: v, description: "again" });
+    await run("switch_version", "switch_version", { project, id: 1 });
+    await run("delete_version", "delete_version", { project, id: v });
+    const drop = await fetch("/__drop?name=" + encodeURIComponent("é a.txt"), { method: "POST", body: new Uint8Array(200000).fill(65) });
+    out.drop = { ok: [drop.status, drop.ok ? (await drop.json()).path : await drop.text()] };
+    await run("import_bad", "import_file", { path: out.drop.ok[1] });
+    const nameless = await fetch("/__drop", { method: "POST", body: "x" });
+    out.drop_nameless = { ok: [nameless.status, await nameless.text()] };
+    await run("forget_drops", "forget_drops", { paths: [] });
+    await run("forget_bad", "forget_drops", { paths: 3 });
+    await run("agent_apps", "agent_apps");
+    await run("send_annotations", "send_annotations", {});
+    await run("check_update", "check_update");
+    await run("open_thread", "open_thread", { link: "https://example.com" });
+    await run("unknown", "no_such_command");
+    const page = await fetch("/");
+    out.page = { ok: [page.status, page.headers.get("content-type"), (await page.text()).length] };
+    out.missing = { ok: [(await fetch("/no/such/route")).status] };
+    const stop = new AbortController();
+    const aborted = Array.from({ length: 20 }, () => fetch("/", { signal: stop.signal }).catch((e) => e.name));
+    stop.abort();
+    out.aborted = { ok: await Promise.all(aborted) };
+    out.stage = { ok: [innerWidth, innerHeight, document.querySelectorAll("*").length, document.title] };
+    out.events = { ok: events };
+    app.invoke("add_annotation", { project, text: JSON.stringify(out) });
+  })();
+})()
+"""
+
+pub fn main() -> u8 {
+    provide { app.mac.Mac, app.engine.Engine, objc.Runtime, app.shell.Callbacks, app.window.Callbacks } {
+        let .Some(shell) = app.start() else { return 1 }
+        let welcome = app.mac.text(app.page.script(app.page.event("welcome", "null")))
+        app.mac.Mac.perform_later(shell, app.mac.Mac.sel(c"botgmaDeliver:"), app.mac.text(SCRIPT), PAGE_LOADED_S)
+        app.mac.Mac.perform_later(shell, app.mac.Mac.sel(c"botgmaDeliver:"), welcome, PAGE_LOADED_S)
+        app.mac.Mac.run(app.mac.Mac.shared_app(app.mac.Mac.application()))
+    }
+    0
+}

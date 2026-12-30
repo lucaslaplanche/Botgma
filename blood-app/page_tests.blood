@@ -1,0 +1,50 @@
+namespace app.page
+
+test "a command of the page keeps its arguments as JSON" {
+    let m = parse("{\"kind\":\"invoke\",\"id\":7,\"cmd\":\"update_reply\",\"args\":{\"created\":1767052800123,\"text\":\"é\"}}")
+    assert m == .Invoke { id: 7, cmd: "update_reply", args: "{\"created\":1767052800123,\"text\":\"é\"}" }
+    assert parse("{\"kind\":\"invoke\",\"id\":1,\"cmd\":\"agent_apps\"}") == .Invoke { id: 1, cmd: "agent_apps", args: "{}" }
+    assert parse("{\"kind\":\"drop-failed\",\"error\":\"a.fig: 400\"}") == .DropFailed { error: "a.fig: 400" }
+}
+
+test "anything else is no message" {
+    for text in ["", "{", "null", "[1]", "{\"kind\":3}", "{\"kind\":\"hello\"}"] { assert parse(text) == .Unknown }
+}
+
+test "drag regions keep finite rectangles, eight at most" {
+    let r = drag_regions("{\"rects\":[[0,0,1280,12],[400,0,600,52.5],[1,2,3],[-1,0,10,10],[\"x\",0,1,1],null]}")
+    assert r == [Rect { x: 0.0, y: 0.0, width: 1280.0, height: 12.0 }, Rect { x: 400.0, y: 0.0, width: 600.0, height: 52.5 }]
+    assert drag_regions("{}").is_empty()
+    assert drag_regions("{\"rects\":7}").is_empty()
+    assert drag_regions("{\"rects\":[[0,0,1,1],[0,0,1,1],[0,0,1,1],[0,0,1,1],[0,0,1,1],[0,0,1,1],[0,0,1,1],[0,0,1,1],[0,0,1,1]]}").len() == 8
+}
+
+test "arguments that are missing or of another type" {
+    assert text_arg("{\"project\":\"a\"}", "project") == .Some("a")
+    assert text_arg("{\"project\":3}", "project") == .None
+    assert text_arg("not json", "project") == .None
+    assert texts_arg("{\"paths\":[\"/a\",\"/b\"]}", "paths") == .Some(["/a", "/b"])
+    assert texts_arg("{\"paths\":[1]}", "paths") == .None
+    assert texts_arg("{\"paths\":\"/a\"}", "paths") == .None
+    assert !flag_arg("{\"visible\":false}", "visible", true)
+    assert flag_arg("{}", "visible", true)
+}
+
+test "answers and events are the messages bridge.js takes" {
+    assert reply("4", "{\"a\":1}") == "{\"kind\":\"reply\",\"id\":4,\"ok\":true,\"value\":{\"a\":1}}"
+    assert failure("4", "no \"b\"\n") == "{\"kind\":\"reply\",\"id\":4,\"ok\":false,\"value\":\"no \\\"b\\\"\\n\"}"
+    assert event("welcome", "null") == "{\"kind\":\"event\",\"name\":\"welcome\",\"data\":null}"
+}
+
+test "only T3 Code threads are links to open" {
+    assert thread_link("https://app.t3.codes/threads/env-1/mcp%3Aabc") == .Some("t3code://threads/env-1/mcp%3Aabc")
+    assert thread_link("https://app.t3.codes/threads/env-1/t/") == .Some("t3code://threads/env-1/t")
+    for link in ["https://example.com/threads/a/b", "https://app.t3.codes/threads/a", "https://app.t3.codes/threads/a/b/c", "https://app.t3.codes/threads/a/b?x", "file:///etc/passwd"] {
+        assert thread_link(link) == .None
+    }
+}
+
+test "headers keep the colons of their value" {
+    assert headers("cache-control: no-store\ncontent-security-policy: default-src 'self'; img-src data: app:\n") == [("cache-control", "no-store"), ("content-security-policy", "default-src 'self'; img-src data: app:")]
+    assert headers("").is_empty()
+}
