@@ -1,4 +1,4 @@
-/// Botgma's display engine in Blood: a maquette page to the SVG parts the app shows.
+/// Botgma's engine in Blood: maquettes on disk, and a page to the SVG parts the app shows.
 Package {
     name: "engine"
     entry: "engine.main"

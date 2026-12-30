@@ -1,0 +1,154 @@
+namespace engine
+
+// Undo steps: what turns a maquette back into the one before, the same JSON as the Rust engine's
+// `history.rs`. A step holds the name, variables and styles when they changed, and for each page
+// the order of its top layers before and the older ones that changed.
+
+fn Doc.meta_value(mut d: Doc, p: Project) -> V {
+    let name = d.new_str(p.name)
+    let variables = d.sorted(p.variables, 2)
+    let styles = d.sorted(p.styles, 1)
+    let brief = d.sorted(p.brief, 3)
+    d.object_of([("name", name), ("variables", variables), ("styles", styles), ("brief", brief), ("next_id", V.number(p.next_id))])
+}
+
+fn V.or_null(v: V) -> V { if v.tag == NONE { V.null() } else { v } }
+
+fn Doc.header_value(mut d: Doc, pg: Sheet) -> V {
+    let name = d.new_str(pg.name)
+    let device = d.sorted(pg.device, 2)
+    d.object_of([("name", name), ("background", pg.background.or_null()), ("modes", pg.modes), ("kind", pg.kind.or_null()), ("device", device.or_null())])
+}
+
+/// What names each top layer in a step: its id, or "#<rank>" for one without an id of its own.
+fn Doc.layer_keys(mut d: Doc, children: V) -> Vec<str> {
+    let seen: Map<str, bool> = Map.new()
+    let out: Vec<str> = []
+    for i in 0..d.count(children) {
+        let id = d.text_of(d.get(d.at(children, i), K_ID))
+        if id == "" || id.starts_with("#") || seen.contains(id) { id = "#$i" } else { seen.insert(id.clone(), true) }
+        out.push(id)
+    }
+    out
+}
+
+fn Doc.text_list(mut d: Doc, texts: Vec<str>) -> V {
+    let list: Vec<V> = []
+    for t in texts { list.push(d.new_str(t)) }
+    d.list_of(list)
+}
+
+fn page_ids(p: Project) -> Vec<str> {
+    let out: Vec<str> = []
+    for pg in p.pages { out.push(pg.id.clone()) }
+    out
+}
+
+/// The step that turns `new` back into `old`, none when they are the same.
+fn Doc.step_between(mut d: Doc, old: Project, new: Project) -> V {
+    let changed = false
+    let fields: Vec<(str, V)> = []
+    let before = d.meta_value(old)
+    let after = d.meta_value(new)
+    if !d.equal(before, after) {
+        fields.push(("meta", before))
+        changed = true
+    }
+    if page_ids(old) != page_ids(new) { changed = true }
+    fields.push(("page_order", d.text_list(page_ids(old))))
+    let pages: Vec<(str, V)> = []
+    for op in old.pages {
+        let entry: Vec<(str, V)> = []
+        let was = d.header_value(op)
+        let now = V.none()
+        let kids = V.none()
+        for np in new.pages {
+            if np.id == op.id {
+                now = d.header_value(np)
+                kids = np.children
+                break
+            }
+        }
+        if !d.equal(was, now) { entry.push(("header", was)) }
+        let new_order = d.layer_keys(kids)
+        let at: Map<str, u64> = Map.new()
+        for i in 0..new_order.len() { at.insert(new_order[i].clone(), i) }
+        let old_order = d.layer_keys(op.children)
+        let nodes: Vec<(str, V)> = []
+        for i in 0..old_order.len() {
+            let c = d.at(op.children, i)
+            let same = !old_order[i].starts_with("#")
+            if same { if at.lookup(old_order[i]) is .Some(j) { same = d.equal(d.at(kids, j), c) } else { same = false } }
+            if !same { nodes.push((old_order[i].clone(), c)) }
+        }
+        if old_order != new_order || nodes.len() > 0 {
+            entry.push(("order", d.text_list(old_order)))
+            entry.push(("nodes", d.object_of(nodes)))
+        }
+        if entry.len() > 0 {
+            changed = true
+            pages.push((op.id.clone(), d.object_of(entry)))
+        }
+    }
+    if !changed { return V.none() }
+    fields.push(("pages", d.object_of(pages)))
+    d.object_of(fields)
+}
+
+/// `v` when it is a text, else none.
+fn V.only_text(v: V) -> V { if v.tag == STR { v } else { V.none() } }
+
+/// `cur` with step `patch` applied.
+fn Doc.apply_step(mut d: Doc, cur: Project, patch: V) -> Project {
+    let out = cur.clone()
+    let meta = d.named(patch, "meta")
+    if meta.is_some() {
+        if d.named(meta, "name").tag == STR { out.name = d.text_of(d.named(meta, "name")) }
+        out.variables = d.read_collections(d.named(meta, "variables")) catch { Fail => out.variables }
+        out.styles = d.read_styles(d.named(meta, "styles")) catch { Fail => out.styles }
+        out.brief = d.read_brief(d.named(meta, "brief")) catch { Fail => out.brief }
+        out.next_id = d.named(meta, "next_id").count_of() ?? out.next_id
+    }
+    let order: Vec<str> = []
+    let listed = d.named(patch, "page_order")
+    if listed.tag == ARR { for i in 0..listed.len() { if d.at(listed, i).tag == STR { order.push(d.text_of(d.at(listed, i))) } } } else { order = page_ids(cur) }
+    let pages: Vec<Sheet> = []
+    for id in order {
+        let page = Sheet { id: id.clone(), name: id.clone(), background: V.none(), modes: d.empty_object(), kind: V.none(), device: V.none(), children: d.empty_list() }
+        for pg in cur.pages {
+            if pg.id == id {
+                page = pg.clone()
+                break
+            }
+        }
+        let change = d.named(d.named(patch, "pages"), id)
+        let header = d.named(change, "header")
+        if header.is_some() {
+            if d.named(header, "name").tag == STR { page.name = d.text_of(d.named(header, "name")) }
+            page.background = d.named(header, "background").only_text()
+            page.kind = d.named(header, "kind").only_text()
+            page.device = d.read_device(d.named(header, "device")) catch { Fail => V.none() }
+            let modes = d.texts_or_empty(header, "modes") catch { Fail => d.empty_object() }
+            page.modes = modes
+        }
+        let ids = d.named(change, "order")
+        if ids.tag == ARR {
+            let nodes = d.named(change, "nodes")
+            let keys = d.layer_keys(page.children)
+            let at: Map<str, u64> = Map.new()
+            for i in 0..keys.len() { at.insert(keys[i].clone(), i) }
+            let children: Vec<V> = []
+            for i in 0..ids.len() {
+                if d.at(ids, i).tag != STR { continue }
+                let key = d.text_of(d.at(ids, i))
+                let v = d.named(nodes, key)
+                if !v.is_some() { if at.lookup(key) is .Some(j) { v = d.at(page.children, j) } }
+                if v.is_some() { children.push(v) }
+            }
+            page.children = d.list_of(children)
+        }
+        pages.push(page)
+    }
+    out.pages = pages
+    out
+}

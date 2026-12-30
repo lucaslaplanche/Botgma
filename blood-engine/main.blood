@@ -5,8 +5,13 @@ struct BadUsage {}
 /// Draws every page of a maquette that holds layers of its own, `runs` times each, and says how
 /// long it took: `engine <maquette folder> <project> <fonts folder> <icon set> <out folder> [runs]`.
 /// Each page is written to `<out folder>/<page>.txt`: its box, its titles, its parts.
+/// `engine store [<machine folder> <folder of projects>]` answers commands ([[serve]]).
 pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { BadMaquette, BadUsage, std.sys.IoError } {
     let args = std.os.args()
+    if args.len() > 0 && args[0] == "store" {
+        let home = std.sys.Env.var("HOME") ?? ""
+        return serve(if args.len() == 3 { Store.open_at(args[1], args[2], home) } else { Store.open(data_dir(home), home) })?
+    }
     if args.len() < 5 {
         std.sys.Stdio.eprintln("usage: engine <maquette folder> <project> <fonts folder> <icon set> <out folder> [runs]")
         fail BadUsage {}

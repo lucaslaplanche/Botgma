@@ -1,0 +1,299 @@
+namespace engine
+
+// The store behind one JSON command a line: `{"do": "add_note", "project": "demo", "text": …}`
+// answered `{"ok": …}` or `{"error": "…"}`. A command that changes a maquette holds its lock from
+// its first read to its last write.
+
+/// A command: its arguments, and the answer made in the same document.
+struct Call { d: Doc, args: V }
+
+fn Call.has(c: Call, name: str) -> bool { c.d.named(c.args, name).or_none().is_some() }
+
+/// A text argument, "" when missing.
+fn Call.text(c: Call, name: str) -> str { c.d.text_of(c.d.named(c.args, name)) }
+
+fn Call.maybe(c: Call, name: str) -> Option<str> { if c.has(name) { .Some(c.text(name)) } else { .None } }
+
+fn Call.count(c: Call, name: str) -> u64 { c.d.named(c.args, name).count_of() ?? 0 }
+
+fn Call.number(c: Call, name: str) -> Option<f64> {
+    let v = c.d.named(c.args, name)
+    if v.is_num() { .Some(v.f64()) } else { .None }
+}
+
+fn Call.texts(c: Call, name: str) -> Vec<str> {
+    let list = c.d.named(c.args, name)
+    let out: Vec<str> = []
+    for i in 0..c.d.count(list) { out.push(c.d.text_of(c.d.at(list, i))) }
+    out
+}
+
+/// Whether a command changes the maquette `project`, whose lock it holds.
+fn is_change(name: str) -> bool {
+    for reading in ["load", "ids", "exists", "create", "open", "duplicate", "trash", "project_at", "project_folder", "work_folder", "state", "chosen_project", "set_workspace", "set_active", "import_asset", "versions", "notes", "done_notes", "find_notes", "from_user_since", "mark_read", "read_mark", "documents", "document_folders", "document_leftovers", "project_files", "document_path", "untouched_document", "write_document", "edit_document", "create_document_folder", "search", "brief", "page_index"] { if name == reading { return false } }
+    true
+}
+
+/// Answers one command, given as a line of JSON.
+fn Store.answer(mut s: Store, line: [u8]) -> std.bytes.Bytes needs { std.sys.Clock, std.sys.Fs } {
+    let c = Call { d: Doc.new(), args: V.none() }
+    let out = V.none()
+    try {
+        c.args = c.d.parse_text(line)?
+        out = s.run(mut c)?
+        out = c.d.object_of([("ok", out)])
+    } catch { Fail { why } => {
+        let text = c.d.new_str(why)
+        out = c.d.object_of([("error", text)])
+    } }
+    out = c.d.sorted(out, 12)
+    c.d.compact(out)
+}
+
+fn Store.run(mut s: Store, mut c: Call) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let name = c.text("do")
+    if !is_change(name) { return s.run_reading(mut c, name, c.text("project"))? }
+    let project = c.text("project")
+    let lock = s.lock_path(project)?
+    s.take(lock, "maquette '$project'", LOCK_WAIT)?
+    let done = try s.run_change(mut c, name, project)
+    s.release(lock)
+    done?
+}
+
+fn Call.str(mut c: Call, text: str) -> V { c.d.new_str(text) }
+
+fn Call.list(mut c: Call, texts: Vec<str>) -> V { c.d.text_list(texts) }
+
+fn Call.documents(mut c: Call, docs: Vec<Document>) -> V {
+    let list: Vec<V> = []
+    for one in docs { list.push(c.d.object_of([("name", c.d.new_str(one.name)), ("text", c.d.new_str(one.text))])) }
+    c.d.list_of(list)
+}
+
+/// A whole maquette, its layers too.
+fn Store.whole(mut s: Store, mut c: Call, i: u64) -> V {
+    let v = s.open[i].whole()
+    c.d.import(s.open[i].d, v)
+}
+
+/// The commands that change no maquette or only its documents, or lock what they change themselves.
+fn Store.run_reading(mut s: Store, mut c: Call, name: str, project: str) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    match name {
+        "load" => {
+            let i = s.load(project)?
+            s.whole(mut c, i)
+        }
+        "ids" => {
+            let ids: Vec<str> = []
+            for one in s.ids() { ids.push(one.0.clone()) }
+            c.list(ids)
+        }
+        "exists" => V.bool(s.exists(project))
+        "create" => {
+            let i = s.create(c.text("name"))?
+            c.str(s.open[i].id)
+        }
+        "open" => {
+            let i = s.open_folder(c.text("folder"))?
+            c.str(s.open[i].id)
+        }
+        "duplicate" => {
+            let i = s.duplicate(project, c.text("name"))?
+            c.str(s.open[i].id)
+        }
+        "trash" => c.str(s.trash(project)?)
+        "project_at" => c.str(s.project_at(c.text("folder")))
+        "project_folder" => c.str(s.project_folder(project) ?? "")
+        "work_folder" => c.str(s.work_folder(project))
+        "set_workspace" => {
+            s.set_workspace(c.text("folder"))?
+            V.null()
+        }
+        "set_active" => {
+            s.set_active(project, c.text("page"))
+            V.null()
+        }
+        "state" => {
+            let state = object_file(s.state_path())
+            c.d.import(state.d, state.v)
+        }
+        "chosen_project" => c.str(s.chosen_project())
+        "import_asset" => c.str(s.import_asset(project, c.text("src"))?)
+        "page_index" => {
+            let i = s.load(project)?
+            V.number(s.open[i].p.page_index(s.open[i].d, c.text("page"))?)
+        }
+        "versions" => {
+            let index = s.versions(project)?
+            let v = c.d.index_record(index)
+            let next = c.d.key("next")
+            c.d.with(v, next, V.number(index.next()))
+        }
+        "notes" => c.d.notes_record(s.notes(project))
+        "done_notes" => {
+            let done = s.done_notes(project)
+            done.reverse()
+            c.d.done_record(done)
+        }
+        "find_notes" => c.d.notes_record(s.find_notes(project, c.texts("ids"))?)
+        "from_user_since" => {
+            let (count, newest) = s.from_user_since(project, c.count("since"))
+            c.d.list_of([V.number(count), V.number(newest)])
+        }
+        "mark_read" => V.number(s.mark_read(project))
+        "read_mark" => maybe_number(s.read_mark(project))
+        "documents" => c.documents(s.documents(project)?)
+        "document_folders" => c.list(s.document_folders(project)?)
+        "document_leftovers" => c.list(s.document_leftovers(project))
+        "project_files" => c.documents(s.project_files(project))
+        "document_path" => c.str(s.document_path(project, c.text("name"))?)
+        "untouched_document" => V.bool(s.untouched_document(project)?)
+        "write_document" => c.str(s.write_document(project, c.text("name"), c.text("text"))?)
+        "edit_document" => c.str(s.edit_document(project, c.text("name"), c.text("text"), c.maybe("section"))?)
+        "create_document_folder" => c.str(s.create_document_folder(project, c.text("name"))?)
+        "brief" => {
+            let i = s.load(project)?
+            c.str(s.open[i].d.brief_summary(s.open[i].p.brief))
+        }
+        "search" => s.run_search(mut c, project)?
+        _ => fail Fail { why: "unknown command '$name'" }
+    }
+}
+
+fn Store.run_search(mut s: Store, mut c: Call, project: str) -> V needs { std.sys.Fs } fails { Fail } {
+    let i = s.load(project)?
+    let pages: Vec<u64> = []
+    if c.has("page") { pages.push(s.open[i].p.page_index(s.open[i].d, c.text("page"))?) } else { for n in 0..s.open[i].p.pages.len() { pages.push(n) } }
+    let hits = s.open[i].p.search(s.open[i].d, pages, c.text("within"), Query.new(c.text("name"), c.text("text"), c.text("of"), c.text("type"), c.text("source")))
+    let list: Vec<V> = []
+    for h in hits {
+        list.push(c.d.hit_record(s.open[i].d, h))
+    }
+    c.d.list_of(list)
+}
+
+/// The commands that change the maquette `project`, whose lock is held.
+fn Store.run_change(mut s: Store, mut c: Call, name: str, project: str) -> V needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    match name {
+        "save" => {
+            let i = s.load(project)?
+            let before = s.open[i].p.clone()
+            let given = s.open[i].d.import(c.d, c.d.named(c.args, "maquette"))
+            let p = s.open[i].d.read_project(given)?
+            p.id = before.id.clone()
+            s.open[i].p = p
+            s.save(i, before)?
+            V.null()
+        }
+        "add_layer" => {
+            let i = s.load(project)?
+            let before = s.open[i].p.clone()
+            let id = s.open[i].d.new_str(c.text("id"))
+            let ty = s.open[i].d.new_str("rect")
+            let layer = s.open[i].d.object_of([("id", id), ("type", ty)])
+            s.open[i].p.pages[0].children = s.open[i].d.appended(before.pages[0].children, layer)
+            s.save(i, before)?
+            V.null()
+        }
+        "ensure_pages" => {
+            let i = s.load(project)?
+            let before = s.open[i].p.clone()
+            let p = before.clone()
+            let changes = p.ensure_standard_pages(mut s.open[i].d)
+            s.open[i].p = p
+            s.save(i, before)?
+            c.list(changes)
+        }
+        "undo" => V.bool(s.step(project, true)?)
+        "redo" => V.bool(s.step(project, false)?)
+        "set_brief" => s.run_brief(mut c, project)?
+        "remove_references" => {
+            let i = s.load(project)?
+            let before = s.open[i].p.clone()
+            let (brief, gone) = s.open[i].d.without_references(before.brief, c.texts("ids"))
+            s.open[i].p.brief = brief
+            s.save(i, before)?
+            V.number(gone)
+        }
+        "create_version" => c.d.version_record(s.create_version(project, c.count("from"), c.text("description"))?)
+        "switch_version" => c.d.version_record(s.switch_version(project, c.count("version"))?)
+        "describe_version" => c.d.version_record(s.describe_version(project, c.count("version"), c.text("description"))?)
+        "set_default_version" => c.d.version_record(s.set_default_version(project, c.count("version"))?)
+        "delete_version" => c.d.version_record(s.delete_version(project, c.count("version"))?)
+        "add_note" => {
+            let on = Spot { page: c.maybe("page"), node: c.maybe("node"), node_name: c.maybe("node_name"), x: c.number("x"), y: c.number("y") }
+            c.d.note_record(s.add_note(project, c.text("author") == "agent", on, c.text("text"))?)
+        }
+        "update_note" => c.d.note_record(s.update_note(project, c.text("id"), c.text("text"))?)
+        "mark_sent" => {
+            let went: Vec<(str, str)> = []
+            for n in s.find_notes(project, c.texts("ids"))? { went.push((n.id.clone(), n.text.clone())) }
+            c.d.notes_record(s.mark_sent(project, went, c.text("app"), c.maybe("link"), c.maybe("thread"))?)
+        }
+        "reply" => c.d.note_record(s.reply(project, c.text("id"), c.text("author") == "agent", c.text("text"))?)
+        "update_reply" => c.d.note_record(s.update_reply(project, c.text("id"), c.count("created"), c.text("text"))?)
+        "remove_reply" => c.d.note_record(s.remove_reply(project, c.text("id"), c.count("created"))?)
+        "restore_reply" => {
+            let reply = c.d.read_reply(c.d.named(c.args, "reply"))?
+            c.d.note_record(s.restore_reply(project, c.text("id"), reply)?)
+        }
+        "mark_reply_sent" => c.d.note_record(s.mark_reply_sent(project, c.text("id"), c.count("created"), c.text("text"), c.text("app"))?)
+        "set_thread" => c.d.note_record(s.set_thread(project, c.text("id"), c.text("thread"))?)
+        "start_notes" => V.number(s.start_notes(project, c.texts("ids"), c.text("agent"))?)
+        "resolve_notes" => c.d.notes_record(s.resolve_notes(project, c.texts("ids"), c.maybe("by"))?)
+        "reopen_note" => c.d.note_record(s.reopen_note(project, c.text("id"))?)
+        "remove_notes" => c.d.notes_record(s.remove_notes(project, c.texts("ids"))?)
+        "restore_notes" => {
+            let given = c.d.named(c.args, "notes")
+            let notes: Vec<Note> = []
+            for i in 0..c.d.count(given) { notes.push(c.d.read_note(c.d.at(given, i))?) }
+            c.d.notes_record(s.restore_notes(project, notes)?)
+        }
+        _ => fail Fail { why: "unknown command '$name'" }
+    }
+}
+
+/// A layer found, whose values are those of `source`.
+fn Doc.hit_record(mut d: Doc, source: Doc, h: Hit) -> V {
+    // A layer without an id or a name has an empty one; so has its screen, when it is in one.
+    let screen = h.screen.is_some()
+    d.object_of([
+        ("id", d.new_str(source.str(h.id))), ("name", d.new_str(source.str(h.name))), ("type", d.new_str(h.ty)), ("text", d.import(source, h.text)), ("of", d.import(source, h.of))
+        ("screen", if screen { d.new_str(source.str(source.get(h.screen, K_ID))) } else { V.none() }), ("screen_name", if screen { d.new_str(source.str(source.get(h.screen, K_NAME))) } else { V.none() })
+        ("page", d.new_str(h.page))
+    ])
+}
+
+/// Replaces the inspiration images (`append` adds to them); what the agent should know.
+fn Store.run_brief(mut s: Store, mut c: Call, project: str) -> V needs { std.sys.Fs } fails { Fail } {
+    let i = s.load(project)?
+    let before = s.open[i].p.clone()
+    let given = s.open[i].d.import(c.d, c.d.named(c.args, "fields"))
+    let (brief, warnings) = s.open[i].d.changed_brief(before.brief, given, c.d.named(c.args, "append").is_true())?
+    s.open[i].p.brief = brief
+    s.save(i, before)?
+    c.list(warnings)
+}
+
+/// Answers the commands of standard input, a line each, until it ends.
+fn serve(move s: Store) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let done = try s.answer_all()
+    s.close()
+    done?
+}
+
+fn Store.answer_all(mut s: Store) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    loop {
+        let end = find(input, '\n')
+        if end == input.len() {
+            if std.sys.Stdio.read_in(mut input)? == 0 { return }
+            continue
+        }
+        let out = s.answer(input.view_range(0, end))
+        input.consume(end + 1)
+        out.push_byte('\n')
+        std.sys.Stdio.write_out(out)?
+    }
+}

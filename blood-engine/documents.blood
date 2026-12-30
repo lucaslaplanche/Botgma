@@ -1,0 +1,366 @@
+namespace engine
+
+// The documents of a maquette: `project.md` (what the project is for, how it is made, what was
+// decided) and those of `docs/`. An older maquette's `brief/` becomes them on first use, word for
+// word. The Rust engine's `project_docs.rs`.
+
+const PROJECT_FILE: str = "project.md"
+const DOCS_DIR: str = "docs"
+/// Where an older maquette kept its documents.
+const OLDER_DIR: str = "brief"
+
+/// One document: its path in the maquette's folder, its text.
+struct Document { name: str, text: str }
+
+/// Markdown files (path from the folder walked, whole path) and folders.
+struct Walked { files: Vec<(str, str)>, folders: Vec<str> }
+
+/// The text of a file, none when it is missing or not text.
+fn text_at(path: str) -> Option<str> needs { std.sys.Fs } { .Some(std.sys.Fs.read_text(path) catch { std.sys.IoError | std.Malformed => return .None }) }
+
+fn trimmed(s: str) -> str { std.text.from_utf8_lossy(trim(s)) }
+
+fn unix_lines(s: str) -> str { std.text.replace(s, "\r\n", "\n") }
+
+/// The same text once line endings and the surrounding blank space are set aside.
+fn same_text(a: str, b: str) -> bool { trimmed(unix_lines(a)) == trimmed(b) }
+
+/// A path of plain names separated by `/` (no `..`, no hidden file, no `\`); none for another.
+fn relative_path(name: str) -> Option<str> {
+    let parts: Vec<str> = []
+    for part in std.text.split(std.text.from_utf8_lossy(trim_byte(trim(name), '/')), "/") {
+        let p = trimmed(part)
+        if p == "" || p.starts_with(".") || p.contains("\\") || p.contains("\0") { return .None }
+        parts.push(p)
+    }
+    .Some(std.text.join(parts, "/"))
+}
+
+fn is_markdown(name: str) -> bool { lowercase(name).ends_with(".md") }
+
+fn last_part(path: str) -> str { path[after_last_slash(path)..path.len()].clone() }
+
+fn after_last_slash(path: str) -> u64 {
+    let at = rfind(path, '/')
+    if at == path.len() { 0 } else { at + 1 }
+}
+
+/// A path without its first folder when that is `docs`.
+fn in_docs(path: str) -> str {
+    let slash = find(path, '/')
+    if slash < path.len() && eq_fold(path[0..slash], DOCS_DIR) { path[slash + 1..path.len()].clone() } else { path.clone() }
+}
+
+/// A document's path: `project.md` (`project` too), or a Markdown file in `docs/` (`research`,
+/// `docs/research.md` and `research/interviews.md` are `docs/…`).
+fn document_name(name: str) -> str fails { Fail } {
+    let bad = Fail { why: "\"${trimmed(name)}\" is not a document name: project.md, or a file in docs/ like research.md or research/notes.md" }
+    let given = trimmed(name)
+    if given.ends_with("/") { fail bad }
+    let path = relative_path(given) ?? fail bad
+    if !is_markdown(path) { path = "$path.md" }
+    if eq_fold(path, PROJECT_FILE) { return PROJECT_FILE }
+    // Agents that knew the older documents: their content belongs in project.md now.
+    if eq_fold(path, b"brief.md") || eq_fold(path, b"plan.md") { fail Fail { why: "$path is now part of project.md: write what it said there (goal, flows, code, decisions, open questions)" } }
+    path = in_docs(path)
+    if last_part(path).len() <= 3 { fail bad }
+    "$DOCS_DIR/$path"
+}
+
+/// A folder of `docs/`, as `docs/…`.
+fn folder_name(name: str) -> str fails { Fail } {
+    let path = relative_path(name) ?? fail Fail { why: "\"${trimmed(name)}\" is not a folder name: a name like research" }
+    if eq_fold(path, DOCS_DIR) { DOCS_DIR } else { "$DOCS_DIR/${in_docs(path)}" }
+}
+
+/// Writes the template of a new maquette's `project.md`; an existing one is kept.
+fn Store.seed_document(mut s: Store, project: str) needs { std.sys.Fs } fails { Fail } {
+    let dir = s.project_dir(project)
+    let path = std.path.join(dir, PROJECT_FILE)
+    if exists(path) { return }
+    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    write_whole(path, TEMPLATE)?
+}
+
+/// Every Markdown file and folder under `dir`, by their path from `root`. Links are skipped: one
+/// to a big folder would be walked each time.
+fn walk(root: str, dir: str, mut found: Walked) needs { std.sys.Fs } {
+    for e in list_dir(dir) {
+        if e.kind == .Symlink { continue }
+        let path = std.path.join(dir, e.name)
+        let rel = std.text.replace(path[root.len() + 1..path.len()].clone(), "\\", "/")
+        if relative_path(rel) != .Some(rel.clone()) { continue }
+        if e.kind == .Dir {
+            found.folders.push(rel)
+            walk(root, path, mut found)
+        } else if is_markdown(rel) && last_part(rel).len() > 3 {
+            found.files.push((rel, path))
+        }
+    }
+}
+
+fn walked(dir: str) -> Walked needs { std.sys.Fs } {
+    let found = Walked { files: [], folders: [] }
+    walk(dir, dir, mut found)
+    found
+}
+
+/// The words of an older document to merge: none when it cannot be read, "" for its template
+/// left untouched. Its own title gives way to `project.md`'s.
+fn older_words(path: str, title: str, template: str) -> Option<str> needs { std.sys.Fs } {
+    let text = unix_lines(text_at(path) ?? return .None)
+    if same_text(text, template) { return .Some("") }
+    let body = trimmed(text)
+    let end = find(body, '\n')
+    if eq_fold(trim(body[0..end]), title) { .Some(trimmed(body[end..body.len()].clone())) } else { .Some(body) }
+}
+
+/// The documents of an older maquette (`brief/`) become `project.md` and `docs/`. Only what was
+/// merged or moved leaves `brief/`; nothing happens once `project.md` exists.
+fn Store.upgrade_documents(mut s: Store, project: str) needs { std.sys.Fs } fails { Fail } {
+    let root = s.project_dir(project)
+    let (file, older, docs) = (std.path.join(root, PROJECT_FILE), std.path.join(root, OLDER_DIR), std.path.join(root, DOCS_DIR))
+    if exists(file) || !is_dir(older) { return }
+    let merged = [("brief.md", older_words(std.path.join(older, "brief.md"), "# Brief", OLDER_BRIEF)), ("plan.md", older_words(std.path.join(older, "plan.md"), "# Plan", OLDER_PLAN))]
+    let parts: Vec<str> = []
+    for m in merged { if m.1 is .Some(words) { if words != "" { parts.push(words.clone()) } } }
+    let text = if parts.len() == 0 { TEMPLATE } else { "# Project\n\n$MERGED\n\n${std.text.join(parts, "\n\n")}\n" }
+    // project.md comes first, and only if no one else made it meanwhile: the older files leave
+    // only once their words are in.
+    write_new(file, text) catch { std.sys.IoError { kind, .. } => {
+        if kind == .Exists { return }
+        fail Fail { why: "could not write $PROJECT_FILE: ${io_text(kind)}" }
+    } }
+    for m in merged { if m.1 is .Some(_) { remove_file(std.path.join(older, m.0)) } }
+    let found = walked(older)
+    for f in found.files {
+        let to = std.path.join(docs, f.0)
+        // A brief.md or plan.md still here could not be read: it stays with the leftovers.
+        if exists(to) || f.0 == "brief.md" || f.0 == "plan.md" { continue }
+        std.sys.Fs.make_dir_all(folder_of(to)) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+        std.sys.Fs.rename(f.1, to) catch { std.sys.IoError => () }
+    }
+    // Empty folders follow, deepest first; one still holding a file stays, with brief/.
+    found.folders.sort_by { a, b => std.text.count(b, "/").cmp(std.text.count(a, "/")) }
+    for f in found.folders {
+        std.sys.Fs.make_dir_all(std.path.join(docs, f)) catch { std.sys.IoError => () }
+        std.sys.Fs.remove(std.path.join(older, f)) catch { std.sys.IoError => () }
+    }
+    std.sys.Fs.remove(older) catch { std.sys.IoError => () }
+}
+
+/// The files left in `brief/` that were not merged or moved, as `brief/…`, by path.
+fn Store.document_leftovers(mut s: Store, project: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    all_files(std.path.join(s.project_dir(project), OLDER_DIR), OLDER_DIR, mut out)
+    out.sort()
+    out
+}
+
+fn all_files(dir: str, name: str, mut out: Vec<str>) needs { std.sys.Fs } {
+    for e in list_dir(dir) {
+        let rel = "$name/${std.text.replace(e.name, "\\", "/")}"
+        if e.kind == .Dir { all_files(std.path.join(dir, e.name), rel, mut out) } else { out.push(rel) }
+    }
+}
+
+/// The maquette's folder, its older documents upgraded first.
+fn Store.documents_root(mut s: Store, project: str) -> str needs { std.sys.Fs } fails { Fail } {
+    if !s.exists(project) { fail Fail { why: "no maquette \"$project\"" } }
+    s.upgrade_documents(project)?
+    s.project_dir(project)
+}
+
+/// The documents: `project.md` first, then those of `docs/` by path.
+fn Store.documents(mut s: Store, project: str) -> Vec<Document> needs { std.sys.Fs } fails { Fail } {
+    let root = s.documents_root(project)?
+    let out: Vec<Document> = []
+    if text_at(std.path.join(root, PROJECT_FILE)) is .Some(text) { out.push(Document { name: PROJECT_FILE, text }) }
+    let files = walked(std.path.join(root, DOCS_DIR)).files
+    files.sort_by { a, b => std.text.cmp(a.0, b.0) }
+    for f in files { if text_at(f.1) is .Some(text) { out.push(Document { name: "$DOCS_DIR/${f.0}", text }) } }
+    out
+}
+
+/// The folders of `docs/`, empty ones too, as `docs/…`, by path.
+fn Store.document_folders(mut s: Store, project: str) -> Vec<str> needs { std.sys.Fs } fails { Fail } {
+    let out: Vec<str> = []
+    for f in walked(std.path.join(s.documents_root(project)?, DOCS_DIR)).folders { out.push("$DOCS_DIR/$f") }
+    out.sort()
+    out
+}
+
+/// Whether a folder of a project is not its own work: dependencies, builds, the maquette.
+fn is_skipped(name: str) -> bool {
+    for known in ["node_modules", "target", "dist", "build", "vendor", "Pods", "DerivedData", "venv", "__pycache__", MAQUETTE_DIR] { if name == known { return true } }
+    false
+}
+
+/// The project's own Markdown files, for the agent to read: at most 300 files of 1 MB each,
+/// outside hidden folders, dependencies and builds.
+fn Store.project_files(mut s: Store, project: str) -> Vec<Document> needs { std.sys.Fs } {
+    let out: Vec<Document> = []
+    if s.project_folder(project) is .Some(root) { own_files(root, root, mut out) }
+    out
+}
+
+fn own_files(root: str, dir: str, mut out: Vec<Document>) needs { std.sys.Fs } {
+    for e in list_dir(dir) {
+        if out.len() >= 300 { return }
+        if e.name.starts_with(".") || e.kind == .Symlink { continue }
+        let path = std.path.join(dir, e.name)
+        if e.kind == .Dir {
+            if !is_skipped(e.name) { own_files(root, path, mut out) }
+        } else if is_markdown(e.name) && file_stat(path).len <= 1000000 {
+            if text_at(path) is .Some(text) { out.push(Document { name: std.text.replace(path[root.len() + 1..path.len()].clone(), "\\", "/"), text }) }
+        }
+    }
+}
+
+/// The path of a document in its maquette's folder, its folders spelled as on disk
+/// (`docs/Research/x.md` is `docs/research/x.md` when `research` exists).
+fn Store.resolved_document(mut s: Store, project: str, name: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let _ = s.documents_root(project)?
+    let path = document_name(name)?
+    if path == PROJECT_FILE { return path }
+    let folders = s.document_folders(project)?
+    let parts = std.text.split(path, "/")
+    let out = ""
+    for i in 0..parts.len() {
+        let candidate = if out == "" { parts[i].clone() } else { "$out/${parts[i]}" }
+        if i + 1 < parts.len() { for f in folders { if eq_fold(f, candidate) {
+            candidate = f.clone()
+            break
+        } } }
+        out = candidate
+    }
+    out
+}
+
+/// Writes (or creates) a document and its folders; its path.
+fn Store.write_document(mut s: Store, project: str, name: str, text: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let path = s.resolved_document(project, name)?
+    s.put_document(project, path, text)?
+    path
+}
+
+fn Store.put_document(mut s: Store, project: str, path: str, text: str) needs { std.sys.Fs } fails { Fail } {
+    if path != PROJECT_FILE { s.seed_document(project)? }
+    let file = std.path.join(s.project_dir(project), path)
+    std.sys.Fs.make_dir_all(folder_of(file)) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    write_whole(file, text)?
+}
+
+/// Changes part of a document: the body of its section `heading`, or without one its end; a
+/// missing document starts empty (project.md from its template). Its path.
+fn Store.edit_document(mut s: Store, project: str, name: str, text: str, heading: Option<str>) -> str needs { std.sys.Fs } fails { Fail } {
+    let path = s.resolved_document(project, name)?
+    let file = std.path.join(s.project_dir(project), path)
+    let current = if path == PROJECT_FILE { TEMPLATE } else { "" }
+    try { current = unix_lines(std.sys.Fs.read_text(file)?) } catch {
+        // Unreadable (not UTF-8…): never written over.
+        std.Malformed => fail Fail { why: "$path could not be read (stream did not contain valid UTF-8): nothing changed" }
+        std.sys.IoError { kind, .. } => if kind != .NotFound { fail Fail { why: "$path could not be read (${io_text(kind)}): nothing changed" } }
+    }
+    let changed = if heading is .Some(h) { with_section(current, h, text)? } else {
+        let parts: Vec<str> = [current[0..trimmed_end(current)].clone(), trimmed(text)]
+        parts.retain { t => t != "" }
+        "${std.text.join(parts, "\n\n")}\n"
+    }
+    s.put_document(project, path, changed)?
+    path
+}
+
+/// How many `#` start a line, and its heading; 0 when it is not one.
+fn heading_of(line: str) -> (u64, str) {
+    let level: u64 = 0
+    while level < line.len() && line.byte(level) == '#' { level += 1 }
+    if level < 1 || level > 6 || level >= line.len() || line.byte(level) != ' ' { return (0, "") }
+    // `## Decisions ##` is `## Decisions`.
+    let title = trim(line[level..line.len()])
+    while title.len() > 0 && title[title.len() - 1] == '#' { title = title[0..title.len() - 1] }
+    (level, std.text.from_utf8_lossy(title[0..trimmed_end(title)]))
+}
+
+/// A heading as given ("Decisions", "## Decisions"), without its `#`.
+fn without_marks(s: str) -> str {
+    let t = trim(s)
+    while t.len() > 0 && t[0] == '#' { t = t[1..t.len()] }
+    std.text.from_utf8_lossy(trim(t))
+}
+
+/// `doc` with the body of section `heading` replaced by `given`, up to the next heading of its
+/// level or higher (headings inside code blocks do not count); a missing section is added at the
+/// end. A `# title` is refused: its section is the whole document.
+fn with_section(doc: str, heading: str, given: str) -> str fails { Fail } {
+    let title = without_marks(heading)
+    // Agents often repeat the heading at the top of the text: it is there once.
+    let body = trimmed(given)
+    let first = body[0..find(body, '\n')].clone()
+    if first.starts_with("#") && eq_fold(without_marks(first), title) { body = trimmed(body[first.len()..body.len()].clone()) }
+    let lines = std.text.lines(doc)
+    let fenced = false
+    let levels: Vec<u64> = []
+    // The shallowest heading of that name.
+    let (start, level) = (lines.len(), 7u64)
+    for i in 0..lines.len() {
+        let line = lines[i].clone()
+        let text = trimmed(line)
+        if text.starts_with("```") || text.starts_with("~~~") { fenced = !fenced }
+        let h = if fenced { (0u64, "") } else { heading_of(line) }
+        levels.push(h.0)
+        if h.0 > 0 && h.0 < level && eq_fold(h.1, title) {
+            start = i
+            level = h.0
+        }
+    }
+    if start == lines.len() {
+        let before = doc[0..trimmed_end(doc)]
+        let gap = if before.len() == 0 { "" } else { "\n\n" }
+        return "$before$gap## $title\n\n$body\n"
+    }
+    if level == 1 { fail Fail { why: "'$title' is the document's title: give a `##` section (e.g. Decisions), or write the whole text without `section`" } }
+    let end = start + 1
+    while end < lines.len() && (levels[end] == 0 || levels[end] > level) { end += 1 }
+    let out: Vec<str> = []
+    for i in 0..start + 1 { out.push(lines[i].clone()) }
+    if body != "" {
+        out.push("")
+        out.push(body)
+    }
+    if end < lines.len() {
+        out.push("")
+        for i in end..lines.len() { out.push(lines[i].clone()) }
+    }
+    "${std.text.join(out, "\n")}\n"
+}
+
+/// Creates a folder in `docs/`, an existing one kept; its path (`docs/…`).
+fn Store.create_document_folder(mut s: Store, project: str, given: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let root = s.documents_root(project)?
+    let name = folder_name(given)?
+    for f in s.document_folders(project)? { if eq_fold(f, name) { return f.clone() } }
+    std.sys.Fs.make_dir_all(std.path.join(root, name)) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } }
+    name
+}
+
+/// The whole path of an existing document.
+fn Store.document_path(mut s: Store, project: str, name: str) -> str needs { std.sys.Fs } fails { Fail } {
+    let root = s.documents_root(project)?
+    let path = document_name(name)?
+    let file = std.path.join(root, path)
+    if !is_file(file) { fail Fail { why: "no document $path in \"$project\"" } }
+    file
+}
+
+/// Whether `project.md` says nothing yet: empty, or still a template of Botgma's.
+fn Store.untouched_document(mut s: Store, project: str) -> bool needs { std.sys.Fs } fails { Fail } {
+    let text = text_at(std.path.join(s.documents_root(project)?, PROJECT_FILE)) ?? return false
+    let template: str = TEMPLATE
+    if same_text(text, "") || same_text(text, template) { return true }
+    for changes in older_templates() {
+        for c in changes { template = std.text.replace(template, c.0, c.1) }
+        if same_text(text, template) { return true }
+    }
+    false
+}

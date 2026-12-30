@@ -1,0 +1,392 @@
+namespace engine
+
+// Versions of a maquette: its default version (0) and alternatives of it (1, 2…), like branches.
+// The maquette is always one of them; each other one waits, whole, in `versions/<id>.json`
+// (`default.json`), listed in `versions/index.json`. The Rust engine's `versions.rs`.
+
+/// The most words in a description: one short sentence.
+const DESCRIPTION_WORDS: u64 = 12
+
+struct Version { id: u64, description: str, created: u64 }
+
+/// The default version, then the alternatives, and the one the maquette is.
+struct Index { versions: Vec<Version>, current: u64 }
+
+/// A maquette read on its own.
+struct Whole { d: Doc, p: Project }
+
+/// "the default version" or "alternative 3", for messages.
+fn version_label(id: u64) -> str { if id == 0 { "the default version" } else { "alternative $id" } }
+
+fn version_file(id: u64) -> str { if id == 0 { "default.json" } else { "$id.json" } }
+
+/// The words of a text.
+fn words_of(s: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let i: u64 = 0
+    loop {
+        i += trimmed_start(s[i..s.len()])
+        if i >= s.len() { return out }
+        let start = i
+        while i < s.len() && !is_space(char_at(s, i)) { i += char_len(s[i]) }
+        out.push(std.text.from_utf8_lossy(s[start..i]))
+    }
+}
+
+/// The words of rank `a` to `b`, a space between them.
+fn joined(words: Vec<str>, a: u64, b: u64) -> str {
+    let out: Vec<str> = []
+    for i in a..b { out.push(words[i].clone()) }
+    std.text.join(out, " ")
+}
+
+/// `text` as a description: one line of at most [[DESCRIPTION_WORDS]] words; a longer text keeps
+/// its first ones, closes the Markdown styles they leave open and ends with "…".
+fn short_description(text: str) -> str {
+    let words = words_of(text)
+    if words.len() <= DESCRIPTION_WORDS { return std.text.join(words, " ") }
+    let kept = joined(words, 0, DESCRIPTION_WORDS)
+    let end = kept.len()
+    while end > 0 && std.bytes.find_byte(b",;:.", 0, 4, kept.byte(end - 1)) < 4 { end -= 1 }
+    let kept = kept[0..end].clone()
+    "$kept${closing_marks(kept, joined(words, DESCRIPTION_WORDS, words.len()))}…"
+}
+
+/// The marks that close the Markdown styles `kept` leaves open, innermost first; a link takes its
+/// `](url)` from `rest`, the words cut off (without one, its `[` shows as typed).
+fn closing_marks(kept: [u8], rest: str) -> str {
+    // The styles open: '`', 'b' for bold, '*' for italic, '[' for a link.
+    let open: Vec<u8> = []
+    let i: u64 = 0
+    while i < kept.len() {
+        let c = kept[i]
+        let next: u8 = if i + 1 < kept.len() { kept[i + 1] } else { 0 }
+        let top: u8 = if open.len() > 0 { open[open.len() - 1] } else { 0 }
+        let width: u64 = 1
+        if top == '`' {
+            if c == '`' { open.truncate(open.len() - 1) }
+        } else if c == '`' || c == '[' {
+            open.push(c)
+        } else if c == '*' {
+            let style: u8 = if next == '*' { 'b' } else { '*' }
+            if style == 'b' { width = 2 }
+            // As the page reads it: a style starts on a letter, not before a space.
+            if top == style { open.truncate(open.len() - 1) } else if i + width < kept.len() && !is_space(char_at(kept, i + width)) { open.push(style) }
+        } else if c == ']' && top == '[' {
+            open.truncate(open.len() - 1)
+            // Its `(url)`: no space inside, so the words kept hold all of it.
+            if next == '(' { width = std.num.min(find_from(kept, ')', i) + 1, kept.len()) - i }
+        }
+        i += width
+    }
+    let out = std.bytes.Bytes.new()
+    while open.len() > 0 {
+        let style = open[open.len() - 1]
+        open.truncate(open.len() - 1)
+        if style == 'b' { out.push_str("**") } else if style != '[' { out.push_byte(style) } else {
+            let at = find_word(rest, "](")
+            let end = if at < rest.len() { find_from(rest, ')', at) } else { rest.len() }
+            if end < rest.len() { out.push_str(rest[at..end + 1]) }
+        }
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+fn Doc.version_record(mut d: Doc, v: Version) -> V {
+    let text = d.new_str(v.description)
+    d.record([("id", V.number(v.id)), ("description", text), ("created", V.number(v.created))])
+}
+
+fn Doc.index_record(mut d: Doc, index: Index) -> V {
+    let list: Vec<V> = []
+    for v in index.versions { list.push(d.version_record(v)) }
+    let versions = d.list_of(list)
+    d.record([("versions", versions), ("current", V.number(index.current))])
+}
+
+/// A version's number.
+fn Doc.need_version(d: Doc, o: V, name: str) -> u64 fails { Fail } {
+    let id = d.need_count(o, name)?
+    if id > 4294967295 { fail bad_field(name, "a version") }
+    id
+}
+
+/// The id after every version.
+fn Index.next(index: Index) -> u64 {
+    let top: u64 = 0
+    for v in index.versions { top = std.num.max(top, v.id) }
+    top + 1
+}
+
+fn Index.rank(index: Index, project: str, id: u64) -> u64 fails { Fail } {
+    for i in 0..index.versions.len() { if index.versions[i].id == id { return i } }
+    fail Fail { why: "no ${version_label(id)} of \"$project\"" }
+}
+
+fn Index.holds(index: Index, id: u64) -> bool {
+    for v in index.versions { if v.id == id { return true } }
+    false
+}
+
+fn Store.versions_dir(mut s: Store, project: str) -> str needs { std.sys.Fs } { std.path.join(s.project_dir(project), "versions") }
+
+/// The index, whole, the default version first. Without one, or without a current version, the
+/// version files left are versions, and the maquette is the default version unless the default's
+/// own file is there: then it is an alternative after them.
+fn Store.read_index(mut s: Store, project: str) -> Index needs { std.sys.Fs } fails { Fail } {
+    let dir = s.versions_dir(project)
+    let path = std.path.join(dir, "index.json")
+    let index = Index { versions: [], current: 0 }
+    let known = false
+    if read_file(path)? is .Some(text) {
+        let d = Doc.new()
+        known = d.read_index(text, mut index) catch { Fail { why } => fail Fail { why: "corrupt $path: $why" } }
+    }
+    let ids: Vec<u64> = [0]
+    for e in list_dir(dir) {
+        if !e.name.ends_with(".json") { continue }
+        let id = std.num.parse_u64(e.name[0..e.name.len() - 5]) catch { std.Malformed | std.Overflow => continue }
+        if id <= 4294967295 { ids.push(id) }
+    }
+    for id in ids { if !index.holds(id) { index.versions.push(Version { id, description: "", created: 0 }) } }
+    if !known && exists(std.path.join(dir, version_file(0))) { index.current = index.next() }
+    if !index.holds(index.current) { index.versions.push(Version { id: index.current, description: "", created: 0 }) }
+    index.versions.sort_by { a, b => a.id.cmp(b.id) }
+    index
+}
+
+/// Fills `index` from the text of `index.json`; whether it says which version is the current one.
+fn Doc.read_index(mut d: Doc, text: [u8], mut index: Index) -> bool fails { Fail } {
+    let v = d.parse_text(text)?
+    d.object(v, "the index of versions")?
+    let list = d.need(v, "versions")?
+    if list.tag != ARR { fail bad_field("versions", "a list") }
+    for i in 0..list.len() {
+        let one = d.at(list, i)
+        d.object(one, "a version")?
+        let description = if d.named(one, "description").tag == NONE { "" } else { short_description(d.text_of(d.need_text(one, "description")?)) }
+        index.versions.push(Version { id: d.need_version(one, "id")?, description, created: d.count_or_zero(one, "created")? })
+    }
+    if !d.named(v, "current").or_none().is_some() { return false }
+    index.current = d.need_version(v, "current")?
+    true
+}
+
+/// The content of a file, none when it is not there.
+fn read_file(path: str) -> Option<std.bytes.Bytes> needs { std.sys.Fs } fails { Fail } {
+    let out = std.bytes.Bytes.new()
+    std.sys.Fs.read_into(path, mut out) catch { std.sys.IoError { kind, .. } => {
+        if kind == .NotFound { return .None }
+        fail Fail { why: "$path: ${io_text(kind)}" }
+    } }
+    .Some(out)
+}
+
+/// Writes `versions/<name>`, making the folder the first time.
+fn Store.write_in_versions(mut s: Store, project: str, name: str, d: Doc, v: V) needs { std.sys.Fs } fails { Fail } {
+    let dir = s.versions_dir(project)
+    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$dir: ${io_text(kind)}" } }
+    write_whole(std.path.join(dir, name), d.pretty(v))?
+}
+
+fn Store.write_index(mut s: Store, project: str, index: Index) needs { std.sys.Fs } fails { Fail } {
+    let d = Doc.new()
+    let v = d.index_record(index)
+    s.write_in_versions(project, "index.json", d, v)?
+}
+
+fn Store.read_version(mut s: Store, project: str, id: u64) -> Whole needs { std.sys.Fs } fails { Fail } {
+    let path = std.path.join(s.versions_dir(project), version_file(id))
+    let text = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => fail Fail { why: "${version_label(id)} of \"$project\" is missing (${io_text(kind)})" } }
+    let d = Doc.new()
+    let v = d.parse_text(text) catch { Fail { why } => fail Fail { why: "corrupt $path: $why" } }
+    let p = d.read_project(v) catch { Fail { why } => fail Fail { why: "corrupt $path: $why" } }
+    p.migrate(mut d)
+    p.id = project.clone()
+    Whole { d, p }
+}
+
+fn Store.write_version(mut s: Store, project: str, id: u64, mut w: Whole) needs { std.sys.Fs } fails { Fail } {
+    let v = w.d.project_record(w.p, true)
+    s.write_in_versions(project, version_file(id), w.d, v)?
+}
+
+/// Makes maquette `i` another version (`next`, none for the state it has), its own state kept in
+/// its file. It keeps its name, and new layers never take the id of one made in the version left.
+/// The undo history starts over: its steps belong to the version left.
+fn Store.become_version(mut s: Store, i: u64, index: Index, move next: Option<Whole>) needs { std.sys.Fs } fails { Fail } {
+    let id = s.open[i].id.clone()
+    let now = s.open[i].whole()
+    let dir = s.versions_dir(id)
+    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$dir: ${io_text(kind)}" } }
+    write_whole(std.path.join(dir, version_file(index.current)), s.open[i].d.pretty(now))?
+    // A change another process made since it was read would be in neither version.
+    if stamp_of(s.meta_path(id)) != .Some(s.open[i].stamp.clone()) { fail Fail { why: "the mockup changed meanwhile (an agent is editing it): try again" } }
+    for kind in ["undo", "redo"] { s.clear_steps(id, kind) }
+    let before = s.open[i].p.clone()
+    match move next {
+        .Some(other) => s.open[i].become_other(move other)?
+        .None => ()
+    }
+    s.write_files(i, .Some(before)) catch { Fail { why } => {
+        // Read again from its files.
+        s.forget(id)
+        fail Fail { why }
+    } }
+}
+
+/// Takes the content of another version, whose values join its own: pages the two share stay as
+/// they are on disk.
+fn Open.become_other(mut m: Open, move other: Whole) fails { Fail } {
+    let v = other.d.project_record(other.p.clone(), true)
+    let whole = m.d.import(other.d, v)
+    let p = m.d.read_project(whole)?
+    m.p = Project { name: m.p.name.clone(), next_id: std.num.max(p.next_id, m.p.next_id), ..p }
+}
+
+/// The versions of a maquette, and the id the next alternative gets.
+fn Store.versions(mut s: Store, project: str) -> Index needs { std.sys.Fs } fails { Fail } {
+    let i = s.load(project)?
+    s.read_index(s.open[i].id.clone())?
+}
+
+/// A new alternative from version `source`; the maquette becomes it.
+fn Store.create_version(mut s: Store, project: str, source: u64, description: str) -> Version needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let i = s.load(project)?
+    let id = s.open[i].id.clone()
+    let index = s.read_index(id)?
+    let _ = index.rank(project, source)?
+    let next: Option<Whole> = if source == index.current { .None } else { .Some(s.read_version(id, source)?) }
+    let version = Version { id: index.next(), description: short_description(description), created: now_ms() }
+    s.become_version(i, index, move next)?
+    index.versions.push(version.clone())
+    index.current = version.id
+    s.write_index(id, index)?
+    version
+}
+
+/// Makes the maquette version `version`.
+fn Store.switch_version(mut s: Store, project: str, version: u64) -> Version needs { std.sys.Fs } fails { Fail } {
+    let i = s.load(project)?
+    let id = s.open[i].id.clone()
+    let index = s.read_index(id)?
+    let chosen = index.versions[index.rank(project, version)?].clone()
+    if version != index.current {
+        let next = s.read_version(id, version)?
+        s.become_version(i, index, .Some(move next))?
+        index.current = version
+        s.write_index(id, index)?
+    }
+    chosen
+}
+
+/// Describes a version; an empty text clears it.
+fn Store.describe_version(mut s: Store, project: str, version: u64, description: str) -> Version needs { std.sys.Fs } fails { Fail } {
+    let i = s.load(project)?
+    let id = s.open[i].id.clone()
+    let index = s.read_index(id)?
+    let at = index.rank(project, version)?
+    index.versions[at].description = short_description(description)
+    s.write_index(id, index)?
+    index.versions[at].clone()
+}
+
+/// Makes `version` the default: the two trade places (files, descriptions, the notes about them),
+/// so the former default waits as an alternative.
+fn Store.set_default_version(mut s: Store, project: str, version: u64) -> Version needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    let i = s.load(project)?
+    let id = s.open[i].id.clone()
+    let index = s.read_index(id)?
+    let at = index.rank(project, version)?
+    if version == 0 { return index.versions[at].clone() }
+    // The notes first: notes that cannot be read stop it before anything moves.
+    let notes = s.load_notes(id)?
+    // The current version's own file is stale (the maquette is it): only the other one moves.
+    let (first, other) = (version_file(0), version_file(version))
+    let moves: Vec<(str, str)> = [(other.clone(), "swap.json"), (first.clone(), other.clone()), ("swap.json", first.clone())]
+    if index.current == version {
+        moves = [(first, other)]
+        index.current = 0
+    } else if index.current == 0 {
+        moves = [(other, first)]
+        index.current = version
+    }
+    let description = index.versions[0].description.clone()
+    index.versions[0].description = index.versions[at].description.clone()
+    index.versions[at].description = description
+    // The default shows no age; the former one became this alternative now.
+    index.versions[at].created = now_ms()
+    let dir = s.versions_dir(id)
+    let moved: u64 = 0
+    try {
+        for m in moves {
+            std.sys.Fs.rename(std.path.join(dir, m.0), std.path.join(dir, m.1)) catch { std.sys.IoError { kind, .. } => fail Fail { why: "cannot move versions/${m.0}: ${io_text(kind)}" } }
+            moved += 1
+        }
+        s.write_index(id, index)?
+    } catch { Fail { why } => {
+        // Files and index stay in step: the files moved go back.
+        while moved > 0 {
+            moved -= 1
+            let m = moves[moved].clone()
+            std.sys.Fs.rename(std.path.join(dir, m.1), std.path.join(dir, m.0)) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$why; versions/${m.1} could not go back to versions/${m.0} (${io_text(kind)})" } }
+        }
+        fail Fail { why }
+    } }
+    s.swap_versions(id, notes, 0, version)?
+    index.versions[0].clone()
+}
+
+/// Deletes an alternative with the notes about it: both go to Botgma's trash first. The maquette
+/// becomes the default when it is that one; the last alternative gone, `versions/` goes too.
+fn Store.delete_version(mut s: Store, project: str, version: u64) -> Version needs { std.sys.Clock, std.sys.Fs } fails { Fail } {
+    if version == 0 { fail Fail { why: "the default version cannot be deleted: make another one the default first" } }
+    let i = s.load(project)?
+    let id = s.open[i].id.clone()
+    let index = s.read_index(id)?
+    let at = index.rank(project, version)?
+    let dir = s.versions_dir(id)
+    let file = std.path.join(dir, version_file(version))
+    let current = index.current == version
+    // The notes first: notes that cannot be read stop it before anything is copied or removed.
+    let all = s.load_notes(id)?
+    // The trash first: nothing is removed before the version and its notes are kept there.
+    let trash = s.trash_dir("$id-alternative-$version")
+    std.sys.Fs.make_dir_all(trash) catch { std.sys.IoError { kind, .. } => fail Fail { why: "$trash: ${io_text(kind)}" } }
+    let kept_copy = std.path.join(trash, version_file(version))
+    try {
+        if current {
+            let whole = s.open[i].whole()
+            write_whole(kept_copy, s.open[i].d.pretty(whole))?
+        } else {
+            write_whole(kept_copy, std.sys.Fs.read(file) catch { std.sys.IoError { kind, .. } => fail Fail { why: io_text(kind) } })?
+        }
+    } catch { Fail { why } => fail Fail { why: "cannot move ${version_label(version)} to the trash: $why" } }
+    let (gone, kept): (Vec<Note>, Vec<Note>) = ([], [])
+    for n in all { if n.version == .Some(version) { gone.push(n.clone()) } else { kept.push(n.clone()) } }
+    if gone.len() > 0 { write_notes(std.path.join(trash, NOTES_FILE), gone)? }
+    // Then the maquette leaves it, and the index says so before the files go.
+    if current {
+        try {
+            let next = s.read_version(id, 0)?
+            s.become_version(i, index, .Some(move next))?
+        } catch { Fail { why } => {
+            // Not deleted: its copy leaves the trash.
+            remove_all(trash)
+            fail Fail { why }
+        } }
+        index.current = 0
+    }
+    let deleted = index.versions[at].clone()
+    index.versions.retain { v => v.id != version }
+    s.write_index(id, index)?
+    let left: Option<str> = .None
+    if index.versions.len() == 1 {
+        std.sys.Fs.remove_tree(dir) catch { std.sys.IoError { kind, .. } => { left = .Some(io_text(kind)) } }
+    } else {
+        std.sys.Fs.remove(file) catch { std.sys.IoError { kind, .. } => { left = .Some(io_text(kind)) } }
+    }
+    if left is .Some(e) { fail Fail { why: "${version_label(version)} is deleted, but $file is left: $e" } }
+    if gone.len() > 0 { s.save_notes(id, kept)? }
+    deleted
+}

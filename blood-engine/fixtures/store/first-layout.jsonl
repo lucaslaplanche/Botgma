@@ -1,0 +1,19 @@
+{"do": "write_file", "path": "ROOT/machine/config.json", "text": "{\"workspace\": \"ROOT/mine\", \"other\": 1}"}
+{"do": "write_file", "path": "ROOT/machine/projects/kwitzy.json", "text": "{\"id\": \"kwitzy\", \"name\": \"Kwitzy\", \"tokens\": {\"colors\": {\"bg\": \"#fff\"}}, \"pages\": [{\"id\": \"p1\", \"name\": \"Page 1\", \"children\": [{\"id\": \"n1\", \"src\": \"asset:aa.png\", \"fill\": {\"src\": \"asset:bb.svg?\"}}, {\"id\": \"n2\", \"src\": \"asset:none.png\"}]}]}"}
+{"do": "write_file", "path": "ROOT/machine/projects/bad.json", "text": "{"}
+{"do": "write_file", "path": "ROOT/machine/projects/readme.txt", "text": "x"}
+{"do": "write_file", "path": "ROOT/machine/assets/aa.png", "text": "A"}
+{"do": "write_file", "path": "ROOT/machine/assets/bb.svg", "text": "B"}
+{"do": "write_file", "path": "ROOT/mine/fonts/a.ttf", "text": "F"}
+{"do": "write_file", "path": "ROOT/mine/fonts/b.ttf", "text": "new"}
+{"do": "write_file", "path": "ROOT/machine/fonts/b.ttf", "text": "kept"}
+{"do": "open_older"}
+{"do": "ids"}
+{"do": "load", "project": "kwitzy"}
+{"do": "open_older"}
+{"do": "ids"}
+{"do": "create", "name": "Next"}
+{"do": "set_workspace", "folder": "ROOT/else/where"}
+{"do": "ids"}
+{"do": "create", "name": "Next"}
+{"do": "ids"}

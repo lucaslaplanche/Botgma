@@ -1,0 +1,73 @@
+{"ok":"demo"}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"error":"cannot read ROOT/ws/demo/botgma/pages/p1.json: Is a directory (os error 21)"}
+{"ok":null}
+{"ok":null}
+{"ok":{"id":"demo","name":"Demo","next_id":7,"pages":[{"children":[],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[],"id":"p3","kind":"icons","name":"Icons"},{"children":[],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"device":[768.0,1024.0],"id":"p5","kind":"tablet","name":"Tablet"},{"children":[],"device":[1440.0,900.0],"id":"p6","kind":"desktop","name":"Desktop"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{}},"variables":[]}}
+{"ok":null}
+{"error":"corrupt ROOT/ws/demo/botgma/pages/p1.json: 
+{"ok":null}
+{"error":"corrupt ROOT/ws/demo/botgma/pages/p1.json: 
+{"ok":null}
+{"ok":{"id":"demo","name":"Demo","next_id":7,"pages":[{"children":[{"id":"n1"}],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[],"id":"p3","kind":"icons","name":"Icons"},{"children":[],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"device":[768.0,1024.0],"id":"p5","kind":"tablet","name":"Tablet"},{"children":[],"device":[1440.0,900.0],"id":"p6","kind":"desktop","name":"Desktop"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{}},"variables":[]}}
+{"ok":null}
+{"error":"corrupt ROOT/ws/demo/botgma/maquette.json: 
+{"ok":null}
+{"ok":{"id":"demo","name":"Demo","next_id":7,"pages":[{"children":[{"id":"n1"}],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[],"id":"p3","kind":"icons","name":"Icons"},{"children":[],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"device":[768.0,1024.0],"id":"p5","kind":"tablet","name":"Tablet"},{"children":[],"device":[1440.0,900.0],"id":"p6","kind":"desktop","name":"Desktop"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{}},"variables":[]}}
+{"ok":null}
+{"error":"corrupt ROOT/ws/demo/botgma/maquette.json: 
+{"ok":["demo"]}
+{"ok":null}
+{"error":"corrupt ROOT/ws/demo/botgma/maquette.json: 
+{"ok":null}
+{"error":"corrupt ROOT/ws/demo/botgma/maquette.json: 
+{"ok":null}
+{"ok":{"id":"demo","name":"D","next_id":3,"pages":[{"children":[{"id":"n1"}],"id":"p1","modes":{"a":"b"},"name":"A"}],"styles":{"text":{}},"variables":[]}}
+{"ok":0}
+{"error":"page 'b' not found"}
+{"ok":0}
+{"ok":null}
+{"ok":[]}
+{"error":"cannot read annotations.json (
+{"error":"cannot read annotations.json (
+{"ok":{"created":T,"description":"x","id":1}}
+{"error":"cannot read annotations.json (
+{"error":"cannot read annotations.json (
+{"ok":{"current":1,"next":2,"versions":[{"created":0,"description":"","id":0},{"created":T,"description":"x","id":1}]}}
+{"ok":null}
+{"ok":null}
+{"ok":{"author":"user","created":T,"general":true,"id":"a1","page":"","text":"x","version":1,"x":0.0,"y":0.0}}
+{"error":"cannot read annotations-done.json (
+{"error":"cannot read annotations-done.json (
+{"ok":[{"author":"user","created":T,"general":true,"id":"a1","page":"","text":"x","version":1,"x":0.0,"y":0.0}]}
+{"ok":null}
+{"error":"corrupt ROOT/ws/demo/botgma/versions/index.json: 
+{"ok":{"author":"user","created":T,"general":true,"id":"a2","page":"","text":"on every version","x":0.0,"y":0.0}}
+{"ok":null}
+{"ok":{"current":0,"next":2,"versions":[{"created":0,"description":"","id":0},{"created":0,"description":"Version of long words that go on and on past the limit…","id":1}]}}
+{"ok":{"created":0,"description":"","id":0}}
+{"ok":{"id":"demo","name":"D","next_id":3,"pages":[{"children":[{"id":"n1"}],"id":"p1","modes":{"a":"b"},"name":"A"}],"styles":{"text":{}},"variables":[]}}
+files
+home folder
+machine folder
+machine/config.json "{\n  \"projects\": {\n    \"demo\": \"ROOT/ws/demo\"\n  }\n}\n"
+machine/figma-cache folder
+machine/fonts folder
+machine/history folder
+machine/inbox folder
+machine/thumbs folder
+machine/trash folder
+ws folder
+ws/demo folder
+ws/demo/botgma folder
+ws/demo/botgma/annotations-done.json "{}"
+ws/demo/botgma/annotations.json "[\n  {\n    \"id\": \"a1\",\n    \"author\": \"user\",\n    \"page\": \"\",\n    \"text\": \"x\",\n    \"x\": 0.0,\n    \"y\": 0.0,\n    \"general\": true,\n    \"version\": 1,\n    \"created\": T\n  },\n  {\n    \"id\": \"a2\",\n    \"author\": \"user\",\n    \"page\": \"\",\n    \"text\": \"on every version\",\n    \"x\": 0.0,\n    \"y\": 0.0,\n    \"general\": true,\n    \"created\": T\n  }\n]\n"
+ws/demo/botgma/maquette.json "{\n  \"id\": \"demo\",\n  \"name\": \"D\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"A\",\n      \"modes\": {\n        \"a\": \"b\"\n      }\n    }\n  ],\n  \"next_id\": 3\n}\n"
+ws/demo/botgma/pages folder
+ws/demo/botgma/pages/p1.json "{\"children\": [{\"id\":\"n1\"}]}"
+ws/demo/botgma/project.md "# Project\n\nWhat this project is, how it is made, and the choices made along the way. Your agent reads\nthis file before it designs, codes, improves or fixes anything, and keeps it up to date:\nthe decisions, the answered questions, the code it finds or changes. Edit it whenever you\nlike; short answers are fine, and a section can stay empty until you know.\n\n## Goal\n\nThe problem it solves, for whom, and how you will know it works.\n\n## Users and key flows\n\nWho uses it, where and when (on the go, at a desk), what they use today. The journeys that\nmatter, most important first (\"As a …, I want to … so that …\"), with their screens: empty,\nerror and confirmation states included.\n\n## Scope\n\n- Now:\n- Later:\n- Not planned:\n\n## Content and rules\n\nThe things it handles (an order, a friend, an expense…), their fields and real example\nvalues; what the screens enforce or show: statuses, permissions, limits, calculations.\n\n## Platforms\n\nDevices (mobile, tablet, desktop), web or native, languages, offline use, accessibility.\n\n## Look and feel\n\nBrand, references, mood, keywords, what to avoid. The Inspiration page shows the inspiration\nimages; another look to compare is an alternative of the mockup.\n\n## Code\n\nHow it is built and where: the folders and files that draw the screens and components (each\nlayer's `source` names its file), framework, styling (the tokens exported from the mockup),\ndata, hosting; how to run, test and release it.\n\n## Constraints\n\nWhat must not change and what must keep working: older data and files, public APIs, versions\nalready installed; deadlines, budget, legal.\n\n## Decisions\n\nNewest first, one per choice: the date, what was decided and why, the options left aside, and\nwhere it was settled (a note, an alternative of the mockup, the chat).\n\n## Open questions\n\nOne `- ` item per question for you; once answered, it moves to Decisions.\n"
+ws/demo/botgma/versions folder
+ws/demo/botgma/versions/1.json "{\n  \"id\": \"demo\",\n  \"name\": \"D\",\n  \"variables\": [],\n  \"styles\": {\n    \"text\": {}\n  },\n  \"pages\": [\n    {\n      \"id\": \"p1\",\n      \"name\": \"A\",\n      \"modes\": {\n        \"a\": \"b\"\n      },\n      \"children\": [\n        {\n          \"id\": \"n1\"\n        }\n      ]\n    }\n  ],\n  \"next_id\": 3\n}\n"
+ws/demo/botgma/versions/index.json "{\"versions\": [{\"id\": 1, \"description\": \"Version of long words that go on and on past the limit of **twelve words**\"}]}"

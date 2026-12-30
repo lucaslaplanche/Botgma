@@ -7,7 +7,7 @@
 | `crates/botgma-app` | Desktop app ([PrismSDK](https://prismsdk.dev)): the viewer page in a native window's web view, served through `app://main/`, the page's commands, live events and dropped files (`main.rs`), menus, dialogs, clipboard, updater (`updater.rs`), sending notes to the agent apps installed (`agent_apps.rs`: T3 Code through its `t3` command, Claude Code and Codex in a terminal) |
 | `crates/botgma-ffi` | `botgma-core` behind a C ABI, for the Blood shell: the viewer's routes, the page's commands on maquettes (`commands.rs`), live events |
 | `blood-app` | Trial desktop app for macOS whose shell is written in [Blood](https://github.com/anomalyco/blood) ([The Blood shell](#the-blood-shell)) |
-| `blood-engine` | Trial of the display engine in Blood ([The Blood engine](#the-blood-engine)) |
+| `blood-engine` | Trial of the engine in Blood: display and store ([The Blood engine](#the-blood-engine)) |
 | `crates/xtask` | Project tasks, `cargo xtask …`: versioning, the Homebrew cask and update manifest of a release; its tests check the viewer page and the versioning rules |
 
 The app's own maquette is in `botgma/` (open this repository's folder in Botgma): its screens
@@ -78,8 +78,10 @@ updater and does not send notes to agent apps; it needs macOS 15. The CI does no
 ## The Blood engine
 
 `blood-engine/` draws a maquette page to the parts the app shows, as `render::page_parts` of
-`botgma-core` does: the same SVG, character for character. It is a program that reads a maquette
-folder and writes one text file per page; the app does not use it.
+`botgma-core` does: the same SVG, character for character. It also keeps maquettes on disk as
+`store::Store` does: the same files, messages and locks, so both can change one maquette at the same
+time. It is a program that draws a maquette folder to one text file per page, or answers commands
+on standard input (`commands.blood`); the app does not use it.
 
 | File | Role |
 | --- | --- |
@@ -90,18 +92,27 @@ folder and writes one text file per page; the app does not use it.
 | `layout.blood`, `files.blood` | Auto-layout; the maquette's images and the icon set |
 | `values.blood`, `path.blood`, `shapes.blood`, `markup.blood` | Colors, paints, strokes, shadows; path data; the outline of a layer; SVG an agent wrote |
 | `svg.blood`, `write.blood` | The markup of a layer, its numbers and texts |
-| `page.blood`, `main.blood` | A page: its box, its titles, its parts; the program |
+| `page.blood` | A page: its box, its titles, its parts |
+| `typed.blood`, `project.blood`, `brief.blood` | Reading and writing `maquette.json` and its pages, older ones brought up to date |
+| `disk.blood`, `git.blood`, `store.blood`, `history.blood` | Files; worktrees; the maquettes on disk, their locks and undo steps |
+| `versions.blood`, `notes.blood`, `documents.blood`, `templates.blood`, `find.blood` | Alternatives; annotations; `project.md` and `docs/`; layers found by what they hold |
+| `commands.blood`, `main.blood` | The store behind one JSON command a line; the program |
 
 ```sh
 mise run blood-compare random 100              # made-up maquettes, both engines
 mise run blood-compare maquette botgma 15      # a real one, 15 times, with the time of each page
+mise run blood-compare store                   # the scripts of blood-engine/fixtures/store, both stores
+mise run blood-compare store random 100        # made-up scripts
+mise run blood-compare store together 100      # both stores changing one maquette at once
+mise run blood-compare store time botgma       # how long the usual commands take on a copy
 ```
 
 What it leaves out: the pages Botgma generates (Design system, Icons, Inspiration) and the Library
 view, warnings, `<style>` sheets in an `svg` layer (dropped, where the Rust engine applies them),
 the natural size of an image that is not PNG, JPEG, GIF, WebP or SVG, and variable fonts whose
 widths are only in their `gvar` table or that use version 2 of `avar`. Numbers too large for a
-drawing come out as 0 on purpose, rather than `NaN` or `inf`.
+drawing come out as 0 on purpose, rather than `NaN` or `inf`. The store does not download images
+from a URL, and says so.
 
 ## How the app stays live
 

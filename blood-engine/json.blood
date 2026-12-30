@@ -88,6 +88,9 @@ fn Doc.new() -> Doc {
 
 fn Doc.mark(d: Doc) -> Mark { Mark { text: d.text.len(), items: d.items.len(), entries: d.entries.len() } }
 
+/// About how much memory the values take, in bytes.
+fn Doc.size(d: Doc) -> u64 { d.text.len() + (d.items.len() + d.entries.len()) * 16 }
+
 /// Drops every value made since `m`.
 fn Doc.reset(mut d: Doc, m: Mark) {
     d.text.truncate(m.text)

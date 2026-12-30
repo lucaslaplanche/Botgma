@@ -1,0 +1,80 @@
+{"do": "create", "name": "Demo"}
+{"do": "untouched_document", "project": "demo"}
+{"do": "documents", "project": "demo"}
+{"do": "edit_document", "project": "demo", "name": "project.md", "text": "- 2026-12-04: tabs on Expenses\n- older", "section": "Decisions"}
+{"do": "untouched_document", "project": "demo"}
+{"do": "edit_document", "project": "demo", "name": "project", "text": "- one", "section": "## decisions"}
+{"do": "edit_document", "project": "demo", "name": "project.md", "text": "Interviews of 5 flatmates.", "section": "Research"}
+{"do": "edit_document", "project": "demo", "name": "project.md", "text": "x", "section": "Project"}
+{"do": "edit_document", "project": "demo", "name": "decisions", "text": "- 2026-11: first"}
+{"do": "edit_document", "project": "demo", "name": "decisions.md", "text": "- 2026-12: second"}
+{"do": "documents", "project": "demo"}
+{"do": "write_document", "project": "demo", "name": "t.md", "text": "## A\n\n```\n## not\n```\n\n### A.1\n\nx\n\n## B\n"}
+{"do": "edit_document", "project": "demo", "name": "t.md", "text": "new", "section": "A"}
+{"do": "documents", "project": "demo"}
+{"do": "write_document", "project": "demo", "name": "t.md", "text": "## A\n\n```\n## not\n```\n\n### A.1\n\nx\n\n## B\n"}
+{"do": "edit_document", "project": "demo", "name": "t.md", "text": "## A\n\nnew", "section": "A"}
+{"do": "documents", "project": "demo"}
+{"do": "write_document", "project": "demo", "name": "t.md", "text": "## Code\n\n### Decisions\n\nbuild\n\n~~~\n## Decisions\n~~~\n\n## Decisions ##\n\nold\n"}
+{"do": "edit_document", "project": "demo", "name": "t.md", "text": "new", "section": "Decisions"}
+{"do": "documents", "project": "demo"}
+{"do": "write_document", "project": "demo", "name": "t.md", "text": ""}
+{"do": "edit_document", "project": "demo", "name": "t.md", "text": "new", "section": "A"}
+{"do": "documents", "project": "demo"}
+{"do": "write_document", "project": "demo", "name": "t.md", "text": "\n\n"}
+{"do": "edit_document", "project": "demo", "name": "t.md", "text": "", "section": "A"}
+{"do": "documents", "project": "demo"}
+{"do": "write_document", "project": "demo", "name": "t.md", "text": "x\r\n## a\r\ny\r\n####### seven\n#nospace\n## \n"}
+{"do": "edit_document", "project": "demo", "name": "t.md", "text": "b", "section": "# A #"}
+{"do": "documents", "project": "demo"}
+{"do": "write_document", "project": "demo", "name": "t.md", "text": "## Ünïcode\nx"}
+{"do": "edit_document", "project": "demo", "name": "t.md", "text": "y", "section": "ünïcode"}
+{"do": "documents", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/docs/raw.md", "bytes": [255, 254]}
+{"do": "edit_document", "project": "demo", "name": "raw.md", "text": "x"}
+{"do": "documents", "project": "demo"}
+{"do": "write_document", "project": "demo", "name": "research", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "docs/Research/a.md", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "research/b.MD", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "../up", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "a/../b", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "notes/", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "brief.md", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "PLAN", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "docs/plan.md", "text": "x"}
+{"do": "write_document", "project": "demo", "name": ".hidden", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "docs", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "docs/.md", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "a\\b", "text": "x"}
+{"do": "write_document", "project": "demo", "name": "PROJECT.md", "text": "x"}
+{"do": "write_document", "project": "demo", "name": " /a/ b /c ", "text": "x"}
+{"do": "create_document_folder", "project": "demo", "name": "Empty"}
+{"do": "create_document_folder", "project": "demo", "name": "empty"}
+{"do": "create_document_folder", "project": "demo", "name": "docs/RESEARCH/2026"}
+{"do": "create_document_folder", "project": "demo", "name": "docs"}
+{"do": "create_document_folder", "project": "demo", "name": "../x"}
+{"do": "create_document_folder", "project": "demo", "name": ""}
+{"do": "create_document_folder", "project": "demo", "name": "a/ b /"}
+{"do": "documents", "project": "demo"}
+{"do": "document_folders", "project": "demo"}
+{"do": "document_path", "project": "demo", "name": "research"}
+{"do": "document_path", "project": "demo", "name": "nothing"}
+{"do": "documents", "project": "nothing"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/docs/note.txt", "text": "x"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/docs/.hid.md", "text": "x"}
+{"do": "link", "path": "ROOT/ws/demo/botgma/docs/link.md", "to": "ROOT/home"}
+{"do": "documents", "project": "demo"}
+{"do": "document_folders", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/project.md", "text": "  \n"}
+{"do": "untouched_document", "project": "demo"}
+{"do": "remove", "path": "ROOT/ws/demo/botgma/project.md"}
+{"do": "untouched_document", "project": "demo"}
+{"do": "edit_document", "project": "demo", "name": "project.md", "text": "x", "section": "Goal"}
+{"do": "untouched_document", "project": "demo"}
+{"do": "write_file", "path": "ROOT/ws/demo/README.md", "text": "# README.md"}
+{"do": "write_file", "path": "ROOT/ws/demo/docs/a.md", "text": "# docs/a.md"}
+{"do": "write_file", "path": "ROOT/ws/demo/node_modules/x.md", "text": "# node_modules/x.md"}
+{"do": "write_file", "path": "ROOT/ws/demo/.git/x.md", "text": "# .git/x.md"}
+{"do": "write_file", "path": "ROOT/ws/demo/b/C.MD", "text": "# b/C.MD"}
+{"do": "write_file", "path": "ROOT/ws/demo/b/x.txt", "text": "# b/x.txt"}
+{"do": "project_files", "project": "demo"}

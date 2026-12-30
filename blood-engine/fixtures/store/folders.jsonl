@@ -1,0 +1,81 @@
+{"do": "create", "name": "Demo"}
+{"do": "write_file", "path": "ROOT/ws/maquette.json", "text": "{}"}
+{"do": "exists", "project": ".."}
+{"do": "load", "project": ".."}
+{"do": "trash", "project": ".."}
+{"do": "exists", "project": "../demo"}
+{"do": "load", "project": "../demo"}
+{"do": "trash", "project": "../demo"}
+{"do": "exists", "project": "demo/.."}
+{"do": "load", "project": "demo/.."}
+{"do": "trash", "project": "demo/.."}
+{"do": "exists", "project": ".hidden"}
+{"do": "load", "project": ".hidden"}
+{"do": "trash", "project": ".hidden"}
+{"do": "exists", "project": ""}
+{"do": "load", "project": ""}
+{"do": "trash", "project": ""}
+{"do": "import_asset", "project": "demo", "src": "asset:../maquette.json"}
+{"do": "import_asset", "project": "demo", "src": "asset:sub/x.png"}
+{"do": "import_asset", "project": "demo", "src": "asset:.x"}
+{"do": "import_asset", "project": "demo", "src": "asset:0123.png"}
+{"do": "import_asset", "project": "demo", "src": "placeholder"}
+{"do": "import_asset", "project": "demo", "src": "ROOT"}
+{"do": "import_asset", "project": "demo", "src": "ROOT/none.png"}
+{"do": "import_asset", "project": "demo", "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}
+{"do": "import_asset", "project": "demo", "src": "data:image/png,x"}
+{"do": "import_asset", "project": "demo", "src": "data:text/plain;base64,aGVsbG8="}
+{"do": "write_file", "path": "ROOT/pic.svg", "text": "﻿<?xml version=\"1.0\"?>\n<!-- c --><!DOCTYPE svg>\n<svg viewBox=\"0 0 1 1\"/>"}
+{"do": "import_asset", "project": "demo", "src": "ROOT/pic.svg"}
+{"do": "write_file", "path": "ROOT/not.svg", "text": "<svgx/>"}
+{"do": "import_asset", "project": "demo", "src": "ROOT/not.svg"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/pages/notes.txt", "text": "keep"}
+{"do": "write_file", "path": "ROOT/ws/demo/botgma/pages/gone.json", "text": "[]"}
+{"do": "save", "project": "demo", "maquette": {"id": "demo", "name": "Demo", "variables": [], "styles": {"text": {}}, "pages": [{"id": "p1", "name": "Components", "kind": "components", "children": [{"id": "n1"}]}, {"id": "p2", "name": "Design system", "kind": "design-system", "children": []}, {"id": "p4", "name": "Mobile", "kind": "mobile", "children": [], "device": [390.0, 844.0]}, {"id": "p7", "name": "Inspiration", "kind": "inspiration", "children": []}], "next_id": 7}}
+{"do": "remove", "path": "ROOT/ws/maquette.json"}
+{"do": "write_file", "path": "ROOT/code/kwitzy/README.md", "text": "# Kwitzy\n"}
+{"do": "make_folder", "path": "ROOT/code/kwitzy/src"}
+{"do": "open", "folder": "ROOT/code/kwitzy"}
+{"do": "open", "folder": "ROOT/code/kwitzy"}
+{"do": "project_folder", "project": "kwitzy"}
+{"do": "work_folder", "project": "kwitzy"}
+{"do": "project_at", "folder": "ROOT/code/kwitzy/src"}
+{"do": "project_at", "folder": "ROOT"}
+{"do": "project_at", "folder": "ROOT/none"}
+{"do": "open", "folder": "ROOT/other/kwitzy"}
+{"do": "create", "name": "Fresh idea"}
+{"do": "create", "name": "Fresh idea"}
+{"do": "create", "name": "« ÉTÉ » !"}
+{"do": "create", "name": "***"}
+{"do": "write_file", "path": "ROOT/ws/old/maquette.json", "text": "{\"id\": \"old\", \"name\": \"Old\", \"pages\": []}"}
+{"do": "exists", "project": "old"}
+{"do": "project_folder", "project": "old"}
+{"do": "work_folder", "project": "old"}
+{"do": "open", "folder": "ROOT/ws/old"}
+{"do": "open", "folder": "ROOT/code/kwitzy/botgma"}
+{"do": "open", "folder": "ROOT/ws"}
+{"do": "ids"}
+{"do": "open", "folder": "ROOT/code/kwitzy/src"}
+{"do": "project_at", "folder": "ROOT/code/kwitzy/src"}
+{"do": "remove", "path": "ROOT/code/kwitzy/src/botgma"}
+{"do": "project_at", "folder": "ROOT/code/kwitzy/src"}
+{"do": "chosen_project"}
+{"do": "set_active", "project": "fresh-idea"}
+{"do": "state"}
+{"do": "chosen_project"}
+{"do": "set_active", "project": "fresh-idea", "page": "p1"}
+{"do": "state"}
+{"do": "load", "project": "Fresh Idea"}
+{"do": "load", "project": "nothing"}
+{"do": "duplicate", "project": "demo", "name": "Demo copy"}
+{"do": "load", "project": "demo-copy"}
+{"do": "trash", "project": "kwitzy"}
+{"do": "ids"}
+{"do": "project_files", "project": "demo"}
+{"do": "open", "folder": "ROOT/code/spokr"}
+{"do": "remove", "path": "ROOT/code/spokr/botgma"}
+{"do": "open", "folder": "ROOT/code/spokr"}
+{"do": "ids"}
+{"do": "write_file", "path": "ROOT/machine/config.json", "text": "{\"projects\": {"}
+{"do": "open", "folder": "ROOT/code/more"}
+{"do": "ids"}

@@ -33,7 +33,7 @@ description = "Tests of the Blood shell (blood-app/) and of the Blood engine (bl
 run = ["cd blood-app && blood test", "cd blood-engine && blood test"]
 
 [tasks.blood-compare]
-description = "Check that the Blood engine draws like the Rust one: random <count> [first seed] | maquette <project>/botgma [runs]"
+description = "Check that the Blood engine does like the Rust one: random <count> [first seed] | maquette <project>/botgma [runs] | store (see scripts/compare-blood.sh)"
 run = "scripts/compare-blood.sh"
 
 [tasks.install]

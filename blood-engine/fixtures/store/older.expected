@@ -1,0 +1,63 @@
+{"ok":"demo"}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":{"brief":{"directions":[{"name":"x"}],"other":3,"references":[{"id":"r1","note":"Calm"}]},"id":"demo","name":"Demo","next_id":57,"pages":[{"children":[{"id":"s1","set":"Button","type":"frame"},{"children":[{"id":"s2","set":"Tab"}],"id":"m","type":"section"},{"id":"f1","stroke":{"color":"#9747ff"},"type":"frame"},{"id":"s3","set":"Card","stroke":"1 $color.line"}],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[{"children":[{"id":"n57"},{"id":"nope"},{"id":3}],"id":"n41"}],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{"body":{"fontSize":14}}},"variables":[]}}
+{"ok":{"current":0,"next":3,"versions":[{"created":0,"description":"","id":0},{"created":0,"description":"","id":1},{"created":0,"description":"","id":2}]}}
+{"ok":[{"name":"project.md","text":"# Kwitzy\n\n## Goal\n\nFair splits.\n\n## Brief (former Moodboard: the default version, alternative 2)\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n- Goal: Split bills with friends\n- Key flows:\n  - Pay\n  - Join\n- Keywords:\n  - warm\n  - fair\n- Colors:\n  - bg\n- Fonts:\n  - Inter\n\n## Brief (former Moodboard: alternative 1)\n\nWhat the Moodboard of an older Botgma held: move it into the sections above, then delete this section.\n\n- Goal: Split rent\n"}]}
+{"ok":null}
+{"ok":{"brief":{"directions":[{"name":"x"}],"other":3,"references":[{"id":"r1","note":"Calm"}]},"id":"demo","name":"Demo","next_id":57,"pages":[{"children":[{"id":"s1","set":"Button","type":"frame"},{"children":[{"id":"s2","set":"Tab"}],"id":"m","type":"section"},{"id":"f1","stroke":{"color":"#9747ff"},"type":"frame"},{"id":"s3","set":"Card","stroke":"1 $color.line"}],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[{"children":[{"id":"n57"},{"id":"nope"},{"id":3}],"id":"n41"}],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{"body":{"fontSize":14}}},"variables":[]}}
+{"ok":"References (1):\n  r1 (link) Calm\n"}
+{"ok":["added \"Icons\"","added \"Tablet\"","added \"Desktop\""]}
+{"ok":null}
+{"ok":true}
+{"ok":{"brief":{"directions":[{"name":"x"}],"other":3,"references":[{"id":"r1","note":"Calm"}]},"id":"demo","name":"Demo","next_id":60,"pages":[{"children":[{"id":"s1","set":"Button","type":"frame"},{"children":[{"id":"s2","set":"Tab"}],"id":"m","type":"section"},{"id":"f1","stroke":{"color":"#9747ff"},"type":"frame"},{"id":"s3","set":"Card","stroke":"1 $color.line"}],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[],"id":"p58","kind":"icons","name":"Icons"},{"children":[{"children":[{"id":"n57"},{"id":"nope"},{"id":3}],"id":"n41"}],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"device":[768.0,1024.0],"id":"p59","kind":"tablet","name":"Tablet"},{"children":[],"device":[1440.0,900.0],"id":"p60","kind":"desktop","name":"Desktop"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{"body":{"fontSize":14}}},"variables":[]}}
+{"ok":true}
+{"ok":false}
+{"ok":null}
+{"ok":null}
+{"ok":true}
+{"ok":{"brief":{"references":[{"id":"r1","note":"Calm"}]},"id":"demo","name":"Demo","next_id":7,"pages":[{"children":[],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"},{"children":[],"id":"p9","name":"p9"}],"styles":{"text":{}},"variables":[]}}
+{"ok":true}
+{"ok":null}
+{"ok":true}
+{"ok":{"id":"demo","name":"Whole","next_id":7,"pages":[{"children":[{"id":"n3"}],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{}},"variables":[]}}
+{"ok":null}
+{"error":"history step dropped, it is corrupt: 
+{"ok":true}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":null}
+{"ok":{"brief":{"colors":[{"hex":"#fff","role":"bg"}],"directions":[{"name":"x"}],"flows":[{"name":"Pay","steps":["a","b"]},"Join"],"fonts":["Inter"],"goal":"Split bills with friends","keywords":["warm","fair"],"other":3,"references":[{"id":"r1","note":"Calm"}],"rules":" "},"id":"demo","name":"Demo","next_id":7,"pages":[{"children":[{"id":"n3"}],"id":"p1","kind":"components","name":"Components"},{"children":[],"id":"p2","kind":"design-system","name":"Design system"},{"children":[],"device":[390.0,844.0],"id":"p4","kind":"mobile","name":"Mobile"},{"children":[],"id":"p7","kind":"inspiration","name":"Inspiration"}],"styles":{"text":{"body":{"fontSize":14}}},"variables":[]}}
+{"ok":[]}
+files
+home folder
+machine folder
+machine/config.json "{\n  \"projects\": {\n    \"demo\": \"ROOT/ws/demo\"\n  }\n}\n"
+machine/figma-cache folder
+machine/fonts folder
+machine/history folder
+machine/history/demo folder
+machine/history/demo/redo folder
+machine/history/demo/redo/00000001.json "{\"meta\":{\"brief\":{},\"name\":\"Renamed\",\"next_id\":7,\"styles\":{\"text\":{}},\"variables\":[]},\"page_order\":[\"p1\",\"p2\",\"p4\",\"p7\"],\"pages\":{\"p1\":{\"nodes\":{},\"order\":[]}}}"
+machine/history/demo/redo/00000002.json "{\"meta\":{\"brief\":{},\"name\":\"Whole\",\"next_id\":7,\"styles\":{\"text\":{}},\"variables\":[]},\"page_order\":[\"p1\",\"p2\",\"p4\",\"p7\"],\"pages\":{\"p2\":{\"header\":{\"background\":null,\"device\":null,\"kind\":\"design-system\",\"modes\":{},\"name\":\"Design system\"}},\"p4\":{\"header\":{\"background\":null,\"device\":[390.0,844.0],\"kind\":\"mobile\",\"modes\":{},\"name\":\"Mobile\"}}}}"
+machine/history/demo/undo folder
+machine/history/demo/undo/00000001.json "{\"meta\":{\"brief\":{\"directions\":[{\"name\":\"x\"}],\"other\":3,\"references\":[{\"id\":\"r1\",\"note\":\"Calm\"}]},\"name\":\"Demo\",\"next_id\":57,\"styles\":{\"text\":{\"body\":{\"fontSize\":14}}},\"variables\":[]},\"page_order\":[\"p1\",\"p2\",\"p4\",\"p7\"],\"pages\":{\"p1\":{\"nodes\":{\"f1\":{\"id\":\"f1\",\"stroke\":{\"color\":\"#9747ff\"},\"type\":\"frame\"},\"m\":{\"children\":[{\"id\":\"s2\",\"set\":\"Tab\"}],\"id\":\"m\",\"type\":\"section\"},\"s1\":{\"id\":\"s1\",\"set\":\"Button\",\"type\":\"frame\"},\"s3\":{\"id\":\"s3\",\"set\":\"Card\",\"stroke\":\"1 $color.line\"}},\"order\":[\"s1\",\"m\",\"f1\",\"s3\"]},\"p4\":{\"nodes\":{\"n41\":{\"children\":[{\"id\":\"n57\"},{\"id\":\"nope\"},{\"id\":3}],\"id\":\"n41\"}},\"order\":[\"n41\"]}}}"
+machine/inbox folder
+machine/thumbs folder
+machine/trash folder
+ws folder
+ws/demo folder
+ws/demo/botgma folder
+ws/demo/botgma/maquette.json "{\"id\": \"demo\", \"name\": \"Demo\", \"variables\": [], \"styles\": {\"text\": {\"body\": {\"fontSize\": 14}}}, \"pages\": [{\"id\": \"p1\", \"name\": \"Components\", \"kind\": \"components\"}, {\"id\": \"p2\", \"name\": \"Design system\", \"kind\": \"design-system\"}, {\"id\": \"p4\", \"name\": \"Mobile\", \"kind\": \"mobile\", \"device\": [390.0, 844.0]}, {\"id\": \"p7\", \"name\": \"Moodboard\", \"kind\": \"moodboard\"}], \"tokens\": {\"colors\": {\"bg\": \"#fff\"}, \"typography\": {\"title\": {\"fontSize\": 20}}}, \"unknown\": 1, \"brief\": {\"goal\": \"Split bills with friends\", \"keywords\": [\"warm\", \"fair\"], \"flows\": [{\"name\": \"Pay\", \"steps\": [\"a\", \"b\"]}, \"Join\"], \"rules\": \" \", \"colors\": [{\"hex\": \"#fff\", \"role\": \"bg\"}], \"directions\": [{\"name\": \"x\"}], \"fonts\": [\"Inter\"], \"other\": 3, \"references\": [{\"id\": \"r1\", \"note\": \"Calm\", \"src\": \"\", \"x\": 1}]}}"
+ws/demo/botgma/pages folder
+ws/demo/botgma/pages/p1.json "{\n  \"children\": [\n    {\n      \"id\": \"n3\"\n    }\n  ]\n}\n"
+ws/demo/botgma/pages/p7.json "{\n  \"children\": []\n}\n"
+ws/demo/botgma/pages/p9.json "{\n  \"children\": []\n}\n"
+ws/demo/botgma/project.md "��"
